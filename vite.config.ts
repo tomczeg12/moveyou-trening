@@ -10,6 +10,8 @@ export default defineConfig({
   base: "./",
   publicDir: "static",
   plugins: [react()],
+  // znaki spoza ASCII zapisane jako \u…, bo biblioteka ExcelJS zawiera w kodzie znaki U+FFFD
+  esbuild: { charset: "ascii" },
   build: {
     outDir: "dist",
     emptyOutDir: true,
