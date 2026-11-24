@@ -13,7 +13,8 @@ const TABLE: Record<Collection, string> = {
 };
 
 export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-export const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+/** Klucz publiczny projektu: nowy „publishable” (sb_publishable_…) albo starszy „anon”. Dane chronią reguły RLS. */
+export const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
 
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient | null {

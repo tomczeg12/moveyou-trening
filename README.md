@@ -71,7 +71,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 6. **Adresy powrotu:** Authentication → URL Configuration:
    - Site URL: `https://trening.moveyou.pl/`
    - Redirect URLs: `https://trening.moveyou.pl/**`, adres testowy Workera `https://moveyou-trening.<twoja-subdomena>.workers.dev/**` i `http://localhost:5173/**`.
-7. **Klucze w Cloudflare:** Project Settings → API w Supabase: skopiuj Project URL i klucz `anon` (publiczny, dane chronią reguły w bazie). W Cloudflare: Workers & Pages → `moveyou-trening` → Settings → Build → zmienne budowania: `VITE_SUPABASE_URL` i `VITE_SUPABASE_ANON_KEY`. Potem ponowne wdrożenie.
+7. **Klucze w Cloudflare:** w Supabase skopiuj Project URL i klucz **publishable** (`sb_publishable_…`; w starszych projektach `anon`). Klucz jest publiczny, dane chronią reguły w bazie. **Nigdy nie używaj klucza secret / service_role w aplikacji.** W Cloudflare: Workers & Pages → `moveyou-trening` → Settings → Build → zmienne budowania: `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` (albo `VITE_SUPABASE_ANON_KEY`). Potem ponowne wdrożenie.
 8. **Start:** wejdź na `/panel/`, zaloguj się adresem z listy trenerów i kliknij „Wczytaj bazę startową” (ćwiczenia, szablon, godziny pracy, cennik). Dodaj klienta z jego e-mailem i przypisz plan. Klient loguje się w aplikacji tym samym adresem (Google albo kod) i od razu widzi swój plan.
 
 **Darmowy plan Supabase:** projekt usypia się po tygodniu bez ruchu (wznawia się go w panelu Supabase) i nie ma automatycznych kopii zapasowych. Do testów to wystarczy; przed prawdziwym użyciem przejdź na Pro.
@@ -79,6 +79,10 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 **Bezpieczeństwo (sprawdzone testami SQL na Postgres 16):** trener widzi i zmienia tylko swoje dane; konto spoza listy trenerów nie założy klienta ani planu; trener nie podrzuci planu, sesji ani pakietu klientowi innego trenera; podopieczny widzi tylko swój plan, ćwiczenia trenera, swoje sesje, pakiety i treningi, nie widzi tabeli klientów (notatek trenera), dopisuje treningi i prośby o termin tylko przez funkcje sprawdzające zasady, a poprawka treningu nie zmienia komentarza trenera.
 
 Lokalnie te same zmienne wpisz do pliku `.env` (wzór: `.env.example`).
+
+## Supabase w Claude Code (MCP)
+
+W `.mcp.json` jest serwer MCP Supabase dla projektu `ivxydmpklovbxsbnfqjc`, a w `.agents/skills` umiejętności Supabase (instalowane `npx skills add supabase/agent-skills`). Po otwarciu repo w Claude Code uruchom `/mcp`, wybierz `supabase` → Authenticate i zaloguj się w przeglądarce.
 
 ## Praca lokalna
 
