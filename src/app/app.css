@@ -295,3 +295,19 @@ textarea:focus, .input:focus, .search:focus { outline: none; border-color: var(-
 .brand.big { font-size: 56px; line-height: .9; }
 .err { color: var(--hot); font-size: 13px; }
 main > section:first-child { padding-top: 22px; }
+
+/* edycja zakończonego treningu */
+.sheet.editor { gap: 14px; }
+.ed-field { display: flex; flex-direction: column; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.ed-group { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ed-title { display: flex; gap: 10px; align-items: baseline; }
+.ed-title b { font-weight: 600; }
+.tag-s { font-family: var(--display); font-weight: 800; font-style: italic; font-size: 20px; color: var(--accent); min-width: 26px; }
+.ed-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(0, .8fr) minmax(0, 1fr) 32px; gap: 6px; align-items: center; }
+.ed-row .input { padding: 8px 6px; text-align: center; }
+.ed-row select.input { text-align: left; font-size: 13px; }
+.ed-n { color: var(--muted); font-size: 12px; text-align: center; }
+.round.sm { width: 32px; height: 32px; font-size: 16px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.btn.danger { background: var(--hot); color: #1a0602; }
+.ed-group .linkbtn { align-self: flex-start; margin-top: 2px; }

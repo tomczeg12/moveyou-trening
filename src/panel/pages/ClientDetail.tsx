@@ -230,6 +230,7 @@ function LogCard({ log, program, allLogs }: { log: WorkoutLog; program?: Program
           {log.demo && <span className="pill ghost">przykład</span>}
           {log.clientNote && <span className="pill warn">notatka</span>}
           {log.source === "app" && <span className="pill ghost">z aplikacji</span>}
+          {log.editedAt && <span className="pill warn">poprawiony przez klienta</span>}
           {Math.round(volume(log)).toLocaleString("pl-PL")} kg
           {minutes !== null && ` · ${minutes} min`}
         </span>

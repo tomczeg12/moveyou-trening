@@ -89,6 +89,12 @@ export function History() {
                         <b>Twoja notatka:</b> {l.clientNote}
                       </p>
                     )}
+                    {l.source !== "trainer" && (
+                      <button className="btn ghost small" onClick={() => app.editLog(l.id)}>
+                        Popraw trening
+                      </button>
+                    )}
+                    {l.editedAt && <p className="muted small">Poprawiony {fmtDay(l.editedAt)}</p>}
                   </div>
                 )}
               </li>

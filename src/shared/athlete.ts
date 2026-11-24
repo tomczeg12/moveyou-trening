@@ -18,6 +18,25 @@ export interface AthleteBackend {
   load(): Promise<AthleteLoad>;
   /** Zapis zakończonego treningu. Ponowienie tego samego id nie tworzy duplikatu. */
   insertLog(log: WorkoutLog): Promise<void>;
+  /**
+   * Poprawka zakończonego treningu. Komentarz trenera zostaje, a trening wraca do „do przejrzenia”,
+   * żeby trener zobaczył zmianę.
+   */
+  updateLog(log: WorkoutLog): Promise<void>;
+  /** Usunięcie treningu wpisanego przez pomyłkę. */
+  deleteLog(id: Id): Promise<void>;
+}
+
+/** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
+export function applyClientEdit(edited: WorkoutLog, current: WorkoutLog | undefined): WorkoutLog {
+  return {
+    ...edited,
+    clientId: current?.clientId ?? edited.clientId,
+    programId: current?.programId ?? edited.programId,
+    trainerComment: current?.trainerComment ?? edited.trainerComment,
+    reviewed: false,
+    editedAt: edited.editedAt ?? Date.now(),
+  };
 }
 
 const DEMO_CLIENT_KEY = "moveyou-app-demo-client";
@@ -61,6 +80,13 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
     async insertLog(log) {
       await repo.save("logs", log);
     },
+    async updateLog(log) {
+      const s = await repo.loadAll();
+      await repo.save("logs", applyClientEdit(log, s.logs.find((l) => l.id === log.id)));
+    },
+    async deleteLog(id) {
+      await repo.remove("logs", id);
+    },
   };
 }
 
@@ -98,6 +124,15 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const { error } = await sb.from("workout_logs").insert({ id: log.id, client_id: log.clientId, data: log });
       // 23505 = taki trening już jest (poprzednia próba doszła, ale odpowiedź się zgubiła)
       if (error && error.code !== "23505") throw new Error(error.message);
+    },
+    async updateLog(log) {
+      // funkcja w bazie zachowuje komentarz trenera i oznacza trening do ponownego przejrzenia
+      const { error } = await sb.rpc("update_my_log", { p_id: log.id, p_data: log });
+      if (error) throw new Error(error.message);
+    },
+    async deleteLog(id) {
+      const { error } = await sb.rpc("delete_my_log", { p_id: id });
+      if (error) throw new Error(error.message);
     },
   };
 }

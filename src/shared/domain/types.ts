@@ -97,6 +97,8 @@ export interface WorkoutLog {
   clientNote?: string;
   /** Kto zapisał trening: podopieczny w aplikacji czy trener w panelu. */
   source?: "app" | "trainer";
+  /** Ostatnia poprawka treningu przez podopiecznego (po zakończeniu). */
+  editedAt?: number;
   /** Dane przykładowe z trybu demo. */
   demo?: boolean;
 }

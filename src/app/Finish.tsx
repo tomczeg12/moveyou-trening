@@ -131,6 +131,9 @@ export function Finish() {
           <p>{log.clientNote}</p>
         </div>
       )}
+      <button className="btn ghost block" onClick={() => app.editLog(log.id)}>
+        Popraw serie
+      </button>
       <button className="btn primary block" onClick={() => app.go("stats")}>
         Zobacz statystyki
       </button>

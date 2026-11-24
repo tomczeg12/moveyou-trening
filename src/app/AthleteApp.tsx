@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AthleteBackend, AthleteData, AthleteLoad } from "../shared/athlete";
+import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
 import { currentWeek, itemsForWeek, uid } from "../shared/domain/plan";
 import type { Exercise, PlanItem, Training, WorkoutLog } from "../shared/domain/types";
 import { audioInit, keepAwake, loadLocal, releaseAwake, saveLocal, type ActiveWorkout, type LocalState } from "./util";
@@ -9,6 +9,7 @@ import { RestOverlay } from "./Rest";
 import { Finish } from "./Finish";
 import { Stats } from "./Stats";
 import { History } from "./History";
+import { LogEditor } from "./LogEditor";
 
 export type View = "home" | "workout" | "finish" | "stats" | "history";
 
@@ -29,6 +30,10 @@ interface AppCtx {
   startWorkout(trainingId: string, week: number): void;
   finishWorkout(note: string): void;
   discardWorkout(): void;
+  /** Otwiera edycję zakończonego treningu. */
+  editLog(id: string): void;
+  saveEdit(log: WorkoutLog): void;
+  deleteLog(id: string): void;
   email: string | null;
   onSignOut?: () => void;
   switchDemoClient?: { options: { id: string; name: string }[]; pick(id: string): void };
@@ -51,6 +56,7 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
   const [finishId, setFinishId] = useState<string | null>(null);
   const [sync, setSync] = useState<"ok" | "busy" | "offline">("ok");
   const [demoClients, setDemoClients] = useState<{ id: string; name: string }[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
 
   const update = useCallback((fn: (s: LocalState) => LocalState) => {
     setLocal((s) => {
@@ -71,19 +77,22 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
   }, [backend]);
 
   const flush = useCallback(async () => {
-    const queue = localRef.current.queue;
-    if (!queue.length) return refresh();
+    const { queue, edits, deletes } = localRef.current;
+    if (!queue.length && !edits.length && !deletes.length) return refresh();
     setSync("busy");
     let failed = false;
-    for (const log of queue) {
+    const run = async (fn: () => Promise<void>, done: () => void) => {
+      if (failed) return;
       try {
-        await backend.insertLog(log);
-        update((s) => ({ ...s, queue: s.queue.filter((q) => q.id !== log.id) }));
+        await fn();
+        done();
       } catch {
         failed = true;
-        break;
       }
-    }
+    };
+    for (const log of queue) await run(() => backend.insertLog(log), () => update((s) => ({ ...s, queue: s.queue.filter((q) => q.id !== log.id) })));
+    for (const log of edits) await run(() => backend.updateLog(log), () => update((s) => ({ ...s, edits: s.edits.filter((q) => q.id !== log.id || q !== log) })));
+    for (const id of deletes) await run(() => backend.deleteLog(id), () => update((s) => ({ ...s, deletes: s.deletes.filter((d) => d !== id) })));
     setSync(failed ? "offline" : "ok");
     await refresh();
   }, [backend, refresh, update]);
@@ -116,9 +125,11 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
     const byId = new Map<string, WorkoutLog>();
     for (const l of data.logs) byId.set(l.id, l);
     for (const l of local.queue) if (l.clientId === data.client.id && !byId.has(l.id)) byId.set(l.id, l);
+    for (const e of local.edits) if (byId.has(e.id)) byId.set(e.id, applyClientEdit(e, byId.get(e.id)));
+    for (const id of local.deletes) byId.delete(id);
     return [...byId.values()].filter((l) => l.endedAt).sort((a, b) => b.startedAt - a.startedAt);
-  }, [data, local.queue]);
-  const pending = useMemo(() => new Set(local.queue.map((q) => q.id)), [local.queue]);
+  }, [data, local.queue, local.edits, local.deletes]);
+  const pending = useMemo(() => new Set([...local.queue.map((q) => q.id), ...local.edits.map((q) => q.id)]), [local.queue, local.edits]);
 
   const go = useCallback((v: View) => {
     setView(v);
@@ -189,6 +200,28 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         releaseAwake();
         go("home");
       },
+      editLog: (id) => setEditing(id),
+      saveEdit(log) {
+        const edited = { ...log, editedAt: Date.now() };
+        // trening jeszcze niewysłany: poprawiamy go w kolejce, wysłany: osobna poprawka
+        update((s) =>
+          s.queue.some((q) => q.id === log.id)
+            ? { ...s, queue: s.queue.map((q) => (q.id === log.id ? { ...edited, editedAt: undefined } : q)) }
+            : { ...s, edits: [...s.edits.filter((e) => e.id !== log.id), edited] },
+        );
+        setEditing(null);
+        setTimeout(() => void flush(), 0);
+      },
+      deleteLog(id) {
+        update((s) =>
+          s.queue.some((q) => q.id === id)
+            ? { ...s, queue: s.queue.filter((q) => q.id !== id) }
+            : { ...s, edits: s.edits.filter((e) => e.id !== id), deletes: [...s.deletes.filter((d) => d !== id), id] },
+        );
+        setEditing(null);
+        if (finishId === id && view === "finish") go("home");
+        setTimeout(() => void flush(), 0);
+      },
     };
   }, [data, logs, pending, local, update, view, go, finishId, email, onSignOut, demoSwitch, demoClients, refresh, backend, flush]);
 
@@ -240,13 +273,15 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
     );
   if (!ctx) return null;
 
-  const syncState = local.queue.length ? (sync === "busy" ? "busy" : "offline") : sync;
+  const waiting = local.queue.length + local.edits.length + local.deletes.length;
+  const syncState = waiting ? (sync === "busy" ? "busy" : "offline") : sync;
   return (
     <Ctx.Provider value={ctx}>
-      <Shell sync={syncState} queue={local.queue.length} demo={backend.mode === "demo"} hideTabs={view === "workout"}>
+      <Shell sync={syncState} queue={waiting} demo={backend.mode === "demo"} hideTabs={view === "workout"}>
         {view === "workout" && local.active ? <Workout /> : view === "finish" ? <Finish /> : view === "stats" ? <Stats /> : view === "history" ? <History /> : <Home />}
       </Shell>
       {local.rest && <RestOverlay />}
+      {editing && <LogEditor id={editing} onClose={() => setEditing(null)} />}
     </Ctx.Provider>
   );
 }
@@ -273,7 +308,7 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
           <div>
             {(
               [
-                ["home", "Dziś"],
+                ["home", "Trening"],
                 ["stats", "Statystyki"],
                 ["history", "Historia"],
               ] as const

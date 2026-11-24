@@ -27,6 +27,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 - Zamiana ćwiczenia, gdy sprzęt jest zajęty (podpowiedzi według wzorca ruchu i partii). Trener widzi zamiennik.
 - Wskazówki techniczne i film z bazy ćwiczeń, uwagi trenera do pozycji planu.
 - Notatka dla trenera przy zakończeniu treningu.
+- Poprawianie zakończonego treningu (data, ciężar, powtórzenia, RIR, dodawanie i usuwanie serii, notatka) albo usunięcie go. Poprawiony trening wraca u trenera do „do przejrzenia”, komentarz trenera zostaje.
 - Bez zasięgu: trening trafia do kolejki i wysyła się po powrocie internetu; service worker trzyma aplikację w pamięci telefonu.
 - Powiadomienie o końcu przerwy, gdy aplikacja jest w tle (po zgodzie na powiadomienia).
 - Statystyki (objętość, rekordy, szacowany 1RM, seria tygodni) i historia z komentarzami trenera.
@@ -47,7 +48,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 ### Podłączenie Supabase
 
 1. Załóż projekt na supabase.com w regionie UE (np. Frankfurt).
-2. SQL Editor → uruchom po kolei `supabase/migrations/0001_panel_trenera.sql` i `0002_aplikacja_podopiecznego.sql`.
+2. SQL Editor → uruchom po kolei `supabase/migrations/0001_panel_trenera.sql`, `0002_aplikacja_podopiecznego.sql` i `0003_poprawki_treningow.sql`.
 3. Authentication → URL Configuration: Site URL `https://trening.moveyou.pl/`, a w Redirect URLs dodaj `https://trening.moveyou.pl/` i `https://trening.moveyou.pl/panel/`.
 4. W Cloudflare (Worker `moveyou-trening` → Settings → Variables and Secrets, zmienne **build**) ustaw:
    - `VITE_SUPABASE_URL` = adres projektu (`https://….supabase.co`)

@@ -23,6 +23,10 @@ export interface LocalState {
   active: ActiveWorkout | null;
   /** Zakończone treningi czekające na wysłanie (brak zasięgu). */
   queue: WorkoutLog[];
+  /** Poprawki wysłanych już treningów, czekające na wysłanie. */
+  edits: WorkoutLog[];
+  /** Treningi do usunięcia, czekające na wysłanie. */
+  deletes: Id[];
   rest: RestState | null;
   sound: boolean;
   /** Przerwy zmienione przez podopiecznego: id pozycji planu → sekundy. */
@@ -30,7 +34,7 @@ export interface LocalState {
 }
 
 const KEY = "moveyou-app-v2";
-const empty = (): LocalState => ({ active: null, queue: [], rest: null, sound: true, restOverride: {} });
+const empty = (): LocalState => ({ active: null, queue: [], edits: [], deletes: [], rest: null, sound: true, restOverride: {} });
 
 export function loadLocal(): LocalState {
   try {
