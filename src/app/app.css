@@ -311,3 +311,10 @@ main > section:first-child { padding-top: 22px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .btn.danger { background: var(--hot); color: #1a0602; }
 .ed-group .linkbtn { align-self: flex-start; margin-top: 2px; }
+
+/* ciężar od trenera */
+.chip.chip-new { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.chip.chip-new b { color: var(--accent-ink); }
+.exlast.new { color: var(--accent); font-weight: 600; }
+.setlabel { flex-wrap: wrap; row-gap: 8px; }
+.setlabel .n { white-space: nowrap; }

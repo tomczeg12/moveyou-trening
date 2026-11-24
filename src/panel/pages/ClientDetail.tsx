@@ -24,6 +24,7 @@ import type { Client, LoggedSet, Program, WorkoutLog } from "../../shared/domain
 import { go, href } from "../router";
 import { ConfirmButton, Empty, Field, LineChart, Modal, Stat } from "../components/ui";
 import { ClientForm, Meter, statusLabel } from "./Clients";
+import { ApplyAll, ProgressionRow } from "../components/Progression";
 
 export function ClientDetail({ id }: { id: string }) {
   const s = useStore();
@@ -134,19 +135,15 @@ export function ClientDetail({ id }: { id: string }) {
         </section>
       </div>
 
-      {ready.length > 0 && (
+      {ready.length > 0 && program && (
         <section className="card">
-          <h2>Czas dołożyć ciężaru</h2>
+          <div className="card-head">
+            <h2>Czas dołożyć ciężaru</h2>
+            <ApplyAll program={program} list={ready} />
+          </div>
           <ul className="rows">
-            {ready.map((it) => (
-              <li key={it.id} className="row-link static">
-                <span>
-                  <b>{itemLabel(it)}</b> {exerciseName(s.exercises, it.exerciseId)}
-                </span>
-                <span className="muted small">
-                  wszystkie serie na górze zakresu {it.reps} · sugestia: +2,5 kg
-                </span>
-              </li>
+            {ready.map((prog) => (
+              <ProgressionRow key={prog.item.id} client={client} program={program} prog={prog} />
             ))}
           </ul>
         </section>

@@ -126,9 +126,19 @@ export function progressSeries(logs: WorkoutLog[], exerciseId: Id): { at: number
     .filter((x): x is { at: number; e1rm: number; kg: number } => x !== null);
 }
 
-/** Pozycje, w których wszystkie serie ostatniego treningu doszły do góry zakresu – czas dołożyć ciężaru. */
-export function readyToProgress(program: Program, logs: WorkoutLog[]): PlanItem[] {
-  const out: PlanItem[] = [];
+export interface Progression {
+  item: PlanItem;
+  /** Najcięższa seria tej pozycji na ostatnim treningu. */
+  lastKg: number;
+}
+
+/**
+ * Pozycje gotowe do dołożenia ciężaru: na ostatnim treningu wszystkie serie doszły do góry zakresu.
+ * Gdy trener już ustawił ciężar wyższy niż ostatnio wykonany, pozycja znika z listy
+ * i wraca dopiero, gdy klient zrobi górę zakresu na nowym ciężarze.
+ */
+export function readyToProgress(program: Program, logs: WorkoutLog[]): Progression[] {
+  const out: Progression[] = [];
   for (const t of program.trainings) {
     for (const item of t.items) {
       const hi = parseInt(item.reps.split("-")[1] ?? item.reps, 10);
@@ -138,11 +148,35 @@ export function readyToProgress(program: Program, logs: WorkoutLog[]): PlanItem[
         .sort((a, b) => b.startedAt - a.startedAt)[0];
       if (!last) continue;
       const ss = last.sets.filter((s) => s.itemId === item.id);
-      if (ss.length >= item.sets && ss.every((s) => s.reps >= hi)) out.push(item);
+      const lastKg = Math.max(...ss.map((s) => s.kg));
+      if (lastKg <= 0) continue;
+      if (item.targetKg != null && item.targetKg > lastKg) continue;
+      if (ss.length >= item.sets && ss.every((s) => s.reps >= hi)) out.push({ item, lastKg });
     }
   }
   return out;
 }
+
+/** Domyślny krok progresji: 5 kg dla nóg i ciągów na sztandze lub maszynie, 2,5 kg dla reszty. */
+export function defaultStep(ex: Exercise | undefined): number {
+  if (!ex) return 2.5;
+  const heavy = ["przysiad", "zawias biodrowy", "wyprost biodra"].includes(ex.pattern);
+  const big = ["maszyna", "sztanga"].includes(ex.equipment);
+  return heavy && big ? 5 : 2.5;
+}
+
+export const PROGRESSION_STEPS = [1, 2, 2.5, 5] as const;
+
+/** Ustawia ciężar od trenera na pozycji planu. */
+export function withTargetKg(program: Program, itemId: Id, kg: number | null): Program {
+  return {
+    ...program,
+    trainings: program.trainings.map((t) => ({ ...t, items: t.items.map((i) => (i.id === itemId ? { ...i, targetKg: kg } : i)) })),
+  };
+}
+
+/** Zaokrąglenie do 0,25 kg, żeby nie powstawały ciężary typu 42,49999. */
+export const roundKg = (kg: number) => Math.round(kg * 4) / 4;
 
 export interface Alert {
   kind: "inactive" | "ending" | "no-plan";

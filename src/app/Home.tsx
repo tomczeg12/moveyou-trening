@@ -141,10 +141,14 @@ export function Home() {
                       {it.sets} × {it.reps}
                       {ex?.unilateral ? " na stronę" : ""} · przerwa {fmtT(app.restFor(it))} · zapas {reserveText(it.rir)}
                     </div>
-                    {top && (
-                      <div className="exlast">
-                        Ostatnio: {fmtKg(top.kg)} kg × {top.reps}
-                      </div>
+                    {it.targetKg != null && (!top || it.targetKg > top.kg) ? (
+                      <div className="exlast new">Nowy ciężar od trenera: {fmtKg(it.targetKg)} kg</div>
+                    ) : (
+                      top && (
+                        <div className="exlast">
+                          Ostatnio: {fmtKg(top.kg)} kg × {top.reps}
+                        </div>
+                      )
                     )}
                   </div>
                 </li>

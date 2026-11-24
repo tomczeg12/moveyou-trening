@@ -34,6 +34,8 @@ export interface PlanItem {
   rir: string;
   restSec: number;
   note: string;
+  /** Ciężar ustalony przez trenera (kg). Aplikacja klienta zaczyna od niego kolejny trening. */
+  targetKg?: number | null;
 }
 
 export interface Training {

@@ -164,6 +164,7 @@ export function ProgramEditor({ id }: { id: string }) {
                   <th className="c-num">Serie</th>
                   <th className="c-txt">Powt.</th>
                   <th className="c-txt">RIR</th>
+                  <th className="c-num" title="Ciężar od trenera. Aplikacja klienta zacznie od niego kolejny trening.">Ciężar (kg)</th>
                   <th className="c-num">Przerwa (s)</th>
                   <th className="c-note">Uwagi</th>
                   <th className="c-act"></th>
@@ -198,6 +199,21 @@ export function ProgramEditor({ id }: { id: string }) {
                       </td>
                       <td>
                         <input id={`rir-${it.id}`} value={it.rir} aria-label="RIR" placeholder="1-2" onChange={(e) => setItem(t.id, it.id, { rir: e.target.value })} />
+                      </td>
+                      <td>
+                        <input
+                          id={`kg-${it.id}`}
+                          type="number"
+                          min={0}
+                          step={0.25}
+                          value={it.targetKg ?? ""}
+                          placeholder="–"
+                          aria-label="Ciężar od trenera w kg"
+                          onChange={(e) => {
+                            const n = e.target.valueAsNumber;
+                            setItem(t.id, it.id, { targetKg: e.target.value === "" || !Number.isFinite(n) ? null : Math.max(0, n) });
+                          }}
+                        />
                       </td>
                       <td>
                         <input

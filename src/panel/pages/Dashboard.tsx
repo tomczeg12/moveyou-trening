@@ -1,5 +1,6 @@
 import { useStore } from "../data/store";
-import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume, itemLabel } from "../../shared/domain/plan";
+import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume } from "../../shared/domain/plan";
+import { ProgressionRow } from "../components/Progression";
 import { href } from "../router";
 import { Empty, Stat } from "../components/ui";
 
@@ -26,7 +27,7 @@ export function Dashboard() {
   const warn = alerts(s.clients, s.programs, s.logs, now);
   const progress = active.flatMap((c) => {
     const p = activeProgram(s.programs, c.id);
-    return p ? readyToProgress(p, logsFor(s.logs, c.id)).map((item) => ({ client: c, item })) : [];
+    return p ? readyToProgress(p, logsFor(s.logs, c.id)).map((prog) => ({ client: c, program: p, prog })) : [];
   });
 
   return (
@@ -107,24 +108,11 @@ export function Dashboard() {
 
       <section className="card">
         <h2>Czas dołożyć ciężaru</h2>
-        <p className="muted small">Wszystkie serie ostatnio na górze zakresu powtórzeń.</p>
+        <p className="muted small">Wszystkie serie ostatnio na górze zakresu powtórzeń. Przycisk wpisuje nowy ciężar do planu klienta, a aplikacja zacznie od niego następny trening.</p>
         {progress.length ? (
           <ul className="rows">
-            {progress.map(({ client, item }) => (
-              <li key={client.id + item.id}>
-                <a className="row-link" href={href({ page: "klient", id: client.id })}>
-                  <span>
-                    <b>{client.name}</b>
-                    <span className="muted">
-                      {" "}
-                      · {itemLabel(item)} {exerciseName(s.exercises, item.exerciseId)}
-                    </span>
-                  </span>
-                  <span className="pill">
-                    {item.sets} × {item.reps}
-                  </span>
-                </a>
-              </li>
+            {progress.map(({ client, program, prog }) => (
+              <ProgressionRow key={client.id + prog.item.id} client={client} program={program} prog={prog} showClient />
             ))}
           </ul>
         ) : (

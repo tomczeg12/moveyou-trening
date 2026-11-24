@@ -32,6 +32,11 @@ export function Workout() {
     return l ? { log: l, sets: l.sets.filter((s) => s.exerciseId === exId).sort((x, y) => x.n - y.n) } : null;
   }, [logs, a.id, exId]);
 
+  // Ciężar od trenera obowiązuje, gdy jest wyższy niż ostatnio wykonany (albo ćwiczenie robione pierwszy raz)
+  // i klient nie zamienił ćwiczenia na inne.
+  const lastMax = last ? Math.max(...last.sets.map((s) => s.kg)) : 0;
+  const trainerKg = item && exId === item.exerciseId && item.targetKg != null && (!last || item.targetKg > lastMax) ? item.targetKg : null;
+
   const defaults = () => {
     if (editing) {
       const s = mine.find((x) => x.n === editing)!;
@@ -39,6 +44,8 @@ export function Workout() {
     }
     const prev = mine.at(-1);
     if (prev) return { kg: prev.kg, reps: prev.reps, rir: null };
+    // nowy ciężar od trenera: zaczynamy od niego i od dołu zakresu powtórzeń
+    if (trainerKg !== null) return { kg: trainerKg, reps: parseInt(item?.reps ?? "8", 10) || 8, rir: null };
     const ls = last?.sets.find((s) => s.n === n) ?? last?.sets.at(-1);
     if (ls) return { kg: ls.kg, reps: ls.reps, rir: null };
     return { kg: 0, reps: parseInt(item?.reps ?? "8", 10) || 8, rir: null };
@@ -198,6 +205,11 @@ export function Workout() {
         <span className="chip">
           zapas <b>{item.rir}</b> powt. (RIR)
         </span>
+        {item.targetKg != null && exId === item.exerciseId && (
+          <span className={`chip ${trainerKg !== null ? "chip-new" : ""}`}>
+            {trainerKg !== null ? "nowy ciężar" : "ciężar od trenera"} <b className="num">{fmtKg(item.targetKg)} kg</b>
+          </span>
+        )}
         <span className="chip rest">
           przerwa
           <button aria-label="Krótsza przerwa" onClick={() => update((s) => ({ ...s, restOverride: { ...s.restOverride, [item.id]: Math.max(15, rest - 15) } }))}>
@@ -305,11 +317,18 @@ export function Workout() {
       {last ? (
         <div className="lasttime">
           Ostatnio ({fmtDay(last.log.startedAt)}): <b className="num">{last.sets.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</b>
-          {lastAllTop && (
+          {trainerKg !== null ? (
             <>
               <br />
-              Ostatnio wszystkie serie na górze zakresu. <b style={{ color: "var(--accent)" }}>Czas dołożyć ciężaru.</b>
+              <b style={{ color: "var(--accent)" }}>Trener podniósł ciężar do {fmtKg(trainerKg)} kg.</b> Zacznij od dołu zakresu powtórzeń.
             </>
+          ) : (
+            lastAllTop && (
+              <>
+                <br />
+                Ostatnio wszystkie serie na górze zakresu. <b style={{ color: "var(--accent)" }}>Czas dołożyć ciężaru.</b>
+              </>
+            )
           )}
         </div>
       ) : (

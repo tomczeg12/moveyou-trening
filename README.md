@@ -35,6 +35,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 ## Panel trenera – co już działa
 
 - **Pulpit „Dzisiaj”**: treningi do przejrzenia, alerty (klient bez treningu od 7+ dni, kończący się plan, klient bez planu), ćwiczenia gotowe do dołożenia ciężaru, rekordy z 7 dni.
+- **Progresja jednym kliknięciem**: gdy klient zrobi górę zakresu we wszystkich seriach, przycisk „Ustaw … kg” (krok 5 kg dla nóg i ciągów, 2,5 kg dla reszty, do zmiany) wpisuje nowy ciężar do planu. W widoku klienta „Zastosuj wszystkie”. Aplikacja zaczyna następny trening od tego ciężaru i od dołu zakresu powtórzeń. Ciężar od trenera można też wpisać w kreatorze (kolumna „Ciężar”).
 - **Klienci**: lista z planem, tygodniem, ostatnim treningiem i % wykonania planu; profil, kontuzje, notatki trenera; archiwizacja.
 - **Widok klienta**: przypisanie planu z szablonu z datą startu, przegląd treningów (plan vs wykonanie, rekordy) z komentarzem i oznaczeniem „przejrzany”, wykres szacowanego 1RM, zapis treningu przez trenera podczas wspólnej sesji.
 - **Kreator planów**: tabela jak w Excelu (grupa, wariant tygodnia, ćwiczenie, serie, powtórzenia, RIR, przerwa, uwagi), rotacja A1/A2 (tygodnie nieparzyste i parzyste), podgląd tygodnia, kopiowanie i przypisanie szablonu kilku klientom. Wpisanie nazwy spoza bazy dodaje ćwiczenie.

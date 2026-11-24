@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alerts, assignTemplate, compliance, currentWeek, DAY, e1rm, itemLabel, itemsForWeek, parseDate, personalRecords, prsInLog, readyToProgress, variantForWeek } from "./plan";
+import { alerts, assignTemplate, compliance, currentWeek, DAY, e1rm, itemLabel, itemsForWeek, parseDate, personalRecords, prsInLog, readyToProgress, variantForWeek, withTargetKg, roundKg, defaultStep } from "./plan";
 import { demoData, seedExercises, seedTemplate } from "./seed";
 import type { Program, WorkoutLog } from "./types";
 
@@ -73,7 +73,29 @@ describe("statystyki", () => {
       startedAt: now, endedAt: now, reviewed: false, trainerComment: "",
       sets: [1, 2, 3].map((n) => ({ itemId: item.id, exerciseId: item.exerciseId, n, kg: 130, reps: 12, rir: 1 })),
     };
-    expect(readyToProgress(plan, [...demo.logs, log]).map((i) => i.id)).toContain(item.id);
+    expect(readyToProgress(plan, [...demo.logs, log]).map((p) => p.item.id)).toContain(item.id);
+  });
+  it("progresja: po ustawieniu wyższego ciężaru podpowiedź znika, a wraca po górze zakresu na nowym ciężarze", () => {
+    const item = plan.trainings[0].items.find((i) => i.group === "C")!;
+    const mk = (id: string, at: number, kg: number, reps: number): WorkoutLog => ({
+      id, clientId: "demo-klient-tomek", programId: plan.id, trainingId: plan.trainings[0].id, week: 3,
+      startedAt: at, endedAt: at, reviewed: false, trainerComment: "",
+      sets: [1, 2, 3].map((n) => ({ itemId: item.id, exerciseId: item.exerciseId, n, kg, reps, rir: 1 })),
+    });
+    const top = mk("a", now, 130, 12);
+    const ready = readyToProgress(plan, [...demo.logs, top]).find((p) => p.item.id === item.id)!;
+    expect(ready.lastKg).toBe(130);
+    const raised = withTargetKg(plan, item.id, roundKg(ready.lastKg + defaultStep(seedExercises.find((e) => e.id === item.exerciseId))));
+    expect(raised.trainings[0].items.find((i) => i.id === item.id)!.targetKg).toBe(135);
+    expect(readyToProgress(raised, [...demo.logs, top]).some((p) => p.item.id === item.id)).toBe(false);
+    const again = mk("b", now + DAY, 135, 12);
+    expect(readyToProgress(raised, [...demo.logs, top, again]).some((p) => p.item.id === item.id)).toBe(true);
+  });
+  it("krok progresji: 5 kg dla leg pressu i RDL, 2,5 kg dla hantli", () => {
+    const ex = (id: string) => seedExercises.find((e) => e.id === id);
+    expect(defaultStep(ex("leg-press"))).toBe(5);
+    expect(defaultStep(ex("rdl"))).toBe(5);
+    expect(defaultStep(ex("wznosy-hantli-bokiem"))).toBe(2.5);
   });
   it("alert: klient bez treningu od 7+ dni", () => {
     const later = now + 10 * DAY;
