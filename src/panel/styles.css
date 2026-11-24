@@ -50,6 +50,7 @@ textarea { resize: vertical; }
 .side nav a:hover { color: var(--fg); background: var(--surface); }
 .side nav a[aria-current="page"] { color: var(--fg); border-left-color: var(--accent); background: var(--surface); }
 .badge { background: var(--accent); color: var(--accent-ink); font-size: 11px; letter-spacing: 0; padding: 1px 7px; font-weight: 700; }
+.side nav a.nav-app { display: none; color: var(--accent); }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .side-foot .muted { overflow: hidden; text-overflow: ellipsis; }
 .link { color: var(--accent); padding: 0; text-align: left; font-size: 12.5px; }
@@ -245,6 +246,7 @@ a.row-link:hover b { color: var(--accent); }
   .side nav { flex-direction: row; }
   .side nav a { border-left: 0; border-bottom: 2px solid transparent; padding: 8px 10px; }
   .side nav a[aria-current="page"] { border-bottom-color: var(--accent); background: none; }
+  .side nav a.nav-app { display: flex; white-space: nowrap; }
   h1 { font-size: 38px; }
   .plan-settings, .grid2 { grid-template-columns: 1fr; }
   .log summary { grid-template-columns: 56px 1fr; }

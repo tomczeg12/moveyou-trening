@@ -119,8 +119,8 @@ export function History() {
           </label>
         )}
         {app.backend.mode === "demo" && (
-          <a className="small" href="./panel/" target="_blank" rel="noopener">
-            Panel trenera ↗
+          <a className="small" href="./panel/index.html">
+            Panel trenera →
           </a>
         )}
         {app.onSignOut && (

@@ -232,7 +232,7 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         <div className="card empty" style={{ marginTop: 30 }}>
           <strong>Brak klienta z planem</strong>
           <p className="muted">W trybie demo aplikacja pokazuje plan klienta z panelu trenera. Otwórz panel i przypisz komuś plan.</p>
-          <a className="btn primary" href="./panel/">
+          <a className="btn primary" href="./panel/index.html">
             Otwórz panel trenera
           </a>
         </div>

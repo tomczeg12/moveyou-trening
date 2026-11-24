@@ -38,10 +38,13 @@ export function App({ userEmail, onSignOut }: { userEmail: string | null; onSign
               {n.route.page === "pulpit" && toReview > 0 && <span className="badge num">{toReview}</span>}
             </a>
           ))}
+          <a className="nav-app" href="../index.html">
+            Aplikacja →
+          </a>
         </nav>
         <div className="side-foot">
-          <a href="../" target="_blank" rel="noopener">
-            Aplikacja podopiecznego ↗
+          <a href="../index.html">
+            Aplikacja podopiecznego →
           </a>
           {userEmail && <span className="muted">{userEmail}</span>}
           {onSignOut && (

@@ -471,8 +471,8 @@ function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; on
       {demo ? (
         <p className="muted small">
           Tryb demo: aplikacja podopiecznego w tej przeglądarce pokazuje plan aktywnego klienta.{" "}
-          <a href={appUrl} target="_blank" rel="noopener">
-            Otwórz aplikację ↗
+          <a href="../index.html">
+            Otwórz aplikację →
           </a>
         </p>
       ) : client.appLinked ? (
