@@ -4,5 +4,5 @@
   "build": { "command": "npm run build" },
   "assets": { "directory": "./dist" },
   "routes": [{ "pattern": "trening.moveyou.pl", "custom_domain": true }],
-  "workers_dev": false
+  "workers_dev": true
 }

@@ -50,17 +50,33 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 ## Tryby pracy
 
 - **Demo** (domyślnie, bez konfiguracji): dane przykładowe i zapis w przeglądarce. Panel i aplikacja w tej samej przeglądarce korzystają z tych samych danych, więc całą pętlę (plan → trening → komentarz) można sprawdzić bez bazy.
-- **Chmura (Supabase)**: logowanie trenera linkiem z e-maila, dane w bazie Postgres w UE, każdy trener widzi tylko swoje dane (reguły RLS).
+- **Chmura (Supabase)**: logowanie przez Google albo 6-cyfrowym kodem z e-maila, dane w bazie Postgres w UE, panel tylko dla adresów z listy trenerów, każdy trener widzi tylko swoje dane (reguły RLS).
 
-### Podłączenie Supabase
+### Podłączenie Supabase (darmowy plan wystarczy do testów)
 
-1. Załóż projekt na supabase.com w regionie UE (np. Frankfurt).
-2. SQL Editor → uruchom po kolei `supabase/migrations/0001_panel_trenera.sql`, `0002_aplikacja_podopiecznego.sql`, `0003_poprawki_treningow.sql`, `0004_kalendarz.sql` i `0005_pakiety.sql`.
-3. Authentication → URL Configuration: Site URL `https://trening.moveyou.pl/`, a w Redirect URLs dodaj `https://trening.moveyou.pl/` i `https://trening.moveyou.pl/panel/`.
-4. W Cloudflare (Worker `moveyou-trening` → Settings → Variables and Secrets, zmienne **build**) ustaw:
-   - `VITE_SUPABASE_URL` = adres projektu (`https://….supabase.co`)
-   - `VITE_SUPABASE_ANON_KEY` = klucz `anon` (publiczny, chroniony regułami RLS)
-5. Zrób ponowne wdrożenie. Po zalogowaniu panel zaproponuje wczytanie bazy startowej.
+1. **Projekt:** supabase.com → New project, region **Central EU (Frankfurt)**. Hasło do bazy zapisz w menedżerze haseł.
+2. **Baza:** SQL Editor → New query → wklej cały plik `supabase/setup.sql` → Run (można uruchomić ponownie, nic nie zepsuje).
+3. **Lista trenerów** (tylko te adresy mają dostęp do panelu), w SQL Editor:
+   ```sql
+   insert into public.trainers (email, name) values
+     ('twoj.adres@example.com', 'Właściciel'),
+     ('trener@example.com', 'Trener')
+   on conflict (email) do nothing;
+   ```
+4. **Logowanie przez Google:**
+   - Google Cloud Console → APIs & Services → OAuth consent screen: typ External, nazwa „MOVEYOU”, e-mail kontaktowy.
+   - Credentials → Create credentials → OAuth client ID → Web application. W „Authorized redirect URIs” wklej adres callback, który pokazuje Supabase w Authentication → Sign In / Providers → Google (ma postać `https://<projekt>.supabase.co/auth/v1/callback`).
+   - Client ID i Client Secret wklej w Supabase w ustawieniach providera Google i włącz go.
+5. **Kod z e-maila:** Authentication → Emails → Templates → „Magic Link”: dopisz do treści `Twój kod logowania: {{ .Token }}`. Domyślna wysyłka maili w Supabase ma bardzo niski limit i może wysyłać tylko do członków zespołu projektu (sprawdź aktualne zasady). Do testu wystarczy logowanie przez Google; na produkcję podłącz własny SMTP (np. Resend).
+6. **Adresy powrotu:** Authentication → URL Configuration:
+   - Site URL: `https://trening.moveyou.pl/`
+   - Redirect URLs: `https://trening.moveyou.pl/**`, adres testowy Workera `https://moveyou-trening.<twoja-subdomena>.workers.dev/**` i `http://localhost:5173/**`.
+7. **Klucze w Cloudflare:** Project Settings → API w Supabase: skopiuj Project URL i klucz `anon` (publiczny, dane chronią reguły w bazie). W Cloudflare: Workers & Pages → `moveyou-trening` → Settings → Build → zmienne budowania: `VITE_SUPABASE_URL` i `VITE_SUPABASE_ANON_KEY`. Potem ponowne wdrożenie.
+8. **Start:** wejdź na `/panel/`, zaloguj się adresem z listy trenerów i kliknij „Wczytaj bazę startową” (ćwiczenia, szablon, godziny pracy, cennik). Dodaj klienta z jego e-mailem i przypisz plan. Klient loguje się w aplikacji tym samym adresem (Google albo kod) i od razu widzi swój plan.
+
+**Darmowy plan Supabase:** projekt usypia się po tygodniu bez ruchu (wznawia się go w panelu Supabase) i nie ma automatycznych kopii zapasowych. Do testów to wystarczy; przed prawdziwym użyciem przejdź na Pro.
+
+**Bezpieczeństwo (sprawdzone testami SQL na Postgres 16):** trener widzi i zmienia tylko swoje dane; konto spoza listy trenerów nie założy klienta ani planu; trener nie podrzuci planu, sesji ani pakietu klientowi innego trenera; podopieczny widzi tylko swój plan, ćwiczenia trenera, swoje sesje, pakiety i treningi, nie widzi tabeli klientów (notatek trenera), dopisuje treningi i prośby o termin tylko przez funkcje sprawdzające zasady, a poprawka treningu nie zmienia komentarza trenera.
 
 Lokalnie te same zmienne wpisz do pliku `.env` (wzór: `.env.example`).
 
@@ -69,13 +85,14 @@ Lokalnie te same zmienne wpisz do pliku `.env` (wzór: `.env.example`).
 ```bash
 npm install
 npm run dev        # panel na http://localhost:5173
-npm test           # testy logiki planu (rotacja, tydzień planu, rekordy, alerty)
+npm test           # testy logiki (plan, kalendarz, pakiety, import z Excela, poprawki treningów)
+npm run db:bundle  # łączy supabase/migrations w supabase/setup.sql
 npm run build      # dist/ = aplikacja podopiecznego + dist/panel
 ```
 
 ## Wdrożenie
 
-Cloudflare Workers (static assets) podpięty do tego repo. `wrangler.jsonc` uruchamia `npm run build` i publikuje katalog `dist/` pod `trening.moveyou.pl`. Każdy push na `main` publikuje nową wersję.
+Cloudflare Workers (static assets) podpięty do tego repo. `wrangler.jsonc` uruchamia `npm run build` i publikuje katalog `dist/` pod `trening.moveyou.pl` oraz pod adresem testowym `moveyou-trening.<subdomena>.workers.dev` (działa, nawet gdy domena jeszcze nie jest podpięta). Każdy push na `main` publikuje nową wersję.
 
 ## Ograniczenia
 

@@ -1,48 +1,102 @@
 import { useState } from "react";
-import { supabase } from "../../shared/supabase";
+import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
 
-/** Logowanie trenera linkiem z e-maila (Supabase magic link). */
+/** Logowanie trenera: Google albo 6-cyfrowy kod z e-maila. */
 export function Login() {
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const sb = supabase();
-    if (!sb) return;
-    setState("sending");
-    const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: location.href.split("#")[0] } });
-    if (error) {
-      setError(error.message);
-      setState("error");
-    } else setState("sent");
-  }
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="login">
-      <form className="login-card" onSubmit={submit}>
+      <div className="login-card">
         <div className="brand big">
           Move<b>you</b>
           <small>Panel trenera</small>
         </div>
-        {state === "sent" ? (
-          <p>
-            Wysłaliśmy link logowania na <b>{email}</b>. Otwórz go na tym urządzeniu.
-          </p>
-        ) : (
-          <>
+        <button className="btn block google" disabled={busy} onClick={() => run(signInWithGoogle)}>
+          Zaloguj przez Google
+        </button>
+        <div className="or">
+          <span>albo kodem z e-maila</span>
+        </div>
+        {step === "email" ? (
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await sendEmailCode(email);
+                setStep("code");
+              });
+            }}
+          >
             <label className="field">
               <span className="field-label">E-mail trenera</span>
               <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
-            <button className="btn block" disabled={state === "sending"}>
-              {state === "sending" ? "Wysyłam…" : "Wyślij link logowania"}
+            <button className="btn ghost block" disabled={busy}>
+              {busy ? "Wysyłam…" : "Wyślij kod"}
             </button>
-            {state === "error" && <p className="error-text">Nie udało się wysłać linku: {error}</p>}
-          </>
+          </form>
+        ) : (
+          <form className="form" onSubmit={(e) => (e.preventDefault(), void run(() => verifyEmailCode(email, code)))}>
+            <p className="muted small">
+              Wysłaliśmy 6-cyfrowy kod na <b>{email}</b>. Możesz też kliknąć link w tym mailu.
+            </p>
+            <label className="field">
+              <span className="field-label">Kod z e-maila</span>
+              <input id="login-code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
+            </label>
+            <button className="btn block" disabled={busy}>
+              {busy ? "Sprawdzam…" : "Zaloguj"}
+            </button>
+            <button type="button" className="link" onClick={() => (setStep("email"), setCode(""))}>
+              Zmień adres albo wyślij kod ponownie
+            </button>
+          </form>
         )}
-      </form>
+        {error && <p className="error-text">{error}</p>}
+        <p className="muted small">Panel jest dostępny tylko dla adresów z listy trenerów studia.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Zalogowane konto spoza listy trenerów. */
+export function NotTrainer({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+  return (
+    <div className="login">
+      <div className="login-card">
+        <div className="brand big">
+          Move<b>you</b>
+          <small>Panel trenera</small>
+        </div>
+        <p>
+          Konto <b>{email}</b> nie ma dostępu do panelu trenera.
+        </p>
+        <p className="muted small">Właściciel studia dopisuje trenerów do listy w bazie. Jeśli jesteś podopiecznym, Twój plan jest w aplikacji.</p>
+        <a className="btn block" href="../index.html">
+          Przejdź do aplikacji
+        </a>
+        <button className="btn ghost block" onClick={onSignOut}>
+          Wyloguj
+        </button>
+      </div>
     </div>
   );
 }

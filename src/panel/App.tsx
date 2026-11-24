@@ -1,5 +1,7 @@
 import { useStore } from "./data/store";
 import { seedExercises, seedTemplate } from "../shared/domain/seed";
+import { defaultAvailability } from "../shared/domain/calendar";
+import { defaultOffers } from "../shared/domain/packages";
 import { href, useRoute, type Route } from "./router";
 import { Dashboard } from "./pages/Dashboard";
 import { Clients } from "./pages/Clients";
@@ -127,13 +129,14 @@ function StarterPrompt() {
   return (
     <div className="notice">
       <span>
-        Baza jest pusta. Wczytaj {seedExercises.length} ćwiczeń startowych i szablon planu 12-tygodniowego z arkusza trenera.
+        Baza jest pusta. Wczytaj {seedExercises.length} ćwiczeń startowych, szablon planu 12-tygodniowego z arkusza trenera, domyślne godziny pracy i cennik.
       </span>
       <button
         className="btn small"
         onClick={() =>
           s
             .importStarter(seedExercises, [{ ...seedTemplate, updatedAt: Date.now() }])
+            .then(() => (s.settings.length ? undefined : s.saveAvailability({ ...defaultAvailability(), offers: defaultOffers(), noShowCounts: true })))
             .then(() => s.toast("Wczytano bazę startową"))
             .catch((e: Error) => s.toast(e.message, "error"))
         }

@@ -351,3 +351,7 @@ main > section:first-child { padding-top: 22px; }
 .pkg-dots i { width: 22px; height: 8px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
 .pkg-dots i.used { background: var(--muted); box-shadow: none; }
 .pkg-dots i.planned { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.input.code { font-family: var(--display); font-size: 34px; letter-spacing: .3em; text-align: center; }

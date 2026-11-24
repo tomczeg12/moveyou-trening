@@ -5,7 +5,8 @@ import { App } from "./App";
 import { createLocalRepo } from "../shared/local";
 import { StoreProvider } from "./data/store";
 import { createSupabaseRepo, supabase } from "../shared/supabase";
-import { Login } from "./pages/Login";
+import { Login, NotTrainer } from "./pages/Login";
+import { isTrainer } from "../shared/auth";
 import "./styles.css";
 
 function Root() {
@@ -19,6 +20,17 @@ function Root() {
     return () => data.subscription.unsubscribe();
   }, [sb]);
 
+  // w trybie chmury panel jest tylko dla adresów z listy trenerów (migracja 0006)
+  const [trainer, setTrainer] = useState<boolean | undefined>(sb ? undefined : true);
+  const [checkError, setCheckError] = useState("");
+  useEffect(() => {
+    if (!sb || !session) return;
+    setTrainer(undefined);
+    isTrainer()
+      .then(setTrainer)
+      .catch((e: Error) => setCheckError(e.message));
+  }, [sb, session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const repo = useMemo(() => {
     if (!sb) return createLocalRepo();
     return session ? createSupabaseRepo(sb) : null;
@@ -27,6 +39,9 @@ function Root() {
 
   if (sb && session === undefined) return <div className="boot">Ładuję…</div>;
   if (sb && !session) return <Login />;
+  if (checkError) return <div className="boot">Nie udało się sprawdzić uprawnień: {checkError}</div>;
+  if (sb && session && trainer === undefined) return <div className="boot">Sprawdzam uprawnienia…</div>;
+  if (sb && session && trainer === false) return <NotTrainer email={session.user.email ?? ""} onSignOut={() => void sb.auth.signOut()} />;
   if (!repo) return null;
   return (
     <StoreProvider repo={repo} key={session?.user.id ?? "demo"}>

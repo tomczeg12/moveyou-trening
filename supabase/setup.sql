@@ -1,0 +1,474 @@
+-- MOVEYOU · pełna konfiguracja bazy Supabase (wygenerowane z supabase/migrations: npm run db:bundle)
+-- Supabase → SQL Editor → New query → wklej całość → Run. Można uruchamiać ponownie.
+-- Na końcu dopisz adresy trenerów (sekcja na dole pliku).
+
+-- ===================== 0001_panel_trenera.sql =====================
+-- MOVEYOU · panel trenera · schemat MVP
+-- Uruchom w Supabase: SQL Editor → wklej → Run. Projekt załóż w regionie UE (np. Frankfurt).
+--
+-- Każda tabela przechowuje dokument JSON w kolumnie "data" (taki sam kształt jak typy w panel/src/domain/types.ts).
+-- Kolumny trainer_id i client_id służą do reguł dostępu i filtrowania.
+
+create table if not exists public.exercises (
+  id text primary key,
+  trainer_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_id text,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.clients (
+  id text primary key,
+  trainer_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_id text,
+  -- konto podopiecznego (do aplikacji klienta w kolejnym etapie)
+  user_id uuid references auth.users (id) on delete set null,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.programs (
+  id text primary key,
+  trainer_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_id text references public.clients (id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.workout_logs (
+  id text primary key,
+  trainer_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_id text not null references public.clients (id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists programs_client_idx on public.programs (client_id);
+create index if not exists logs_client_idx on public.workout_logs (client_id);
+
+-- Reguły dostępu: trener widzi i zmienia tylko własne wiersze.
+alter table public.exercises enable row level security;
+alter table public.clients enable row level security;
+alter table public.programs enable row level security;
+alter table public.workout_logs enable row level security;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['exercises', 'clients', 'programs', 'workout_logs'] loop
+    execute format('drop policy if exists "trener_wlasne" on public.%I', t);
+    execute format(
+      'create policy "trener_wlasne" on public.%I for all to authenticated using (trainer_id = auth.uid()) with check (trainer_id = auth.uid())',
+      t
+    );
+  end loop;
+end $$;
+
+-- Dostęp podopiecznych (aplikacja klienta połączona z kontem) dojdzie w osobnej migracji:
+-- funkcja security definer sprawdzająca clients.user_id = auth.uid() oraz zapis treningów
+-- z trainer_id ustawianym na trenera klienta.
+
+
+-- ===================== 0002_aplikacja_podopiecznego.sql =====================
+-- MOVEYOU · połączenie aplikacji podopiecznego z panelem trenera
+-- Uruchom po 0001_panel_trenera.sql (SQL Editor → wklej → Run). Można uruchamiać ponownie.
+--
+-- Jak to działa:
+-- 1. Trener zakłada klienta w panelu i wpisuje jego e-mail.
+-- 2. Podopieczny loguje się w aplikacji linkiem wysłanym na ten e-mail.
+-- 3. Aplikacja wywołuje claim_client(): konto zostaje połączone z profilem (clients.user_id).
+-- 4. Podopieczny czyta tylko swój plan, ćwiczenia swojego trenera i swoje treningi, i dopisuje nowe treningi.
+--    Nie ma dostępu do tabeli clients, więc nie widzi notatek trenera ani danych innych osób.
+
+create or replace function public.my_client_ids()
+returns setof text language sql stable security definer set search_path = public as $$
+  select id from public.clients where user_id = auth.uid()
+$$;
+
+create or replace function public.my_trainer_ids()
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select trainer_id from public.clients where user_id = auth.uid()
+$$;
+
+-- Łączy zalogowane konto z profilem klienta o tym samym adresie e-mail (potwierdzonym linkiem logowania).
+-- Zwraca tylko id i imię klienta, bez notatek trenera.
+create or replace function public.claim_client()
+returns table (id text, name text) language plpgsql security definer set search_path = public as $$
+declare
+  mail text := lower(coalesce(auth.jwt() ->> 'email', ''));
+begin
+  if auth.uid() is null or mail = '' then
+    return;
+  end if;
+  update public.clients c
+     set user_id = auth.uid()
+   where c.user_id is null
+     and lower(c.data ->> 'email') = mail
+     and coalesce(c.data ->> 'status', 'active') <> 'archived';
+  return query
+    select c.id, c.data ->> 'name' from public.clients c where c.user_id = auth.uid() order by c.updated_at desc;
+end $$;
+
+revoke all on function public.my_client_ids() from public;
+revoke all on function public.my_trainer_ids() from public;
+revoke all on function public.claim_client() from public;
+grant execute on function public.my_client_ids() to authenticated;
+grant execute on function public.my_trainer_ids() to authenticated;
+grant execute on function public.claim_client() to authenticated;
+
+-- Trening dopisany przez podopiecznego należy do trenera tego klienta.
+create or replace function public.set_log_trainer()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  select c.trainer_id into new.trainer_id from public.clients c where c.id = new.client_id;
+  if new.trainer_id is null then
+    raise exception 'Nieznany klient %', new.client_id;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists workout_logs_set_trainer on public.workout_logs;
+create trigger workout_logs_set_trainer before insert on public.workout_logs
+  for each row execute function public.set_log_trainer();
+
+-- Reguły dla podopiecznych (łączą się z regułą "trener_wlasne" przez OR).
+drop policy if exists "podopieczny_plan" on public.programs;
+create policy "podopieczny_plan" on public.programs for select to authenticated
+  using (client_id in (select public.my_client_ids()));
+
+drop policy if exists "podopieczny_cwiczenia" on public.exercises;
+create policy "podopieczny_cwiczenia" on public.exercises for select to authenticated
+  using (trainer_id in (select public.my_trainer_ids()));
+
+drop policy if exists "podopieczny_treningi_odczyt" on public.workout_logs;
+create policy "podopieczny_treningi_odczyt" on public.workout_logs for select to authenticated
+  using (client_id in (select public.my_client_ids()));
+
+drop policy if exists "podopieczny_treningi_zapis" on public.workout_logs;
+create policy "podopieczny_treningi_zapis" on public.workout_logs for insert to authenticated
+  with check (client_id in (select public.my_client_ids()));
+
+
+-- ===================== 0003_poprawki_treningow.sql =====================
+-- MOVEYOU · poprawianie zakończonych treningów przez podopiecznego
+-- Uruchom po 0002. Można uruchamiać ponownie.
+--
+-- Podopieczny nie dostaje zwykłego prawa UPDATE/DELETE na workout_logs (mógłby nadpisać komentarz trenera).
+-- Zamiast tego dwie funkcje: poprawka zachowuje komentarz trenera i oznacza trening do ponownego przejrzenia,
+-- a usunięcie działa tylko na własne treningi.
+
+create or replace function public.update_my_log(p_id text, p_data jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  cur jsonb;
+begin
+  select l.data into cur
+    from public.workout_logs l
+   where l.id = p_id and l.client_id in (select public.my_client_ids())
+   for update;
+  if cur is null then
+    raise exception 'Nie znaleziono treningu %', p_id;
+  end if;
+  update public.workout_logs
+     set data = p_data || jsonb_build_object(
+           'id', p_id,
+           'clientId', cur -> 'clientId',
+           'programId', cur -> 'programId',
+           'trainerComment', coalesce(cur -> 'trainerComment', to_jsonb(''::text)),
+           'reviewed', false,
+           'editedAt', (extract(epoch from now()) * 1000)::bigint
+         ),
+         updated_at = now()
+   where id = p_id;
+end $$;
+
+create or replace function public.delete_my_log(p_id text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.workout_logs
+   where id = p_id and client_id in (select public.my_client_ids());
+end $$;
+
+revoke all on function public.update_my_log(text, jsonb) from public;
+revoke all on function public.delete_my_log(text) from public;
+grant execute on function public.update_my_log(text, jsonb) to authenticated;
+grant execute on function public.delete_my_log(text) to authenticated;
+
+
+-- ===================== 0004_kalendarz.sql =====================
+-- MOVEYOU · kalendarz sesji i rezerwacje
+-- Uruchom po 0003. Można uruchamiać ponownie.
+--
+-- sessions: sesje trenera (dokument JSON jak typ Session w src/shared/domain/types.ts),
+--           "start" to czas lokalny studia w formacie YYYY-MM-DDTHH:mm.
+-- trainer_settings: jeden wiersz na trenera z godzinami pracy i zasadami rezerwacji (typ Availability).
+-- Podopieczny widzi swoje sesje, godziny pracy trenera i zajęte terminy (bez nazwisk),
+-- prosi o termin i odwołuje sesję tylko przez funkcje, które sprawdzają zasady.
+
+create table if not exists public.sessions (
+  id text primary key,
+  trainer_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_id text references public.clients (id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists sessions_trainer_idx on public.sessions (trainer_id);
+create index if not exists sessions_client_idx on public.sessions (client_id);
+
+create table if not exists public.trainer_settings (
+  trainer_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  id text not null default 'availability',
+  client_id text,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.sessions enable row level security;
+alter table public.trainer_settings enable row level security;
+
+drop policy if exists "trener_wlasne" on public.sessions;
+create policy "trener_wlasne" on public.sessions for all to authenticated
+  using (trainer_id = auth.uid()) with check (trainer_id = auth.uid());
+drop policy if exists "trener_wlasne" on public.trainer_settings;
+create policy "trener_wlasne" on public.trainer_settings for all to authenticated
+  using (trainer_id = auth.uid()) with check (trainer_id = auth.uid());
+
+drop policy if exists "podopieczny_sesje" on public.sessions;
+create policy "podopieczny_sesje" on public.sessions for select to authenticated
+  using (client_id in (select public.my_client_ids()));
+
+-- Godziny pracy trenera zalogowanego podopiecznego.
+create or replace function public.trainer_availability()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select s.data from public.trainer_settings s
+   where s.trainer_id in (select public.my_trainer_ids())
+   limit 1
+$$;
+
+-- Zajęte terminy trenera (tylko czas, bez danych innych klientów).
+create or replace function public.trainer_busy()
+returns table (start text, duration_min int) language sql stable security definer set search_path = public as $$
+  select s.data ->> 'start', coalesce((s.data ->> 'durationMin')::int, 60)
+    from public.sessions s
+   where s.trainer_id in (select public.my_trainer_ids())
+     and coalesce(s.data ->> 'status', '') <> 'cancelled'
+     and (s.data ->> 'start')::timestamp >= (now() at time zone 'Europe/Warsaw') - interval '1 day'
+$$;
+
+-- Prośba o termin: w godzinach pracy, z wyprzedzeniem, bez kolizji z innymi sesjami.
+create or replace function public.request_session(p_id text, p_start text, p_duration int, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  me record;
+  av jsonb;
+  t_start timestamp := p_start::timestamp;
+  t_end timestamp := p_start::timestamp + make_interval(mins => p_duration);
+  local_now timestamp := now() at time zone 'Europe/Warsaw';
+  win jsonb;
+  dow text := extract(isodow from p_start::timestamp)::text;
+begin
+  select c.id, c.trainer_id into me from public.clients c where c.user_id = auth.uid() limit 1;
+  if me.id is null then
+    raise exception 'Konto nie jest połączone z trenerem';
+  end if;
+  select s.data into av from public.trainer_settings s where s.trainer_id = me.trainer_id;
+  if av is null or coalesce((av ->> 'selfBooking')::boolean, false) = false then
+    raise exception 'Trener nie przyjmuje próśb o termin w aplikacji';
+  end if;
+  if p_duration < 15 or p_duration > 180 then
+    raise exception 'Nieprawidłowy czas trwania';
+  end if;
+  if t_start < local_now + make_interval(hours => coalesce((av ->> 'minNoticeHours')::int, 12)) then
+    raise exception 'Za krótko przed terminem. Wybierz późniejszą godzinę.';
+  end if;
+  if t_start > local_now + make_interval(days => coalesce((av ->> 'bookingDays')::int, 14)) then
+    raise exception 'Termin jest za daleko w przyszłości';
+  end if;
+  win := av -> 'days' -> dow;
+  if win is null or t_start::time < (win ->> 0)::time or t_end::time > (win ->> 1)::time or t_end::date <> t_start::date then
+    raise exception 'Termin poza godzinami pracy trenera';
+  end if;
+  perform pg_advisory_xact_lock(hashtext(me.trainer_id::text));
+  if exists (
+    select 1 from public.sessions s
+     where s.trainer_id = me.trainer_id
+       and coalesce(s.data ->> 'status', '') <> 'cancelled'
+       and (s.data ->> 'start')::timestamp < t_end
+       and (s.data ->> 'start')::timestamp + make_interval(mins => coalesce((s.data ->> 'durationMin')::int, 60)) > t_start
+  ) then
+    raise exception 'Ten termin jest już zajęty. Wybierz inny.';
+  end if;
+  insert into public.sessions (id, trainer_id, client_id, data)
+  values (
+    p_id, me.trainer_id, me.id,
+    jsonb_build_object(
+      'id', p_id, 'clientId', me.id, 'start', p_start, 'durationMin', p_duration, 'kind', '1:1',
+      'status', 'requested', 'note', left(coalesce(p_note, ''), 500), 'createdBy', 'client',
+      'updatedAt', (extract(epoch from now()) * 1000)::bigint
+    )
+  );
+end $$;
+
+-- Odwołanie przez podopiecznego: prośbę zawsze, potwierdzoną sesję najpóźniej cancelHours przed.
+create or replace function public.cancel_my_session(p_id text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  s_row record;
+  hours int;
+begin
+  select s.* into s_row from public.sessions s
+   where s.id = p_id and s.client_id in (select public.my_client_ids())
+   for update;
+  if s_row.id is null then
+    raise exception 'Nie znaleziono sesji';
+  end if;
+  select coalesce((t.data ->> 'cancelHours')::int, 24) into hours from public.trainer_settings t where t.trainer_id = s_row.trainer_id;
+  hours := coalesce(hours, 24);
+  if s_row.data ->> 'status' in ('cancelled', 'done', 'no-show') then
+    raise exception 'Tej sesji nie można już odwołać';
+  end if;
+  if s_row.data ->> 'status' <> 'requested'
+     and (s_row.data ->> 'start')::timestamp - (now() at time zone 'Europe/Warsaw') < make_interval(hours => hours) then
+    raise exception 'Sesję można odwołać najpóźniej % h przed. Napisz do trenera.', hours;
+  end if;
+  update public.sessions
+     set data = data || jsonb_build_object('status', 'cancelled', 'updatedAt', (extract(epoch from now()) * 1000)::bigint),
+         updated_at = now()
+   where id = p_id;
+end $$;
+
+revoke all on function public.trainer_availability() from public;
+revoke all on function public.trainer_busy() from public;
+revoke all on function public.request_session(text, text, int, text) from public;
+revoke all on function public.cancel_my_session(text) from public;
+grant execute on function public.trainer_availability() to authenticated;
+grant execute on function public.trainer_busy() to authenticated;
+grant execute on function public.request_session(text, text, int, text) to authenticated;
+grant execute on function public.cancel_my_session(text) to authenticated;
+
+
+-- ===================== 0005_pakiety.sql =====================
+-- MOVEYOU · pakiety sesji
+-- Uruchom po 0004. Można uruchamiać ponownie.
+--
+-- packages: pakiety kupione przez klientów (dokument JSON jak typ Package w src/shared/domain/types.ts).
+-- Saldo nie jest zapisywane: aplikacja liczy je z odbytych sesji w tabeli sessions,
+-- więc poprawka statusu sesji w kalendarzu od razu poprawia saldo.
+-- Cennik i zasada liczenia nieobecności są w trainer_settings (pola offers i noShowCounts).
+
+create table if not exists public.packages (
+  id text primary key,
+  trainer_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  client_id text not null references public.clients (id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists packages_client_idx on public.packages (client_id);
+
+alter table public.packages enable row level security;
+
+drop policy if exists "trener_wlasne" on public.packages;
+create policy "trener_wlasne" on public.packages for all to authenticated
+  using (trainer_id = auth.uid()) with check (trainer_id = auth.uid());
+
+-- Podopieczny widzi tylko swoje pakiety (bez zmian).
+drop policy if exists "podopieczny_pakiety" on public.packages;
+create policy "podopieczny_pakiety" on public.packages for select to authenticated
+  using (client_id in (select public.my_client_ids()));
+
+
+-- ===================== 0006_bezpieczenstwo.sql =====================
+-- MOVEYOU · bezpieczeństwo: lista trenerów i spójność właściciela danych
+-- Uruchom po 0005. Można uruchamiać ponownie.
+--
+-- 1. Logowanie jest otwarte (Google, kod z e-maila), więc konto samo w sobie nie daje praw trenera.
+--    Trenerem jest tylko adres e-mail dopisany do tabeli trainers (robi to właściciel w SQL Editor).
+-- 2. Plan, sesja, pakiet i trening mogą wskazywać wyłącznie klienta tego samego trenera,
+--    więc nikt nie podrzuci danych cudzemu klientowi.
+-- 3. Konto podopiecznego łączy się tylko z profilem założonym przez trenera z listy.
+
+create table if not exists public.trainers (
+  email text primary key check (email = lower(email)),
+  name text,
+  created_at timestamptz not null default now()
+);
+alter table public.trainers enable row level security;
+drop policy if exists "trener_widzi_siebie" on public.trainers;
+create policy "trener_widzi_siebie" on public.trainers for select to authenticated
+  using (email = lower(coalesce(auth.jwt() ->> 'email', '')));
+
+-- Czy zalogowana osoba jest trenerem (e-mail z tokenu jest potwierdzony przez logowanie).
+create or replace function public.is_trainer()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.trainers t where t.email = lower(coalesce(auth.jwt() ->> 'email', '')))
+$$;
+revoke all on function public.is_trainer() from public;
+grant execute on function public.is_trainer() to authenticated;
+
+-- Reguła trenera: własne wiersze i tylko dla osób z listy trenerów.
+do $$
+declare t text;
+begin
+  foreach t in array array['exercises', 'clients', 'programs', 'workout_logs', 'sessions', 'trainer_settings', 'packages'] loop
+    execute format('drop policy if exists "trener_wlasne" on public.%I', t);
+    execute format(
+      'create policy "trener_wlasne" on public.%I for all to authenticated using (trainer_id = auth.uid() and public.is_trainer()) with check (trainer_id = auth.uid() and public.is_trainer())',
+      t
+    );
+  end loop;
+end $$;
+
+-- Spójność: wskazany klient musi należeć do tego samego trenera co wiersz.
+create or replace function public.check_client_owner()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.client_id is not null and not exists (
+    select 1 from public.clients c where c.id = new.client_id and c.trainer_id = new.trainer_id
+  ) then
+    raise exception 'Klient % nie należy do tego trenera', new.client_id using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['programs', 'workout_logs', 'sessions', 'packages'] loop
+    -- nazwa zaczyna się od „zz”, żeby wyzwalacz działał po workout_logs_set_trainer (kolejność alfabetyczna)
+    execute format('drop trigger if exists zz_check_client_owner on public.%I', t);
+    execute format('create trigger zz_check_client_owner before insert or update on public.%I for each row execute function public.check_client_owner()', t);
+  end loop;
+end $$;
+
+-- Łączenie konta tylko z profilami trenerów z listy.
+create or replace function public.claim_client()
+returns table (id text, name text) language plpgsql security definer set search_path = public as $$
+declare
+  mail text := lower(coalesce(auth.jwt() ->> 'email', ''));
+begin
+  if auth.uid() is null or mail = '' then
+    return;
+  end if;
+  update public.clients c
+     set user_id = auth.uid()
+   where c.user_id is null
+     and lower(c.data ->> 'email') = mail
+     and coalesce(c.data ->> 'status', 'active') <> 'archived'
+     and exists (
+       select 1 from auth.users u join public.trainers t on t.email = lower(u.email)
+        where u.id = c.trainer_id
+     );
+  return query
+    select c.id, c.data ->> 'name' from public.clients c where c.user_id = auth.uid() order by c.updated_at desc;
+end $$;
+
+-- Dopisanie trenerów (po zmianie adresów uruchom w SQL Editor):
+-- insert into public.trainers (email, name) values ('ty@example.com', 'Właściciel'), ('trener@example.com', 'Trener')
+--   on conflict (email) do nothing;
+
+-- ===================== Lista trenerów =====================
+-- Zamień adresy na swoje i uruchom (możesz też osobno, w dowolnym momencie):
+-- insert into public.trainers (email, name) values
+--   ('wlasciciel@example.com', 'Właściciel'),
+--   ('trener@example.com', 'Trener')
+-- on conflict (email) do nothing;

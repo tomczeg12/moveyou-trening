@@ -365,3 +365,6 @@ a.row-link:hover b { color: var(--accent); }
 .warn-text { color: var(--warn); }
 .price-table input, .price-table select { padding: 6px 8px; }
 .price-table td:first-child { min-width: 200px; }
+
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
