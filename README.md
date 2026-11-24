@@ -55,7 +55,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 ### Podłączenie Supabase (darmowy plan wystarczy do testów)
 
 1. **Projekt:** supabase.com → New project, region **Central EU (Frankfurt)**. Hasło do bazy zapisz w menedżerze haseł.
-2. **Baza:** SQL Editor → New query → wklej cały plik `supabase/setup.sql` → Run (można uruchomić ponownie, nic nie zepsuje).
+2. **Baza:** SQL Editor → New query → wklej cały plik `supabase/setup.sql` → Run (można uruchomić ponownie, nic nie zepsuje). W projekcie MoveYou (`ivxydmpklovbxsbnfqjc`) jest to już zrobione (migracje 0001–0009).
 3. **Lista trenerów** (tylko te adresy mają dostęp do panelu), w SQL Editor:
    ```sql
    insert into public.trainers (email, name) values
@@ -71,7 +71,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 6. **Adresy powrotu:** Authentication → URL Configuration:
    - Site URL: `https://trening.moveyou.pl/`
    - Redirect URLs: `https://trening.moveyou.pl/**`, adres testowy Workera `https://moveyou-trening.<twoja-subdomena>.workers.dev/**` i `http://localhost:5173/**`.
-7. **Klucze w Cloudflare:** w Supabase skopiuj Project URL i klucz **publishable** (`sb_publishable_…`; w starszych projektach `anon`). Klucz jest publiczny, dane chronią reguły w bazie. **Nigdy nie używaj klucza secret / service_role w aplikacji.** W Cloudflare: Workers & Pages → `moveyou-trening` → Settings → Build → zmienne budowania: `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` (albo `VITE_SUPABASE_ANON_KEY`). Potem ponowne wdrożenie.
+7. **Klucze:** projekt MoveYou ma adres i klucz publishable w pliku `.env.production` (publiczne z założenia), więc Cloudflare nic nie potrzebuje. Dla innego projektu: w Supabase skopiuj Project URL i klucz **publishable** (`sb_publishable_…`; w starszych projektach `anon`). Klucz jest publiczny, dane chronią reguły w bazie. **Nigdy nie używaj klucza secret / service_role w aplikacji.** W Cloudflare: Workers & Pages → `moveyou-trening` → Settings → Build → zmienne budowania: `VITE_SUPABASE_URL` i `VITE_SUPABASE_PUBLISHABLE_KEY` (albo `VITE_SUPABASE_ANON_KEY`). Potem ponowne wdrożenie.
 8. **Start:** wejdź na `/panel/`, zaloguj się adresem z listy trenerów i kliknij „Wczytaj bazę startową” (ćwiczenia, szablon, godziny pracy, cennik). Dodaj klienta z jego e-mailem i przypisz plan. Klient loguje się w aplikacji tym samym adresem (Google albo kod) i od razu widzi swój plan.
 
 **Darmowy plan Supabase:** projekt usypia się po tygodniu bez ruchu (wznawia się go w panelu Supabase) i nie ma automatycznych kopii zapasowych. Do testów to wystarczy; przed prawdziwym użyciem przejdź na Pro.
