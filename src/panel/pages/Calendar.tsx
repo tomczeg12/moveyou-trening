@@ -21,6 +21,8 @@ import { uid } from "../../shared/domain/plan";
 import type { Availability, Session, SessionKind, SessionStatus } from "../../shared/domain/types";
 import { go } from "../router";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
+import { usePackages } from "../components/Packages";
+import { currentPackage } from "../../shared/domain/packages";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
@@ -214,6 +216,10 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
   const [x, setX] = useState(session);
   const set = <K extends keyof Session>(k: K, v: Session[K]) => setX((p) => ({ ...p, [k]: v }));
   const clients = s.clients.filter((c) => c.status !== "archived").sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const { usage } = usePackages();
+  const clientPkgs = [...usage.balances.values()].filter((b) => b.pkg.clientId === x.clientId && b.pkg.status === "active");
+  const cur = x.clientId ? currentPackage(usage, x.clientId) : undefined;
+  const billingHint = x.packageId === "none" ? "Sesja nie zejdzie z żadnego pakietu" : cur && !cur.expired && cur.remaining > 0 ? `Odbyta sesja zejdzie z: ${cur.pkg.name} (zostało ${cur.remaining})` : "Klient nie ma wolnych sesji w pakiecie: sesja trafi do rozliczenia";
   const conflict = s.sessions.find((o) => o.id !== x.id && blocking(o) && blocking(x) && overlaps(toMs(o.start), o.durationMin, toMs(x.start), x.durationMin));
 
   async function save(e: React.FormEvent) {
@@ -281,6 +287,19 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
             ))}
           </select>
         </Field>
+        {x.clientId && x.kind !== "konsultacja" && (
+          <Field label="Rozliczenie" hint={billingHint}>
+            <select id="ses-billing" value={x.packageId ?? ""} onChange={(e) => set("packageId", e.target.value || null)}>
+              <option value="">Automatycznie z pakietu</option>
+              {clientPkgs.map((b) => (
+                <option key={b.pkg.id} value={b.pkg.id}>
+                  {b.pkg.name} (od {b.pkg.purchasedAt}, zostało {b.remaining})
+                </option>
+              ))}
+              <option value="none">Bez pakietu (nie rozliczaj)</option>
+            </select>
+          </Field>
+        )}
         <Field label="Notatka">
           <input id="ses-note" value={x.note} onChange={(e) => set("note", e.target.value)} />
         </Field>

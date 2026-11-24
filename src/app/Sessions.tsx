@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { canCancel, dateOf, fmtSessionDate, freeSlots, kindLabel, statusLabel, timeOf, toMs, upcoming } from "../shared/domain/calendar";
 import { useApp } from "./AthleteApp";
+import { clientRemaining, currentPackage, packageUsage } from "../shared/domain/packages";
 
 /** Sesje z trenerem: najbliższe terminy, odwołanie i prośba o nowy termin. */
 export function Sessions() {
@@ -36,6 +37,8 @@ export function Sessions() {
     <section className="stack">
       <h2>Sesje z trenerem</h2>
       {msg && <p className={`sent ${msg.err ? "wait" : ""}`}>{msg.text}</p>}
+
+      <PackageCard />
 
       <div className="card">
         <div className="eyebrow">Najbliższe</div>
@@ -134,5 +137,41 @@ export function Sessions() {
         </div>
       )}
     </section>
+  );
+}
+
+/** Saldo pakietu klienta. */
+function PackageCard() {
+  const app = useApp();
+  const { packages, sessions, availability } = app.data;
+  if (!packages.length) return null;
+  const usage = packageUsage(packages, sessions, Date.now(), availability.noShowCounts ?? true);
+  const b = currentPackage(usage, app.data.client.id);
+  if (!b) return null;
+  const used = b.pkg.sessions - b.remaining;
+  const total = clientRemaining(usage, app.data.client.id);
+  return (
+    <div className="card pkg-card">
+      <div className="eyebrow">Twój pakiet</div>
+      <div className="pkg-big">
+        <b className="num">{Math.max(0, b.remaining)}</b>
+        <span>
+          z {b.pkg.sessions} sesji zostało
+          <small>
+            {b.pkg.name}
+            {b.pkg.validUntil ? ` · ważny do ${new Date(toMs(`${b.pkg.validUntil}T12:00`)).toLocaleDateString("pl-PL", { day: "numeric", month: "long" })}` : ""}
+            {b.expired ? " · wygasł" : ""}
+          </small>
+        </span>
+      </div>
+      <div className="pkg-dots" aria-label={`Wykorzystane ${used} z ${b.pkg.sessions}`}>
+        {Array.from({ length: b.pkg.sessions }, (_, i) => (
+          <i key={i} className={i < used ? "used" : i < used + b.planned ? "planned" : ""} />
+        ))}
+      </div>
+      {b.planned > 0 && <p className="muted small">{b.planned} z pozostałych już zaplanowane w kalendarzu.</p>}
+      {total > Math.max(0, b.remaining) && <p className="muted small">W kolejnym pakiecie czeka jeszcze {total - Math.max(0, b.remaining)} sesji.</p>}
+      {total <= 2 && <p className="sent wait">{total <= 0 ? "Pakiet wykorzystany. Porozmawiaj z trenerem o kolejnym." : "Pakiet się kończy. Porozmawiaj z trenerem o kolejnym."}</p>}
+    </div>
   );
 }

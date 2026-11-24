@@ -121,6 +121,8 @@ export interface Session {
   createdBy: "trainer" | "client";
   /** Trening zapisany w trybie sesji. */
   logId?: Id | null;
+  /** Rozliczenie: brak/null = automatycznie z pakietu, "none" = bez pakietu, id = konkretny pakiet. */
+  packageId?: Id | "none" | null;
   updatedAt: number;
 }
 
@@ -134,4 +136,40 @@ export interface Availability {
   minNoticeHours: number;
   cancelHours: number;
   selfBooking: boolean;
+  /** Cennik pakietów do szybkiej sprzedaży. */
+  offers?: PackageOffer[];
+  /** Czy nieobecność (lub odwołanie po terminie) zużywa sesję z pakietu. Domyślnie tak. */
+  noShowCounts?: boolean;
+}
+
+export type PackageKind = SessionKind | "any";
+
+/** Pozycja cennika. */
+export interface PackageOffer {
+  id: Id;
+  name: string;
+  sessions: number;
+  kind: PackageKind;
+  price: number;
+  validDays: number | null;
+}
+
+/** Pakiet sesji kupiony przez klienta. Saldo liczy się z odbytych sesji w kalendarzu. */
+export interface Package {
+  id: Id;
+  clientId: Id;
+  name: string;
+  sessions: number;
+  kind: PackageKind;
+  /** Cena w zł. */
+  price: number;
+  /** Data zakupu (YYYY-MM-DD); sesje wcześniejsze z niego nie schodzą. */
+  purchasedAt: string;
+  /** Ważny do (YYYY-MM-DD włącznie); null = bez terminu. */
+  validUntil: string | null;
+  paid: boolean;
+  paidAt: string | null;
+  note: string;
+  status: "active" | "closed";
+  createdAt: number;
 }

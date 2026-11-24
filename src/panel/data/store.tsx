@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Availability, Client, Exercise, Id, Program, Session, WorkoutLog } from "../../shared/domain/types";
+import type { Availability, Client, Exercise, Id, Package, Program, Session, WorkoutLog } from "../../shared/domain/types";
 import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "../../shared/repo";
 import { DEMO_KEY } from "../../shared/local";
 
@@ -16,6 +16,8 @@ interface StoreValue extends Snapshot {
   saveSession(s: Session): Promise<void>;
   removeSession(id: Id): Promise<void>;
   saveAvailability(a: Availability): Promise<void>;
+  savePackage(p: Package): Promise<void>;
+  removePackage(id: Id): Promise<void>;
   importStarter(exercises: Exercise[], programs: Program[]): Promise<void>;
   toast(text: string, kind?: "ok" | "error"): void;
   toasts: { id: number; text: string; kind: "ok" | "error" }[];
@@ -114,6 +116,8 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       saveSession: (x) => upsert("sessions", { ...x, updatedAt: Date.now() }),
       removeSession: (id) => remove("sessions", id),
       saveAvailability: (a) => upsert("settings", a),
+      savePackage: (p) => upsert("packages", p),
+      removePackage: (id) => remove("packages", id),
       async importStarter(exercises, programs) {
         await repo.saveMany("exercises", exercises);
         await repo.saveMany("programs", programs);

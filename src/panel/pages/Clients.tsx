@@ -4,6 +4,8 @@ import { activeProgram, compliance, currentWeek, fmtDate, logsFor, uid } from ".
 import type { Client, ClientStatus } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { Empty, Field, Modal } from "../components/ui";
+import { usePackages } from "../components/Packages";
+import { clientRemaining, currentPackage } from "../../shared/domain/packages";
 
 const STATUS: { v: ClientStatus; label: string }[] = [
   { v: "active", label: "Aktywni" },
@@ -16,6 +18,7 @@ export const statusLabel = (s: ClientStatus) => (s === "active" ? "Aktywny" : s 
 export function Clients() {
   const s = useStore();
   const [tab, setTab] = useState<ClientStatus>("active");
+  const { usage } = usePackages();
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState("");
   const list = s.clients
@@ -57,6 +60,7 @@ export function Clients() {
                 <th>Tydzień</th>
                 <th>Ostatni trening</th>
                 <th>Wykonanie</th>
+                <th>Pakiet</th>
                 <th>Do przejrzenia</th>
               </tr>
             </thead>
@@ -78,6 +82,13 @@ export function Clients() {
                     <td className="num">{p ? (currentWeek(p) === 0 ? "start " + p.startDate : `${currentWeek(p)}/${p.weeks}`) : "–"}</td>
                     <td className="num">{logs[0] ? fmtDate(logs[0].startedAt) : <span className="muted">–</span>}</td>
                     <td>{comp === null ? <span className="muted">–</span> : <Meter value={comp} />}</td>
+                    <td className="num">
+                      {currentPackage(usage, c.id) ? (
+                        <span className={clientRemaining(usage, c.id) <= 2 ? "warn-text" : ""}>zostało {clientRemaining(usage, c.id)}</span>
+                      ) : (
+                        <span className="muted">–</span>
+                      )}
+                    </td>
                     <td className="num">{pending ? <span className="pill accent">{pending}</span> : <span className="muted">0</span>}</td>
                   </tr>
                 );

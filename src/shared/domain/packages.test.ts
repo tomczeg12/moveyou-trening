@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { toMs } from "./calendar";
+import { clientRemaining, consumes, currentPackage, packageAlerts, packageUsage } from "./packages";
+import type { Package, Session } from "./types";
+
+const now = toMs("2026-11-24T10:00");
+const pkg = (id: string, purchasedAt: string, sessions: number, extra: Partial<Package> = {}): Package => ({
+  id, clientId: "c1", name: `Pakiet ${sessions}`, sessions, kind: "1:1", price: 160 * sessions, purchasedAt, validUntil: null,
+  paid: true, paidAt: purchasedAt, note: "", status: "active", createdAt: 0, ...extra,
+});
+const ses = (id: string, start: string, status: Session["status"], extra: Partial<Session> = {}): Session => ({
+  id, clientId: "c1", start, durationMin: 60, kind: "1:1", status, note: "", createdBy: "trainer", updatedAt: 0, ...extra,
+});
+
+describe("pakiety sesji", () => {
+  it("odbyte sesje schodzą z najstarszego pakietu, potem z następnego", () => {
+    const pk = [pkg("p1", "2026-10-01", 2), pkg("p2", "2026-11-01", 10)];
+    const ss = [ses("s1", "2026-10-05T17:00", "done"), ses("s2", "2026-10-12T17:00", "done"), ses("s3", "2026-11-03T17:00", "done")];
+    const u = packageUsage(pk, ss, now);
+    expect(u.balances.get("p1")!.remaining).toBe(0);
+    expect(u.balances.get("p2")!.remaining).toBe(9);
+    expect(currentPackage(u, "c1")!.pkg.id).toBe("p2");
+    expect(clientRemaining(u, "c1")).toBe(9);
+  });
+  it("sesja sprzed zakupu, odwołana, konsultacja i 'bez pakietu' nie schodzą; nieobecność schodzi", () => {
+    const pk = [pkg("p1", "2026-11-01", 10)];
+    const ss = [
+      ses("a", "2026-10-20T17:00", "done"),
+      ses("b", "2026-11-02T17:00", "cancelled"),
+      ses("c", "2026-11-03T17:00", "done", { kind: "konsultacja" }),
+      ses("d", "2026-11-04T17:00", "done", { packageId: "none" }),
+      ses("e", "2026-11-05T17:00", "no-show"),
+    ];
+    const u = packageUsage(pk, ss, now);
+    expect(u.balances.get("p1")!.used.map((s) => s.id)).toEqual(["e"]);
+    expect(u.unbilled.map((s) => s.id)).toEqual(["a"]);
+    expect(packageUsage(pk, ss, now, false).balances.get("p1")!.remaining).toBe(10);
+    expect(consumes(ses("x", "2026-11-05T17:00", "no-show"), false)).toBe(false);
+  });
+  it("ważność i rodzaj pakietu", () => {
+    const pk = [pkg("p1", "2026-10-01", 5, { validUntil: "2026-10-31" }), pkg("pp", "2026-10-01", 5, { kind: "para" })];
+    const ss = [ses("s1", "2026-11-02T17:00", "done"), ses("s2", "2026-10-10T17:00", "done", { kind: "para" })];
+    const u = packageUsage(pk, ss, now);
+    expect(u.unbilled.map((s) => s.id)).toEqual(["s1"]);
+    expect(u.balances.get("pp")!.remaining).toBe(4);
+    expect(u.balances.get("p1")!.expired).toBe(true);
+  });
+  it("ręczne przypisanie do konkretnego pakietu", () => {
+    const pk = [pkg("p1", "2026-10-01", 5), pkg("p2", "2026-10-15", 5)];
+    const u = packageUsage(pk, [ses("s1", "2026-11-02T17:00", "done", { packageId: "p2" })], now);
+    expect(u.balances.get("p1")!.remaining).toBe(5);
+    expect(u.balances.get("p2")!.remaining).toBe(4);
+  });
+  it("zaplanowane sesje i alerty: mało sesji, nieopłacony, wygasa, do rozliczenia", () => {
+    const pk = [pkg("p1", "2026-11-01", 4, { paid: false, paidAt: null, validUntil: "2026-12-01" })];
+    const ss = [ses("s1", "2026-11-03T17:00", "done"), ses("s2", "2026-11-10T17:00", "done"), ses("s3", "2026-11-26T17:00", "confirmed")];
+    const u = packageUsage(pk, ss, now);
+    expect(u.balances.get("p1")!.planned).toBe(1);
+    const kinds = packageAlerts(u, ["c1"], now).map((a) => a.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["low", "unpaid", "expiring"]));
+    const u2 = packageUsage([], [ses("x", "2026-11-03T17:00", "done")], now);
+    expect(packageAlerts(u2, ["c1"], now).map((a) => a.kind)).toEqual(["unbilled"]);
+  });
+});

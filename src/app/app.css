@@ -340,3 +340,14 @@ main > section:first-child { padding-top: 22px; }
 .slot-grid button[aria-pressed="true"] { background: var(--fg); color: var(--accent-ink); box-shadow: none; }
 .confirm .muted.small { display: block; }
 .small { font-size: 12.5px; }
+
+/* pakiet */
+.pkg-card { display: flex; flex-direction: column; gap: 10px; border-left: 2px solid var(--accent); }
+.pkg-big { display: flex; align-items: flex-end; gap: 12px; }
+.pkg-big b { font-family: var(--display); font-weight: 800; font-style: italic; font-size: 64px; line-height: .8; color: var(--accent); }
+.pkg-big span { display: flex; flex-direction: column; font-size: 14px; }
+.pkg-big small { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.pkg-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.pkg-dots i { width: 22px; height: 8px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.pkg-dots i.used { background: var(--muted); box-shadow: none; }
+.pkg-dots i.planned { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }

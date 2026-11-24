@@ -1,0 +1,229 @@
+import { useState } from "react";
+import { useStore } from "../data/store";
+import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
+import { clientRemaining, fmtZl, type PackageBalance } from "../../shared/domain/packages";
+import { todayISO, uid } from "../../shared/domain/plan";
+import type { PackageKind, PackageOffer } from "../../shared/domain/types";
+import { href } from "../router";
+import { BalanceBar, kindName, PackageForm, usePackages } from "../components/Packages";
+import { Empty, Stat } from "../components/ui";
+
+type Filter = "active" | "ending" | "unpaid" | "all";
+
+export function Packages() {
+  const s = useStore();
+  const { usage, offers } = usePackages();
+  const [filter, setFilter] = useState<Filter>("active");
+  const [selling, setSelling] = useState(false);
+  const name = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
+  const all = [...usage.balances.values()].sort((a, b) => b.pkg.purchasedAt.localeCompare(a.pkg.purchasedAt));
+  const active = all.filter((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0);
+  // kończy się, gdy klientowi zostały łącznie 2 sesje lub mniej (nie licząc kolejnego kupionego pakietu jako końca)
+  const ending = active.filter((b) => b.remaining <= 2 && clientRemaining(usage, b.pkg.clientId) <= 2);
+  const unpaid = all.filter((b) => !b.pkg.paid);
+  const month = todayISO().slice(0, 7);
+  const soldThisMonth = all.filter((b) => b.pkg.purchasedAt.startsWith(month)).reduce((n, b) => n + b.pkg.price, 0);
+  const list: PackageBalance[] = filter === "active" ? active : filter === "ending" ? ending : filter === "unpaid" ? unpaid : all;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">Saldo liczone z kalendarza</span>
+          <h1>Pakiety</h1>
+        </div>
+        <div className="actions">
+          <button className="btn" onClick={() => setSelling(true)} disabled={!s.clients.length}>
+            Sprzedaj pakiet
+          </button>
+        </div>
+      </header>
+
+      <div className="stats">
+        <Stat label="Aktywne pakiety" value={active.length} />
+        <Stat label="Kończą się" value={ending.length} note="2 sesje lub mniej" tone={ending.length ? "warn" : undefined} />
+        <Stat label="Nieopłacone" value={fmtZl(unpaid.reduce((n, b) => n + b.pkg.price, 0))} note={`${unpaid.length} pakietów`} tone={unpaid.length ? "warn" : undefined} />
+        <Stat label="Sprzedaż w tym miesiącu" value={fmtZl(soldThisMonth)} />
+      </div>
+
+      <div className="toolbar">
+        <div className="tabs" role="tablist">
+          {(
+            [
+              ["active", "Aktywne", active.length],
+              ["ending", "Kończą się", ending.length],
+              ["unpaid", "Nieopłacone", unpaid.length],
+              ["all", "Wszystkie", all.length],
+            ] as const
+          ).map(([v, l, n]) => (
+            <button key={v} role="tab" aria-selected={filter === v} onClick={() => setFilter(v)}>
+              {l} <span className="num muted">{n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {list.length ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Klient</th>
+                <th>Pakiet</th>
+                <th>Saldo</th>
+                <th>Ważny do</th>
+                <th>Płatność</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((b) => (
+                <tr key={b.pkg.id}>
+                  <td>
+                    <a href={href({ page: "klient", id: b.pkg.clientId })}>
+                      <b>{name(b.pkg.clientId)}</b>
+                    </a>
+                  </td>
+                  <td>
+                    {b.pkg.name}
+                    <div className="muted small">
+                      {kindName(b.pkg.kind)} · od {b.pkg.purchasedAt}
+                      {b.pkg.status === "closed" ? " · zamknięty" : b.expired ? " · wygasł" : ""}
+                    </div>
+                  </td>
+                  <td>
+                    <BalanceBar b={b} />
+                  </td>
+                  <td className="num">{b.pkg.validUntil ?? "–"}</td>
+                  <td>
+                    {b.pkg.paid ? (
+                      <span className="muted small num">
+                        {fmtZl(b.pkg.price)} · {b.pkg.paidAt}
+                      </span>
+                    ) : (
+                      <button className="btn small" onClick={() => s.savePackage({ ...b.pkg, paid: true, paidAt: todayISO() }).then(() => s.toast(`Opłacono: ${b.pkg.name}, ${name(b.pkg.clientId)}`))}>
+                        Opłacony {fmtZl(b.pkg.price)}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty title="Brak pakietów w tym widoku">Pakiet sprzedasz tutaj albo w widoku klienta.</Empty>
+      )}
+
+      {usage.unbilled.length > 0 && (
+        <section className="card">
+          <h2>Do rozliczenia</h2>
+          <p className="muted small">Odbyte sesje, które nie zeszły z żadnego pakietu (brak pakietu, pakiet wykorzystany albo wygasły).</p>
+          <ul className="rows">
+            {usage.unbilled.map((x) => (
+              <li key={x.id}>
+                <a className="row-link" href={href({ page: "klient", id: x.clientId ?? "" })}>
+                  <b>{name(x.clientId ?? "")}</b>
+                  <span className="row-meta num">{fmtSessionDate(x.start)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <PriceList offers={offers} />
+
+      {selling && <PackageForm usedCount={0} onClose={() => setSelling(false)} />}
+    </div>
+  );
+}
+
+/** Cennik pakietów: edycja pozycji i zasada liczenia nieobecności. */
+function PriceList({ offers }: { offers: PackageOffer[] }) {
+  const s = useStore();
+  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+  const [rows, setRows] = useState<PackageOffer[]>(offers);
+  const [noShow, setNoShow] = useState(av.noShowCounts ?? true);
+  const dirty = JSON.stringify(rows) !== JSON.stringify(offers) || noShow !== (av.noShowCounts ?? true);
+  const set = (i: number, patch: Partial<PackageOffer>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Cennik</h2>
+        <button
+          className="btn small"
+          disabled={!dirty}
+          onClick={() => s.saveAvailability({ ...av, offers: rows.filter((r) => r.name.trim() && r.sessions > 0), noShowCounts: noShow }).then(() => s.toast("Zapisano cennik"))}
+        >
+          {dirty ? "Zapisz cennik" : "Zapisano"}
+        </button>
+      </div>
+      <p className="muted small">Ceny startowe pochodzą z zakresu na stronie MOVEYOU (160–190 zł za 60 min, w parze 230–290 zł). Zmień je na swoje.</p>
+      <div className="table-wrap">
+        <table className="table compact price-table">
+          <thead>
+            <tr>
+              <th>Nazwa</th>
+              <th>Sesje</th>
+              <th>Rodzaj</th>
+              <th>Cena (zł)</th>
+              <th>Ważność (dni)</th>
+              <th>Za sesję</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((o, i) => (
+              <tr key={o.id}>
+                <td>
+                  <input id={`of-name-${i}`} value={o.name} aria-label="Nazwa" onChange={(e) => set(i, { name: e.target.value })} />
+                </td>
+                <td>
+                  <input id={`of-n-${i}`} type="number" min={1} value={o.sessions} aria-label="Liczba sesji" onChange={(e) => set(i, { sessions: Math.max(1, Number(e.target.value) || 1) })} />
+                </td>
+                <td>
+                  <select id={`of-kind-${i}`} value={o.kind} aria-label="Rodzaj" onChange={(e) => set(i, { kind: e.target.value as PackageKind })}>
+                    {(["1:1", "para", "any"] as PackageKind[]).map((k) => (
+                      <option key={k} value={k}>
+                        {kindName(k)}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input id={`of-price-${i}`} type="number" min={0} step={10} value={o.price} aria-label="Cena" onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value) || 0) })} />
+                </td>
+                <td>
+                  <input
+                    id={`of-days-${i}`}
+                    type="number"
+                    min={0}
+                    value={o.validDays ?? ""}
+                    placeholder="bez terminu"
+                    aria-label="Ważność w dniach"
+                    onChange={(e) => set(i, { validDays: e.target.value ? Math.max(1, Number(e.target.value)) : null })}
+                  />
+                </td>
+                <td className="num muted">{fmtZl(Math.round(o.price / Math.max(1, o.sessions)))}</td>
+                <td>
+                  <button className="icon-btn danger" aria-label="Usuń pozycję" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="actions">
+        <button className="btn ghost small" onClick={() => setRows((r) => [...r, { id: uid(), name: "Nowy pakiet", sessions: 8, kind: "1:1", price: 0, validDays: 60 }])}>
+          + Pozycja
+        </button>
+        <label className="check">
+          <input id="noshow" type="checkbox" checked={noShow} onChange={(e) => setNoShow(e.target.checked)} />
+          Nieobecność zużywa sesję z pakietu
+        </label>
+      </div>
+    </section>
+  );
+}

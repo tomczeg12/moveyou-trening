@@ -9,6 +9,7 @@ const TABLE: Record<Collection, string> = {
   logs: "workout_logs",
   sessions: "sessions",
   settings: "trainer_settings",
+  packages: "packages",
 };
 
 export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -48,15 +49,16 @@ export function createSupabaseRepo(sb: SupabaseClient): Repo {
   return {
     mode: "cloud",
     async loadAll(): Promise<Snapshot> {
-      const [exercises, clients, programs, logs, sessions, settings] = await Promise.all([
+      const [exercises, clients, programs, logs, sessions, settings, packages] = await Promise.all([
         list<Snapshot["exercises"][number]>("exercises"),
         list<Snapshot["clients"][number]>("clients"),
         list<Snapshot["programs"][number]>("programs"),
         list<Snapshot["logs"][number]>("logs"),
         list<Snapshot["sessions"][number]>("sessions"),
         list<Snapshot["settings"][number]>("settings"),
+        list<Snapshot["packages"][number]>("packages"),
       ]);
-      return { exercises, clients, programs, logs, sessions, settings };
+      return { exercises, clients, programs, logs, sessions, settings, packages };
     },
     async save(col, doc) {
       const { error } = await sb.from(TABLE[col]).upsert(row(col, doc));

@@ -9,11 +9,13 @@ import { ProgramEditor } from "./pages/ProgramEditor";
 import { Exercises } from "./pages/Exercises";
 import { Calendar } from "./pages/Calendar";
 import { SessionMode } from "./pages/SessionMode";
+import { Packages } from "./pages/Packages";
 
 const NAV: { route: Route; label: string }[] = [
   { route: { page: "pulpit" }, label: "Pulpit" },
   { route: { page: "kalendarz" }, label: "Kalendarz" },
   { route: { page: "klienci" }, label: "Klienci" },
+  { route: { page: "pakiety" }, label: "Pakiety" },
   { route: { page: "plany" }, label: "Plany" },
   { route: { page: "cwiczenia" }, label: "Ćwiczenia" },
 ];
@@ -92,6 +94,8 @@ function Page({ route }: { route: Route }) {
       return <Calendar />;
     case "sesja":
       return <SessionMode id={route.id} />;
+    case "pakiety":
+      return <Packages />;
     default:
       return <Dashboard />;
   }

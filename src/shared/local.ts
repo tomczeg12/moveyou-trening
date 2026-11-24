@@ -1,5 +1,5 @@
 import { defaultAvailability } from "./domain/calendar";
-import { demoData, demoSessions, seedExercises, seedTemplate } from "./domain/seed";
+import { demoData, demoPackages, demoSessions, seedExercises, seedTemplate } from "./domain/seed";
 import type { Id } from "./domain/types";
 import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "./repo";
 
@@ -11,7 +11,10 @@ function read(): Snapshot | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
-    const s = { ...emptySnapshot(), ...(JSON.parse(raw) as Partial<Snapshot>) } as Snapshot;
+    const parsed = JSON.parse(raw) as Partial<Snapshot>;
+    const s = { ...emptySnapshot(), ...parsed } as Snapshot;
+    // dane demo zapisane przed dodaniem pakietów: przykładowy pakiet klienta demo
+    if (!("packages" in parsed) && s.clients.some((c) => c.id === "demo-klient-tomek")) s.packages = demoPackages();
     // dane demo zapisane przed dodaniem kalendarza: uzupełniamy godziny pracy i przykładowe sesje
     if (!s.settings.length) {
       s.settings = [defaultAvailability()];
@@ -45,6 +48,7 @@ export function createLocalRepo(): Repo & { reset(): void } {
       logs: demo.logs,
       sessions: demoSessions(),
       settings: [defaultAvailability()],
+      packages: demoPackages(),
     };
   }
 

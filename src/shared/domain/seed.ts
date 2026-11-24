@@ -1,6 +1,6 @@
 import { DAY, itemsForWeek, todayISO, parseDate } from "./plan";
 import { addDays, toLocal } from "./calendar";
-import type { Client, Exercise, PlanItem, Program, Session, Variant, WorkoutLog } from "./types";
+import type { Client, Exercise, Package, PlanItem, Program, Session, Variant, WorkoutLog } from "./types";
 
 type ExSeed = [id: string, name: string, muscles: string, pattern: string, equipment: string, unilateral?: boolean, videoUrl?: string, aliases?: string];
 
@@ -198,9 +198,36 @@ export function demoSessions(now = Date.now()): Session[] {
     updatedAt: now,
   });
   return [
+    mk("demo-sesja-0", at(-13, "17:00"), "done"),
     mk("demo-sesja-1", at(-6, "17:00"), "done"),
     mk("demo-sesja-2", at(0, "18:00"), "confirmed", "trainer", "Trening 2 z planu"),
     mk("demo-sesja-3", at(3, "18:00"), "requested", "client", "Pasuje mi czwartek po pracy"),
     mk("demo-sesja-4", at(7, "18:00"), "confirmed"),
+  ];
+}
+
+/** Przykładowy pakiet klienta demo: 4 sesje, 2 odbyte, dzisiejsza i za tydzień zaplanowane. */
+export function demoPackages(now = Date.now()): Package[] {
+  const d = new Date(now);
+  d.setDate(d.getDate() - 20);
+  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  const until = new Date(d);
+  until.setDate(until.getDate() + 45);
+  return [
+    {
+      id: "demo-pakiet-1",
+      clientId: "demo-klient-tomek",
+      name: "Pakiet 4 sesji",
+      sessions: 4,
+      kind: "1:1",
+      price: 720,
+      purchasedAt: iso(d),
+      validUntil: iso(until),
+      paid: true,
+      paidAt: iso(d),
+      note: "Przykład z trybu demo",
+      status: "active",
+      createdAt: d.getTime(),
+    },
   ];
 }

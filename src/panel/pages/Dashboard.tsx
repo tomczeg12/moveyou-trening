@@ -1,6 +1,8 @@
 import { useStore } from "../data/store";
 import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume } from "../../shared/domain/plan";
 import { ProgressionRow } from "../components/Progression";
+import { usePackages } from "../components/Packages";
+import { packageAlerts } from "../../shared/domain/packages";
 import { dateOf, kindLabel, statusLabel, timeOf, toLocal } from "../../shared/domain/calendar";
 import { href } from "../router";
 import { Empty, Stat } from "../components/ui";
@@ -25,7 +27,15 @@ export function Dashboard() {
   const recentPRs = s.logs
     .filter((l) => now - l.startedAt <= 7 * DAY)
     .flatMap((l) => prsInLog(l, logsFor(s.logs, l.clientId)).map((ex) => ({ log: l, ex })));
-  const warn = alerts(s.clients, s.programs, s.logs, now);
+  const { usage } = usePackages();
+  const warn = [
+    ...alerts(s.clients, s.programs, s.logs, now),
+    ...packageAlerts(
+      usage,
+      active.map((c) => c.id),
+      now,
+    ),
+  ];
   const progress = active.flatMap((c) => {
     const p = activeProgram(s.programs, c.id);
     return p ? readyToProgress(p, logsFor(s.logs, c.id)).map((prog) => ({ client: c, program: p, prog })) : [];
@@ -98,13 +108,13 @@ export function Dashboard() {
                     <span>
                       <b>{clientName(a.clientId)}</b>
                     </span>
-                    <span className={`pill ${a.kind === "inactive" ? "warn" : ""}`}>{a.text}</span>
+                    <span className={`pill ${["inactive", "low", "empty", "unpaid", "unbilled"].includes(a.kind) ? "warn" : ""}`}>{a.text}</span>
                   </a>
                 </li>
               ))}
             </ul>
           ) : (
-            <Empty title="Nic pilnego">Klienci bez treningu od 7 dni i kończące się plany pojawią się tutaj.</Empty>
+            <Empty title="Nic pilnego">Klienci bez treningu od 7 dni, kończące się plany i pakiety oraz nieopłacone pakiety pojawią się tutaj.</Empty>
           )}
         </section>
       </div>

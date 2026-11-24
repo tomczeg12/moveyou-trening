@@ -24,6 +24,7 @@ import { ConfirmButton, Empty, Field, LineChart, Modal, Stat } from "../componen
 import { ClientForm, Meter, statusLabel } from "./Clients";
 import { ApplyAll, ProgressionRow } from "../components/Progression";
 import { fmtSessionDate, kindLabel, upcoming } from "../../shared/domain/calendar";
+import { ClientPackages } from "../components/Packages";
 
 export function ClientDetail({ id }: { id: string }) {
   const s = useStore();
@@ -116,6 +117,8 @@ export function ClientDetail({ id }: { id: string }) {
             </Empty>
           )}
         </section>
+
+        <ClientPackages client={client} />
 
         <AppAccess client={client} demo={s.repo.mode === "demo"} onEdit={() => setEditing(true)} />
 

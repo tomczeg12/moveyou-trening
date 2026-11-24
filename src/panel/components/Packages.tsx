@@ -1,0 +1,251 @@
+import { useMemo, useState } from "react";
+import { useStore } from "../data/store";
+import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
+import { addDaysISO, clientRemaining, currentPackage, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
+import { todayISO, uid } from "../../shared/domain/plan";
+import type { Client, Package, PackageKind } from "../../shared/domain/types";
+import { ConfirmButton, Field, Modal } from "./ui";
+
+export const kindName = (k: PackageKind) => (k === "any" ? "dowolne sesje" : k === "1:1" ? "1:1" : k === "para" ? "w parze" : "konsultacje");
+
+/** Saldo pakietów liczone z kalendarza (wspólne dla całego panelu). */
+export function usePackages(): { usage: Usage; offers: ReturnType<typeof defaultOffers>; noShowCounts: boolean } {
+  const s = useStore();
+  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+  const noShowCounts = av.noShowCounts ?? true;
+  const usage = useMemo(() => packageUsage(s.packages, s.sessions, Date.now(), noShowCounts), [s.packages, s.sessions, noShowCounts]);
+  return { usage, offers: av.offers?.length ? av.offers : defaultOffers(), noShowCounts };
+}
+
+export function BalanceBar({ b }: { b: PackageBalance }) {
+  const used = b.pkg.sessions - b.remaining;
+  const pct = Math.min(100, (used / Math.max(1, b.pkg.sessions)) * 100);
+  const low = b.remaining <= 2;
+  return (
+    <span className={`balance ${low ? "low" : ""}`} title={`${used} z ${b.pkg.sessions} wykorzystane`}>
+      <span className="balance-bar">
+        <i style={{ width: `${pct}%` }} />
+      </span>
+      <b className="num">
+        {b.remaining < 0 ? `przekroczony o ${-b.remaining}` : `zostało ${b.remaining}`}
+      </b>
+      <span className="muted small num">
+        z {b.pkg.sessions}
+        {b.planned ? ` · ${b.planned} zaplanowane` : ""}
+      </span>
+    </span>
+  );
+}
+
+/** Karta pakietów w widoku klienta. */
+export function ClientPackages({ client }: { client: Client }) {
+  const s = useStore();
+  const { usage } = usePackages();
+  const [form, setForm] = useState<Package | "new" | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const mine = [...usage.balances.values()].filter((b) => b.pkg.clientId === client.id).sort((a, b) => b.pkg.purchasedAt.localeCompare(a.pkg.purchasedAt));
+  const cur = currentPackage(usage, client.id);
+  const unbilled = usage.unbilled.filter((x) => x.clientId === client.id);
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Pakiety</h2>
+        <button className="btn small" onClick={() => setForm("new")}>
+          Sprzedaj pakiet
+        </button>
+      </div>
+      {cur ? (
+        <div className="pkg-current">
+          <div>
+            <b>{cur.pkg.name}</b>
+            <span className="muted small">
+              {" "}
+              · {kindName(cur.pkg.kind)} · {cur.pkg.validUntil ? `ważny do ${cur.pkg.validUntil}` : "bez terminu"}
+              {cur.expired ? " · wygasł" : ""}
+            </span>
+          </div>
+          <BalanceBar b={cur} />
+          {clientRemaining(usage, client.id) > Math.max(0, cur.remaining) && (
+            <span className="muted small">W kolejnych pakietach: {clientRemaining(usage, client.id) - Math.max(0, cur.remaining)} sesji.</span>
+          )}
+          {!cur.pkg.paid && (
+            <span className="pkg-unpaid">
+              <span className="pill warn">nieopłacony {fmtZl(cur.pkg.price)}</span>
+              <button className="link" onClick={() => s.savePackage({ ...cur.pkg, paid: true, paidAt: todayISO() }).then(() => s.toast("Oznaczono jako opłacony"))}>
+                Oznacz jako opłacony
+              </button>
+            </span>
+          )}
+        </div>
+      ) : (
+        <p className="muted small">Klient nie ma pakietu.</p>
+      )}
+      {unbilled.length > 0 && (
+        <p className="pkg-unbilled small">
+          Do rozliczenia: {unbilled.length} {unbilled.length === 1 ? "odbyta sesja" : "odbyte sesje"} bez pakietu ({unbilled.map((x) => fmtSessionDate(x.start)).join(", ")}).
+        </p>
+      )}
+      {mine.length > 0 && (
+        <ul className="rows pkg-list">
+          {mine.map((b) => (
+            <li key={b.pkg.id}>
+              <button className="row-link pkg-row" onClick={() => setOpen(open === b.pkg.id ? null : b.pkg.id)} aria-expanded={open === b.pkg.id}>
+                <span>
+                  <b>{b.pkg.name}</b>
+                  <span className="muted small"> · od {b.pkg.purchasedAt}{b.pkg.status === "closed" ? " · zamknięty" : ""}</span>
+                </span>
+                <span className="row-meta num">
+                  {b.pkg.sessions - b.remaining}/{b.pkg.sessions} · {fmtZl(b.pkg.price)} {b.pkg.paid ? "" : "· nieopłacony"}
+                </span>
+              </button>
+              {open === b.pkg.id && (
+                <div className="pkg-detail">
+                  {b.used.length ? (
+                    <p className="small">Wykorzystane: {b.used.map((x) => `${fmtSessionDate(x.start)}${x.status === "no-show" ? " (nieobecność)" : ""}`).join(" · ")}</p>
+                  ) : (
+                    <p className="muted small">Jeszcze bez wykorzystanych sesji.</p>
+                  )}
+                  {b.pkg.note && <p className="muted small">{b.pkg.note}</p>}
+                  <button className="btn ghost small" onClick={() => setForm(b.pkg)}>
+                    Edytuj
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {form && <PackageForm client={client} pkg={form === "new" ? undefined : form} usedCount={form === "new" ? 0 : (usage.balances.get(form.id)?.used.length ?? 0)} onClose={() => setForm(null)} />}
+    </section>
+  );
+}
+
+/** Sprzedaż nowego pakietu (z cennika) albo edycja istniejącego. */
+export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Client; pkg?: Package; usedCount: number; onClose: () => void }) {
+  const s = useStore();
+  const { offers } = usePackages();
+  const clients = s.clients.filter((c) => c.status !== "archived").sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const fromOffer = (o = offers[0]): Package => ({
+    id: uid(),
+    clientId: client?.id ?? clients[0]?.id ?? "",
+    name: o?.name ?? "Pakiet",
+    sessions: o?.sessions ?? 10,
+    kind: o?.kind ?? "1:1",
+    price: o?.price ?? 0,
+    purchasedAt: todayISO(),
+    validUntil: o?.validDays ? addDaysISO(todayISO(), o.validDays) : null,
+    paid: false,
+    paidAt: null,
+    note: "",
+    status: "active",
+    createdAt: Date.now(),
+  });
+  const [p, setP] = useState<Package>(pkg ?? fromOffer());
+  const [offerId, setOfferId] = useState(pkg ? "" : (offers[0]?.id ?? ""));
+  const set = <K extends keyof Package>(k: K, v: Package[K]) => setP((x) => ({ ...x, [k]: v }));
+  const isNew = !pkg;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!p.clientId || p.sessions < 1) return;
+    await s.savePackage({ ...p, name: p.name.trim() || "Pakiet", paidAt: p.paid ? (p.paidAt ?? todayISO()) : null });
+    s.toast(isNew ? `Sprzedano: ${p.name}` : "Zapisano pakiet");
+    onClose();
+  }
+
+  return (
+    <Modal title={isNew ? "Sprzedaj pakiet" : "Pakiet"} onClose={onClose}>
+      <form className="form" onSubmit={save}>
+        {!client && (
+          <Field label="Klient">
+            <select id="pkg-client" value={p.clientId} onChange={(e) => set("clientId", e.target.value)}>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {isNew && (
+          <Field label="Z cennika">
+            <select
+              id="pkg-offer"
+              value={offerId}
+              onChange={(e) => {
+                setOfferId(e.target.value);
+                const o = offers.find((x) => x.id === e.target.value);
+                if (o) setP((x) => ({ ...fromOffer(o), id: x.id, clientId: x.clientId, purchasedAt: x.purchasedAt, validUntil: o.validDays ? addDaysISO(x.purchasedAt, o.validDays) : null }));
+              }}
+            >
+              {offers.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} · {fmtZl(o.price)}
+                </option>
+              ))}
+              <option value="">Własny pakiet</option>
+            </select>
+          </Field>
+        )}
+        <Field label="Nazwa">
+          <input id="pkg-name" value={p.name} onChange={(e) => set("name", e.target.value)} />
+        </Field>
+        <div className="grid2">
+          <Field label="Liczba sesji" hint={usedCount ? `wykorzystane: ${usedCount}` : undefined}>
+            <input id="pkg-sessions" type="number" min={1} max={200} value={p.sessions} onChange={(e) => set("sessions", Math.max(1, Number(e.target.value) || 1))} />
+          </Field>
+          <Field label="Rodzaj sesji">
+            <select id="pkg-kind" value={p.kind} onChange={(e) => set("kind", e.target.value as PackageKind)}>
+              {(["1:1", "para", "any"] as PackageKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {kindName(k)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <div className="grid2">
+          <Field label="Cena (zł)">
+            <input id="pkg-price" type="number" min={0} step={10} value={p.price} onChange={(e) => set("price", Math.max(0, Number(e.target.value) || 0))} />
+          </Field>
+          <Field label="Data zakupu" hint="sesje od tego dnia schodzą z pakietu">
+            <input id="pkg-from" type="date" value={p.purchasedAt} onChange={(e) => e.target.value && set("purchasedAt", e.target.value)} />
+          </Field>
+        </div>
+        <div className="grid2">
+          <Field label="Ważny do" hint="puste = bez terminu">
+            <input id="pkg-until" type="date" value={p.validUntil ?? ""} onChange={(e) => set("validUntil", e.target.value || null)} />
+          </Field>
+          <label className="check">
+            <input id="pkg-paid" type="checkbox" checked={p.paid} onChange={(e) => set("paid", e.target.checked)} />
+            Opłacony
+          </label>
+        </div>
+        <Field label="Notatka">
+          <input id="pkg-note" value={p.note} placeholder="np. przelew, BLIK, faktura nr…" onChange={(e) => set("note", e.target.value)} />
+        </Field>
+        {!isNew && (
+          <label className="check">
+            <input id="pkg-closed" type="checkbox" checked={p.status === "closed"} onChange={(e) => set("status", e.target.checked ? "closed" : "active")} />
+            Zamknięty (sesje z niego już nie schodzą)
+          </label>
+        )}
+        <div className="form-actions">
+          {!isNew &&
+            (usedCount ? (
+              <span className="muted small grow">Pakiet ma wykorzystane sesje, można go zamknąć, ale nie usunąć.</span>
+            ) : (
+              <span className="grow">
+                <ConfirmButton label="Usuń" confirmLabel="Tak, usuń" onConfirm={() => s.removePackage(p.id).then(() => (s.toast("Usunięto pakiet"), onClose()))} />
+              </span>
+            ))}
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Anuluj
+          </button>
+          <button className="btn">{isNew ? "Sprzedaj" : "Zapisz"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
