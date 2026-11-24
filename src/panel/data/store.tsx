@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Client, Exercise, Id, Program, WorkoutLog } from "../../shared/domain/types";
+import type { Availability, Client, Exercise, Id, Program, Session, WorkoutLog } from "../../shared/domain/types";
 import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "../../shared/repo";
+import { DEMO_KEY } from "../../shared/local";
 
 interface StoreValue extends Snapshot {
   repo: Repo;
@@ -12,6 +13,9 @@ interface StoreValue extends Snapshot {
   saveProgram(p: Program): Promise<void>;
   removeProgram(id: Id): Promise<void>;
   saveLog(l: WorkoutLog): Promise<void>;
+  saveSession(s: Session): Promise<void>;
+  removeSession(id: Id): Promise<void>;
+  saveAvailability(a: Availability): Promise<void>;
   importStarter(exercises: Exercise[], programs: Program[]): Promise<void>;
   toast(text: string, kind?: "ok" | "error"): void;
   toasts: { id: number; text: string; kind: "ok" | "error" }[];
@@ -50,11 +54,15 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
     const onVisible = () => document.visibilityState === "visible" && void load(false);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
+    // tryb demo: zmiana danych w drugiej karcie (np. aplikacja klienta) od razu odświeża panel
+    const onStorage = (e: StorageEvent) => e.key === DEMO_KEY && void load(false);
+    window.addEventListener("storage", onStorage);
     const timer = setInterval(() => document.visibilityState === "visible" && void load(false), 60000);
     return () => {
       alive = false;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener("storage", onStorage);
       clearInterval(timer);
     };
   }, [repo]);
@@ -103,6 +111,9 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       saveProgram: (p) => upsert("programs", { ...p, updatedAt: Date.now() }),
       removeProgram: (id) => remove("programs", id),
       saveLog: (l) => upsert("logs", l),
+      saveSession: (x) => upsert("sessions", { ...x, updatedAt: Date.now() }),
+      removeSession: (id) => remove("sessions", id),
+      saveAvailability: (a) => upsert("settings", a),
       async importStarter(exercises, programs) {
         await repo.saveMany("exercises", exercises);
         await repo.saveMany("programs", programs);

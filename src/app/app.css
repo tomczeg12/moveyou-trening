@@ -318,3 +318,25 @@ main > section:first-child { padding-top: 22px; }
 .exlast.new { color: var(--accent); font-weight: 600; }
 .setlabel { flex-wrap: wrap; row-gap: 8px; }
 .setlabel .n { white-space: nowrap; }
+
+/* sesje i rezerwacje */
+.tabs div { grid-template-columns: repeat(4, 1fr) !important; }
+.tabs button { letter-spacing: .14em !important; font-size: 10px !important; }
+.next-sess { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; border-left: 2px solid var(--accent); }
+.next-sess b { font-family: var(--display); font-size: 26px; font-style: italic; font-weight: 800; text-transform: uppercase; }
+.sess-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.sess-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.sess-list li > div { display: flex; flex-direction: column; gap: 2px; }
+.sess-list b { font-weight: 600; }
+.sess-st { font-size: 12px; color: var(--accent); }
+.sess-st.st-requested { color: var(--hot); }
+.day-chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
+.day-chips button { flex: 0 0 52px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; box-shadow: inset 0 0 0 1px var(--line); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.day-chips button b { font-family: var(--display); font-size: 22px; font-style: italic; color: var(--fg); letter-spacing: 0; }
+.day-chips button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--accent-ink); }
+.day-chips button[aria-pressed="true"] b { color: var(--accent-ink); }
+.slot-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.slot-grid button { padding: 12px 0; box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; }
+.slot-grid button[aria-pressed="true"] { background: var(--fg); color: var(--accent-ink); box-shadow: none; }
+.confirm .muted.small { display: block; }
+.small { font-size: 12.5px; }

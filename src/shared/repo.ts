@@ -1,6 +1,6 @@
-import type { Client, Exercise, Id, Program, WorkoutLog } from "./domain/types";
+import type { Availability, Client, Exercise, Id, Program, Session, WorkoutLog } from "./domain/types";
 
-export type Collection = "exercises" | "clients" | "programs" | "logs";
+export type Collection = "exercises" | "clients" | "programs" | "logs" | "sessions" | "settings";
 
 export interface Doc {
   id: Id;
@@ -11,6 +11,9 @@ export interface Snapshot {
   clients: Client[];
   programs: Program[];
   logs: WorkoutLog[];
+  sessions: Session[];
+  /** Ustawienia trenera; dziś jeden dokument: godziny pracy i zasady rezerwacji. */
+  settings: Availability[];
 }
 
 /** Wspólny interfejs dla trybu demo (przeglądarka) i chmury (Supabase). */
@@ -22,4 +25,4 @@ export interface Repo {
   remove(col: Collection, id: Id): Promise<void>;
 }
 
-export const emptySnapshot = (): Snapshot => ({ exercises: [], clients: [], programs: [], logs: [] });
+export const emptySnapshot = (): Snapshot => ({ exercises: [], clients: [], programs: [], logs: [], sessions: [], settings: [] });

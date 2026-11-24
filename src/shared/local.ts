@@ -1,4 +1,5 @@
-import { demoData, seedExercises, seedTemplate } from "./domain/seed";
+import { defaultAvailability } from "./domain/calendar";
+import { demoData, demoSessions, seedExercises, seedTemplate } from "./domain/seed";
 import type { Id } from "./domain/types";
 import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "./repo";
 
@@ -9,7 +10,14 @@ const KEY = DEMO_KEY;
 function read(): Snapshot | null {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Snapshot) : null;
+    if (!raw) return null;
+    const s = { ...emptySnapshot(), ...(JSON.parse(raw) as Partial<Snapshot>) } as Snapshot;
+    // dane demo zapisane przed dodaniem kalendarza: uzupełniamy godziny pracy i przykładowe sesje
+    if (!s.settings.length) {
+      s.settings = [defaultAvailability()];
+      if (!s.sessions.length && s.clients.some((c) => c.id === "demo-klient-tomek")) s.sessions = demoSessions();
+    }
+    return s;
   } catch {
     return null;
   }
@@ -29,7 +37,15 @@ export function createLocalRepo(): Repo & { reset(): void } {
 
   function seeded(): Snapshot {
     const demo = demoData();
-    return { ...emptySnapshot(), exercises: seedExercises, programs: [{ ...seedTemplate, updatedAt: Date.now() }, ...demo.programs], clients: demo.clients, logs: demo.logs };
+    return {
+      ...emptySnapshot(),
+      exercises: seedExercises,
+      programs: [{ ...seedTemplate, updatedAt: Date.now() }, ...demo.programs],
+      clients: demo.clients,
+      logs: demo.logs,
+      sessions: demoSessions(),
+      settings: [defaultAvailability()],
+    };
   }
 
   // Panel i aplikacja mogą być otwarte jednocześnie w dwóch kartach: przed każdym odczytem i zapisem

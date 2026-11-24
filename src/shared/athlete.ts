@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { activeProgram, logsFor } from "./domain/plan";
-import type { Exercise, Id, Program, WorkoutLog } from "./domain/types";
+import { activeProgram, logsFor, uid } from "./domain/plan";
+import { canCancel, defaultAvailability, freeSlots } from "./domain/calendar";
+import type { Availability, Exercise, Id, Program, Session, WorkoutLog } from "./domain/types";
 import { createLocalRepo } from "./local";
 
 export interface AthleteData {
@@ -8,6 +9,11 @@ export interface AthleteData {
   program: Program | undefined;
   exercises: Exercise[];
   logs: WorkoutLog[];
+  /** Sesje klienta (wszystkie statusy). */
+  sessions: Session[];
+  /** Zajęte terminy trenera (bez szczegółów), do liczenia wolnych terminów. */
+  busy: Pick<Session, "start" | "durationMin" | "status">[];
+  availability: Availability;
 }
 
 export type AthleteLoad = { kind: "ok"; data: AthleteData } | { kind: "unlinked"; email: string } | { kind: "no-clients" };
@@ -25,6 +31,10 @@ export interface AthleteBackend {
   updateLog(log: WorkoutLog): Promise<void>;
   /** Usunięcie treningu wpisanego przez pomyłkę. */
   deleteLog(id: Id): Promise<void>;
+  /** Prośba o termin sesji (trener ją potwierdza). */
+  requestSession(start: string, durationMin: number, note: string): Promise<void>;
+  /** Odwołanie sesji przez klienta (najpóźniej cancelHours przed). */
+  cancelSession(id: Id): Promise<void>;
 }
 
 /** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
@@ -74,7 +84,15 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
       if (!client) return { kind: "no-clients" };
       return {
         kind: "ok",
-        data: { client: { id: client.id, name: client.name }, program: activeProgram(s.programs, client.id), exercises: s.exercises, logs: logsFor(s.logs, client.id) },
+        data: {
+          client: { id: client.id, name: client.name },
+          program: activeProgram(s.programs, client.id),
+          exercises: s.exercises,
+          logs: logsFor(s.logs, client.id),
+          sessions: s.sessions.filter((x) => x.clientId === client.id),
+          busy: s.sessions.map(({ start, durationMin, status }) => ({ start, durationMin, status })),
+          availability: s.settings.find((x) => x.id === "availability") ?? defaultAvailability(),
+        },
       };
     },
     async insertLog(log) {
@@ -86,6 +104,25 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
     },
     async deleteLog(id) {
       await repo.remove("logs", id);
+    },
+    async requestSession(start, durationMin, note) {
+      const s = await repo.loadAll();
+      const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+      const client = s.clients.find((c) => c.id === picked()) ?? s.clients.find((c) => c.status === "active" && activeProgram(s.programs, c.id));
+      if (!client) throw new Error("Brak klienta");
+      if (!av.selfBooking) throw new Error("Trener nie przyjmuje próśb o termin w aplikacji.");
+      const free = freeSlots(av, s.sessions, Date.now(), durationMin).some((d) => d.slots.includes(start));
+      if (!free) throw new Error("Ten termin jest już zajęty. Wybierz inny.");
+      const session: Session = { id: uid(), clientId: client.id, start, durationMin, kind: "1:1", status: "requested", note: note.trim(), createdBy: "client", updatedAt: Date.now() };
+      await repo.save("sessions", session);
+    },
+    async cancelSession(id) {
+      const s = await repo.loadAll();
+      const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+      const x = s.sessions.find((q) => q.id === id);
+      if (!x) throw new Error("Nie ma takiej sesji.");
+      if (!canCancel(x, Date.now(), av.cancelHours)) throw new Error(`Sesję można odwołać najpóźniej ${av.cancelHours} h przed. Napisz do trenera.`);
+      await repo.save("sessions", { ...x, status: "cancelled", updatedAt: Date.now() });
     },
   };
 }
@@ -102,12 +139,15 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       if (claim.error) throw new Error(`Nie udało się połączyć konta: ${claim.error.message}`);
       const me = ((claim.data ?? []) as { id: string; name: string }[])[0];
       if (!me) return { kind: "unlinked", email };
-      const [programs, exercises, logs] = await Promise.all([
+      const [programs, exercises, logs, sessions, busy, avail] = await Promise.all([
         sb.from("programs").select("id, data").eq("client_id", me.id),
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
+        sb.from("sessions").select("id, data").eq("client_id", me.id).limit(1000),
+        sb.rpc("trainer_busy"),
+        sb.rpc("trainer_availability"),
       ]);
-      for (const r of [programs, exercises, logs]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
+      for (const r of [programs, exercises, logs, sessions, busy, avail]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);
       const progs = map<Program>(programs.data);
       return {
@@ -117,6 +157,9 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
           program: activeProgram(progs, me.id),
           exercises: map<Exercise>(exercises.data),
           logs: logsFor(map<WorkoutLog>(logs.data), me.id),
+          sessions: map<Session>(sessions.data),
+          busy: ((busy.data ?? []) as { start: string; duration_min: number }[]).map((b) => ({ start: b.start, durationMin: b.duration_min, status: "confirmed" as const })),
+          availability: (avail.data as Availability | null) ?? defaultAvailability(),
         },
       };
     },
@@ -132,6 +175,14 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     },
     async deleteLog(id) {
       const { error } = await sb.rpc("delete_my_log", { p_id: id });
+      if (error) throw new Error(error.message);
+    },
+    async requestSession(start, durationMin, note) {
+      const { error } = await sb.rpc("request_session", { p_id: uid(), p_start: start, p_duration: durationMin, p_note: note.trim() });
+      if (error) throw new Error(error.message);
+    },
+    async cancelSession(id) {
+      const { error } = await sb.rpc("cancel_my_session", { p_id: id });
       if (error) throw new Error(error.message);
     },
   };

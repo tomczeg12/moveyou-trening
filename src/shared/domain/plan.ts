@@ -242,3 +242,17 @@ export function structuredCloneSafe<T>(v: T): T {
 export const fmtKg = (n: number) => n.toLocaleString("pl-PL", { maximumFractionDigits: 2 });
 export const fmtDate = (ts: number) => new Date(ts).toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
 export const fmtRest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/**
+ * Podpowiedź serii: ciężar od trenera (gdy wyższy niż ostatnio wykonany), w przeciwnym razie ostatni wynik
+ * tej serii. Przy nowym ciężarze powtórzenia od dołu zakresu.
+ */
+export function suggestSet(item: PlanItem, clientLogs: WorkoutLog[], n: number): { kg: number; reps: number; fromTrainer: boolean } {
+  const low = parseInt(item.reps, 10) || 8;
+  const last = [...clientLogs].sort((a, b) => b.startedAt - a.startedAt).find((l) => l.sets.some((s) => s.exerciseId === item.exerciseId));
+  const ls = last ? last.sets.filter((s) => s.exerciseId === item.exerciseId).sort((a, b) => a.n - b.n) : [];
+  const lastMax = ls.length ? Math.max(...ls.map((s) => s.kg)) : 0;
+  if (item.targetKg != null && (!ls.length || item.targetKg > lastMax)) return { kg: item.targetKg, reps: low, fromTrainer: true };
+  const prev = ls.find((s) => s.n === n) ?? ls.at(-1);
+  return prev ? { kg: prev.kg, reps: prev.reps, fromTrainer: false } : { kg: 0, reps: low, fromTrainer: false };
+}

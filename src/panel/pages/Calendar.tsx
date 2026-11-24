@@ -1,0 +1,391 @@
+import { useMemo, useState } from "react";
+import { useStore } from "../data/store";
+import {
+  addDays,
+  blocking,
+  dateOf,
+  defaultAvailability,
+  fmtSessionDate,
+  kindLabel,
+  minutesOf,
+  overlaps,
+  statusLabel,
+  timeOf,
+  toLocal,
+  toMs,
+  weekStart,
+  WEEKDAYS,
+  hhmm,
+} from "../../shared/domain/calendar";
+import { uid } from "../../shared/domain/plan";
+import type { Availability, Session, SessionKind, SessionStatus } from "../../shared/domain/types";
+import { go } from "../router";
+import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
+
+const HOUR_PX = 44;
+const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
+
+export function Calendar() {
+  const s = useStore();
+  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+  const [week, setWeek] = useState(() => weekStart(Date.now()));
+  const [edit, setEdit] = useState<Session | null>(null);
+  const [hours, setHours] = useState(false);
+  const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
+
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
+  const inWeek = s.sessions.filter((x) => {
+    const ms = toMs(x.start);
+    return ms >= week && ms < addDays(week, 7);
+  });
+  const showSunday = !!av.days["7"] || inWeek.some((x) => new Date(toMs(x.start)).getDay() === 0);
+  const visible = showSunday ? days : days.slice(0, 6);
+
+  // zakres godzin siatki: godziny pracy i sesje z tego tygodnia
+  const starts = [...Object.values(av.days).map((w) => minutesOf(w![0])), ...inWeek.map((x) => minutesOf(timeOf(x.start)))];
+  const ends = [...Object.values(av.days).map((w) => minutesOf(w![1])), ...inWeek.map((x) => minutesOf(timeOf(x.start)) + x.durationMin)];
+  const h0 = Math.floor(Math.min(6 * 60, ...starts) / 60);
+  const h1 = Math.ceil(Math.max(22 * 60, ...ends) / 60);
+  const requests = s.sessions.filter((x) => x.status === "requested").sort((a, b) => a.start.localeCompare(b.start));
+  const today = toLocal(Date.now()).slice(0, 10);
+
+  const newAt = (date: string, minute: number) =>
+    setEdit({ id: uid(), clientId: null, start: `${date}T${hhmm(minute)}`, durationMin: av.slotMin, kind: "1:1", status: "confirmed", note: "", createdBy: "trainer", updatedAt: Date.now() });
+
+  const label = `${new Date(week).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} – ${new Date(addDays(week, 6)).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" })}`;
+
+  return (
+    <div className="page wide">
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">{label}</span>
+          <h1>Kalendarz</h1>
+        </div>
+        <div className="actions">
+          <button className="btn ghost small" onClick={() => setWeek(addDays(week, -7))} aria-label="Poprzedni tydzień">
+            ‹
+          </button>
+          <button className="btn ghost small" onClick={() => setWeek(weekStart(Date.now()))}>
+            Dziś
+          </button>
+          <button className="btn ghost small" onClick={() => setWeek(addDays(week, 7))} aria-label="Następny tydzień">
+            ›
+          </button>
+          <button className="btn ghost" onClick={() => setHours(true)}>
+            Godziny pracy
+          </button>
+          <button className="btn" onClick={() => newAt(today, Math.max(minutesOf(av.days["1"]?.[0] ?? "07:00"), (new Date().getHours() + 1) * 60))}>
+            Dodaj sesję
+          </button>
+        </div>
+      </header>
+
+      {requests.length > 0 && (
+        <section className="card requests">
+          <h2>Prośby o termin</h2>
+          <ul className="rows">
+            {requests.map((r) => (
+              <li key={r.id} className="row-link static">
+                <span>
+                  <b>{clientName(r.clientId)}</b> <span className="muted">· {fmtSessionDate(r.start)}</span>
+                  {r.note && <span className="muted small"> · „{r.note}”</span>}
+                </span>
+                <span className="actions">
+                  <button className="btn small" onClick={() => s.saveSession({ ...r, status: "confirmed" }).then(() => s.toast("Potwierdzono termin"))}>
+                    Potwierdź
+                  </button>
+                  <button className="btn ghost small" onClick={() => s.saveSession({ ...r, status: "cancelled", note: r.note }).then(() => s.toast("Odrzucono prośbę"))}>
+                    Odrzuć
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* widok tygodnia (szeroki ekran) */}
+      <div className="cal-wrap">
+        <div className="cal" style={{ gridTemplateColumns: `48px repeat(${visible.length}, minmax(110px, 1fr))` }}>
+          <div className="cal-corner" />
+          {visible.map((d) => {
+            const date = toLocal(d).slice(0, 10);
+            return (
+              <div key={date} className={`cal-day-head ${date === today ? "today" : ""}`}>
+                <span>{WEEKDAYS[(new Date(d).getDay() + 6) % 7]}</span>
+                <b className="num">{new Date(d).getDate()}</b>
+              </div>
+            );
+          })}
+          <div className="cal-hours" style={{ height: (h1 - h0) * HOUR_PX }}>
+            {Array.from({ length: h1 - h0 }, (_, i) => (
+              <span key={i} style={{ top: i * HOUR_PX }} className="num">
+                {hhmm((h0 + i) * 60)}
+              </span>
+            ))}
+          </div>
+          {visible.map((d) => {
+            const date = toLocal(d).slice(0, 10);
+            const win = av.days[String(((new Date(d).getDay() + 6) % 7) + 1) as (typeof DAY_KEYS)[number]];
+            const y = (min: number) => ((min - h0 * 60) / 60) * HOUR_PX;
+            return (
+              <div
+                key={date}
+                className={`cal-col ${date === today ? "today" : ""}`}
+                style={{ height: (h1 - h0) * HOUR_PX }}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest(".cal-ev")) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const min = h0 * 60 + Math.floor(((e.clientY - rect.top) / HOUR_PX) * 2) * 30;
+                  newAt(date, min);
+                }}
+              >
+                {Array.from({ length: h1 - h0 }, (_, i) => (
+                  <i key={i} className="cal-line" style={{ top: i * HOUR_PX }} />
+                ))}
+                {win ? (
+                  <>
+                    <i className="cal-off" style={{ top: 0, height: Math.max(0, y(minutesOf(win[0]))) }} />
+                    <i className="cal-off" style={{ top: y(minutesOf(win[1])), bottom: 0 }} />
+                  </>
+                ) : (
+                  <i className="cal-off" style={{ top: 0, bottom: 0 }} />
+                )}
+                {inWeek
+                  .filter((x) => dateOf(x.start) === date)
+                  .map((x) => (
+                    <button
+                      key={x.id}
+                      className={`cal-ev st-${x.status}`}
+                      style={{ top: y(minutesOf(timeOf(x.start))), height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2) }}
+                      onClick={() => setEdit(x)}
+                      title={`${timeOf(x.start)} ${clientName(x.clientId)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
+                    >
+                      <b className="num">{timeOf(x.start)}</b> {clientName(x.clientId)}
+                      {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : kindLabel(x.kind)}</small>}
+                    </button>
+                  ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* lista dni (telefon) */}
+      <div className="agenda">
+        {visible.map((d) => {
+          const date = toLocal(d).slice(0, 10);
+          const list = inWeek.filter((x) => dateOf(x.start) === date).sort((a, b) => a.start.localeCompare(b.start));
+          return (
+            <section key={date} className={`agenda-day ${date === today ? "today" : ""}`}>
+              <h3>{new Date(d).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}</h3>
+              {list.length ? (
+                <ul className="rows">
+                  {list.map((x) => (
+                    <li key={x.id}>
+                      <button className={`row-link agenda-ev st-${x.status}`} onClick={() => setEdit(x)}>
+                        <span>
+                          <b className="num">{timeOf(x.start)}</b> {clientName(x.clientId)}
+                        </span>
+                        <span className="muted small">{x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted small">Brak sesji</p>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      {!s.sessions.length && <Empty title="Pusty kalendarz">Kliknij w siatce albo użyj „Dodaj sesję”.</Empty>}
+
+      {edit && <SessionForm session={edit} onClose={() => setEdit(null)} />}
+      {hours && <AvailabilityForm value={av} onClose={() => setHours(false)} />}
+    </div>
+  );
+}
+
+export function SessionForm({ session, onClose }: { session: Session; onClose: () => void }) {
+  const s = useStore();
+  const isNew = !s.sessions.some((x) => x.id === session.id);
+  const [x, setX] = useState(session);
+  const set = <K extends keyof Session>(k: K, v: Session[K]) => setX((p) => ({ ...p, [k]: v }));
+  const clients = s.clients.filter((c) => c.status !== "archived").sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const conflict = s.sessions.find((o) => o.id !== x.id && blocking(o) && blocking(x) && overlaps(toMs(o.start), o.durationMin, toMs(x.start), x.durationMin));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    await s.saveSession(x);
+    s.toast(isNew ? "Dodano sesję" : "Zapisano sesję");
+    onClose();
+  }
+
+  return (
+    <Modal title={isNew ? "Nowa sesja" : "Sesja"} onClose={onClose}>
+      <form className="form" onSubmit={save}>
+        {x.status === "requested" && (
+          <div className="notice slim">
+            Prośba klienta{x.note ? `: „${x.note}”` : ""}.{" "}
+            <button type="button" className="link" onClick={() => set("status", "confirmed")}>
+              Potwierdź termin
+            </button>
+          </div>
+        )}
+        <Field label="Klient">
+          <select id="ses-client" value={x.clientId ?? ""} onChange={(e) => set("clientId", e.target.value || null)}>
+            <option value="">— bez klienta (blokada czasu)</option>
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid2">
+          <Field label="Data">
+            <input id="ses-date" type="date" required value={dateOf(x.start)} onChange={(e) => e.target.value && set("start", `${e.target.value}T${timeOf(x.start)}`)} />
+          </Field>
+          <Field label="Godzina">
+            <input id="ses-time" type="time" step={900} required value={timeOf(x.start)} onChange={(e) => e.target.value && set("start", `${dateOf(x.start)}T${e.target.value}`)} />
+          </Field>
+        </div>
+        <div className="grid2">
+          <Field label="Czas trwania">
+            <select id="ses-dur" value={x.durationMin} onChange={(e) => set("durationMin", Number(e.target.value))}>
+              {[30, 45, 60, 75, 90, 120].map((m) => (
+                <option key={m} value={m}>
+                  {m} min
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Rodzaj">
+            <select id="ses-kind" value={x.kind} onChange={(e) => set("kind", e.target.value as SessionKind)}>
+              {(["1:1", "para", "konsultacja"] as SessionKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {kindLabel(k)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="Status">
+          <select id="ses-status" value={x.status} onChange={(e) => set("status", e.target.value as SessionStatus)}>
+            {(["requested", "confirmed", "done", "no-show", "cancelled"] as SessionStatus[]).map((st) => (
+              <option key={st} value={st}>
+                {statusLabel(st)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Notatka">
+          <input id="ses-note" value={x.note} onChange={(e) => set("note", e.target.value)} />
+        </Field>
+        {conflict && (
+          <p className="error-text">
+            Nakłada się na: {fmtSessionDate(conflict.start)} ({conflict.clientId ? (s.clients.find((c) => c.id === conflict.clientId)?.name ?? "klient") : "blokada"}).
+          </p>
+        )}
+        <div className="form-actions">
+          {!isNew && (
+            <span className="grow">
+              <ConfirmButton label="Usuń" confirmLabel="Tak, usuń" onConfirm={() => s.removeSession(x.id).then(() => (s.toast("Usunięto sesję"), onClose()))} />
+            </span>
+          )}
+          {!isNew && x.clientId && x.status !== "cancelled" && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={async () => {
+                if (JSON.stringify(x) !== JSON.stringify(session)) await s.saveSession(x);
+                onClose();
+                go({ page: "sesja", id: x.id });
+              }}
+            >
+              Prowadź sesję
+            </button>
+          )}
+          <button className="btn">{isNew ? "Dodaj" : "Zapisz"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AvailabilityForm({ value, onClose }: { value: Availability; onClose: () => void }) {
+  const s = useStore();
+  const [a, setA] = useState<Availability>(value);
+  const setDay = (k: (typeof DAY_KEYS)[number], w: [string, string] | undefined) => setA((p) => ({ ...p, days: { ...p.days, [k]: w } }));
+  return (
+    <Modal title="Godziny pracy i rezerwacje" onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const days = Object.fromEntries(Object.entries(a.days).filter(([, w]) => w && minutesOf(w[1]) > minutesOf(w[0])));
+          await s.saveAvailability({ ...a, days });
+          s.toast("Zapisano godziny pracy");
+          onClose();
+        }}
+      >
+        <div className="hours-grid">
+          {DAY_KEYS.map((k, i) => {
+            const w = a.days[k];
+            return (
+              <div key={k} className="hours-row">
+                <label className="check">
+                  <input id={`av-on-${k}`} type="checkbox" checked={!!w} onChange={(e) => setDay(k, e.target.checked ? ["08:00", "20:00"] : undefined)} />
+                  {WEEKDAYS[i]}
+                </label>
+                {w ? (
+                  <>
+                    <input id={`av-from-${k}`} type="time" step={1800} value={w[0]} aria-label={`${WEEKDAYS[i]} od`} onChange={(e) => setDay(k, [e.target.value, w[1]])} />
+                    <span className="muted">–</span>
+                    <input id={`av-to-${k}`} type="time" step={1800} value={w[1]} aria-label={`${WEEKDAYS[i]} do`} onChange={(e) => setDay(k, [w[0], e.target.value])} />
+                  </>
+                ) : (
+                  <span className="muted small">wolne</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <label className="check">
+          <input id="av-self" type="checkbox" checked={a.selfBooking} onChange={(e) => setA({ ...a, selfBooking: e.target.checked })} />
+          Klienci mogą prosić o termin w aplikacji
+        </label>
+        <div className="grid2">
+          <Field label="Długość terminu">
+            <select id="av-slot" value={a.slotMin} onChange={(e) => setA({ ...a, slotMin: Number(e.target.value) })}>
+              {[30, 45, 60, 90].map((m) => (
+                <option key={m} value={m}>
+                  {m} min
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Rezerwacja do przodu" hint="dni">
+            <input id="av-days" type="number" min={1} max={60} value={a.bookingDays} onChange={(e) => setA({ ...a, bookingDays: Math.max(1, Number(e.target.value) || 14) })} />
+          </Field>
+        </div>
+        <div className="grid2">
+          <Field label="Najwcześniej przed sesją" hint="godzin wyprzedzenia przy prośbie">
+            <input id="av-notice" type="number" min={0} max={168} value={a.minNoticeHours} onChange={(e) => setA({ ...a, minNoticeHours: Math.max(0, Number(e.target.value) || 0) })} />
+          </Field>
+          <Field label="Odwołanie przez klienta" hint="najpóźniej tyle godzin przed">
+            <input id="av-cancel" type="number" min={0} max={168} value={a.cancelHours} onChange={(e) => setA({ ...a, cancelHours: Math.max(0, Number(e.target.value) || 0) })} />
+          </Field>
+        </div>
+        <div className="form-actions">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Anuluj
+          </button>
+          <button className="btn">Zapisz</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

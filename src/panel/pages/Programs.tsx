@@ -3,6 +3,8 @@ import { currentWeek, duplicateProgram, uid } from "../../shared/domain/plan";
 import type { Program } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { Empty } from "../components/ui";
+import { useState } from "react";
+import { ImportExcel } from "./ImportExcel";
 
 export function newTemplate(): Program {
   return {
@@ -21,6 +23,7 @@ export function newTemplate(): Program {
 
 export function Programs() {
   const s = useStore();
+  const [importing, setImporting] = useState(false);
   const templates = s.programs.filter((p) => p.kind === "template").sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const clientPlans = s.programs
     .filter((p) => p.kind === "client")
@@ -47,11 +50,15 @@ export function Programs() {
           <h1>Plany</h1>
         </div>
         <div className="actions">
+          <button className="btn ghost" onClick={() => setImporting(true)}>
+            Importuj z Excela
+          </button>
           <button className="btn" onClick={create}>
             Nowy szablon
           </button>
         </div>
       </header>
+      {importing && <ImportExcel onClose={() => setImporting(false)} />}
 
       <section>
         <h2 className="section-title">Szablony</h2>

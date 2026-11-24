@@ -1,6 +1,7 @@
 import { useStore } from "../data/store";
 import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume } from "../../shared/domain/plan";
 import { ProgressionRow } from "../components/Progression";
+import { dateOf, kindLabel, statusLabel, timeOf, toLocal } from "../../shared/domain/calendar";
 import { href } from "../router";
 import { Empty, Stat } from "../components/ui";
 
@@ -53,6 +54,8 @@ export function Dashboard() {
         <Stat label="Do przejrzenia" value={review.length} tone={review.length ? "accent" : undefined} />
         <Stat label="Rekordy z 7 dni" value={recentPRs.length} />
       </div>
+
+      <TodaySessions />
 
       <div className="cols">
         <section className="card">
@@ -144,5 +147,43 @@ export function Dashboard() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Dzisiejsze sesje z przyciskiem do trybu sesji. */
+function TodaySessions() {
+  const s = useStore();
+  const today = toLocal(Date.now()).slice(0, 10);
+  const list = s.sessions.filter((x) => dateOf(x.start) === today && x.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
+  const requests = s.sessions.filter((x) => x.status === "requested").length;
+  const name = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Dzisiejsze sesje</h2>
+        <a className="btn ghost small" href="#kalendarz">
+          Kalendarz{requests ? ` · ${requests} ${requests === 1 ? "prośba" : "prośby"}` : ""}
+        </a>
+      </div>
+      {list.length ? (
+        <ul className="rows">
+          {list.map((x) => (
+            <li key={x.id} className="row-link static">
+              <span>
+                <b className="num">{timeOf(x.start)}</b> {name(x.clientId)} <span className="muted small">· {x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
+              </span>
+              {x.clientId && x.status !== "done" && (
+                <a className="btn small" href={href({ page: "sesja", id: x.id })}>
+                  Prowadź
+                </a>
+              )}
+              {x.status === "done" && <span className="pill">odbyta</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty title="Dziś bez sesji">Sesje dodasz w kalendarzu. Klienci mogą też prosić o termin w aplikacji.</Empty>
+      )}
+    </section>
   );
 }

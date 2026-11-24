@@ -9,29 +9,27 @@ import {
   fmtDate,
   fmtKg,
   itemLabel,
-  itemsForWeek,
   logsFor,
   personalRecords,
   progressSeries,
   prsInLog,
   readyToProgress,
   todayISO,
-  uid,
   variantForWeek,
   volume,
 } from "../../shared/domain/plan";
-import type { Client, LoggedSet, Program, WorkoutLog } from "../../shared/domain/types";
+import type { Client, Program, WorkoutLog } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { ConfirmButton, Empty, Field, LineChart, Modal, Stat } from "../components/ui";
 import { ClientForm, Meter, statusLabel } from "./Clients";
 import { ApplyAll, ProgressionRow } from "../components/Progression";
+import { fmtSessionDate, kindLabel, upcoming } from "../../shared/domain/calendar";
 
 export function ClientDetail({ id }: { id: string }) {
   const s = useStore();
   const client = s.clients.find((c) => c.id === id);
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [logging, setLogging] = useState(false);
   const logs = useMemo(() => logsFor(s.logs, id), [s.logs, id]);
   const program = activeProgram(s.programs, id);
   const exWithData = useMemo(() => [...new Set(logs.flatMap((l) => l.sets.filter((x) => x.kg > 0).map((x) => x.exerciseId)))], [logs]);
@@ -73,9 +71,9 @@ export function ClientDetail({ id }: { id: string }) {
             Edytuj dane
           </button>
           {program && (
-            <button className="btn" onClick={() => setLogging(true)}>
-              Zapisz trening
-            </button>
+            <a className="btn" href={href({ page: "sesja", id: `klient-${client.id}` })}>
+              Prowadź trening
+            </a>
           )}
         </div>
       </header>
@@ -100,6 +98,7 @@ export function ClientDetail({ id }: { id: string }) {
                 </div>
               </div>
               {comp !== null && <Meter value={comp} />}
+              <NextSessions clientId={client.id} />
               <div className="actions">
                 <a className="btn small" href={href({ page: "plan", id: program.id })}>
                   Edytuj plan klienta
@@ -197,7 +196,6 @@ export function ClientDetail({ id }: { id: string }) {
 
       {editing && <ClientForm client={client} onClose={() => setEditing(false)} />}
       {assigning && <AssignModal client={client} onClose={() => setAssigning(false)} />}
-      {logging && program && <LogEditor client={client} program={program} onClose={() => setLogging(false)} />}
     </div>
   );
 }
@@ -349,114 +347,6 @@ function AssignModal({ client, onClose }: { client: Client; onClose: () => void 
   );
 }
 
-/** Zapis treningu przez trenera podczas wspólnej sesji. Pola wypełnione ostatnim wynikiem. */
-function LogEditor({ client, program, onClose }: { client: Client; program: Program; onClose: () => void }) {
-  const s = useStore();
-  const logs = logsFor(s.logs, client.id);
-  const wk = Math.max(1, currentWeek(program));
-  const doneThisWeek = new Set(logs.filter((l) => l.programId === program.id && l.week === wk).map((l) => l.trainingId));
-  const [week, setWeek] = useState(wk);
-  const [trainingId, setTrainingId] = useState(program.trainings.find((t) => !doneThisWeek.has(t.id))?.id ?? program.trainings[0]?.id ?? "");
-  const training = program.trainings.find((t) => t.id === trainingId);
-  const items = training ? itemsForWeek(training, week) : [];
-
-  const initial = () =>
-    Object.fromEntries(
-      items.map((it) => {
-        const last = logs.find((l) => l.sets.some((x) => x.exerciseId === it.exerciseId));
-        const prev = last?.sets.filter((x) => x.exerciseId === it.exerciseId).sort((a, b) => a.n - b.n) ?? [];
-        return [it.id, Array.from({ length: it.sets }, (_, n) => ({ kg: String(prev[n]?.kg ?? prev.at(-1)?.kg ?? ""), reps: String(prev[n]?.reps ?? parseInt(it.reps, 10)) }))];
-      }),
-    ) as Record<string, { kg: string; reps: string }[]>;
-  const [vals, setVals] = useState(initial);
-  const [key, setKey] = useState(`${trainingId}-${week}`);
-  if (key !== `${trainingId}-${week}`) {
-    setKey(`${trainingId}-${week}`);
-    setVals(initial());
-  }
-
-  const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const sets: LoggedSet[] = items.flatMap((it) =>
-      (vals[it.id] ?? [])
-        .map((v, n) => ({ itemId: it.id, exerciseId: it.exerciseId, n: n + 1, kg: num(v.kg), reps: Math.round(num(v.reps)), rir: null }))
-        .filter((x) => x.reps > 0),
-    );
-    if (!sets.length) return s.toast("Wpisz co najmniej jedną serię", "error");
-    const now = Date.now();
-    const log: WorkoutLog = { id: uid(), clientId: client.id, programId: program.id, trainingId, week, startedAt: now, endedAt: now, sets, reviewed: true, trainerComment: "", source: "trainer" };
-    await s.saveLog(log);
-    const newPRs = prsInLog(log, [...logs, log]);
-    s.toast(newPRs.length ? `Zapisano trening · ${newPRs.length} nowe rekordy` : "Zapisano trening");
-    onClose();
-  }
-
-  return (
-    <Modal title={`Trening: ${client.name}`} onClose={onClose} wide>
-      <form className="form" onSubmit={save}>
-        <div className="grid2">
-          <Field label="Trening">
-            <select id="log-training" value={trainingId} onChange={(e) => setTrainingId(e.target.value)}>
-              {program.trainings.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {doneThisWeek.has(t.id) ? " (zrobiony w tym tygodniu)" : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Tydzień planu" hint={`Wariant ${variantForWeek(week)}`}>
-            <input id="log-week" type="number" min={1} max={program.weeks} value={week} onChange={(e) => setWeek(Math.min(program.weeks, Math.max(1, Number(e.target.value) || 1)))} />
-          </Field>
-        </div>
-        <div className="log-grid">
-          {items.map((it) => (
-            <div key={it.id} className="log-ex">
-              <div>
-                <b className="lbl">{itemLabel(it)}</b> {exerciseName(s.exercises, it.exerciseId)}
-                <div className="muted small">
-                  {it.sets} × {it.reps} · RIR {it.rir}
-                </div>
-              </div>
-              <div className="set-inputs">
-                {(vals[it.id] ?? []).map((v, n) => (
-                  <span key={n} className="set-in">
-                    <input
-                      id={`kg-${it.id}-${n}`}
-                      inputMode="decimal"
-                      aria-label={`Seria ${n + 1} kg`}
-                      value={v.kg}
-                      placeholder="kg"
-                      onChange={(e) => setVals((x) => ({ ...x, [it.id]: x[it.id].map((y, i) => (i === n ? { ...y, kg: e.target.value } : y)) }))}
-                    />
-                    ×
-                    <input
-                      id={`reps-${it.id}-${n}`}
-                      inputMode="numeric"
-                      aria-label={`Seria ${n + 1} powtórzenia`}
-                      value={v.reps}
-                      onChange={(e) => setVals((x) => ({ ...x, [it.id]: x[it.id].map((y, i) => (i === n ? { ...y, reps: e.target.value } : y)) }))}
-                    />
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="muted small">Pola są wypełnione ostatnim wynikiem klienta. Serie z 0 powtórzeń są pomijane.</p>
-        <div className="form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Anuluj
-          </button>
-          <button className="btn">Zapisz trening</button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-
 /** Status połączenia klienta z aplikacją i instrukcja zaproszenia. */
 function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; onEdit: () => void }) {
   const s = useStore();
@@ -510,5 +400,20 @@ function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; on
         </div>
       )}
     </section>
+  );
+}
+
+function NextSessions({ clientId }: { clientId: string }) {
+  const s = useStore();
+  const list = upcoming(s.sessions.filter((x) => x.clientId === clientId), Date.now()).slice(0, 3);
+  if (!list.length) return <p className="muted small">Brak zaplanowanych sesji.</p>;
+  return (
+    <ul className="mini-list">
+      {list.map((x) => (
+        <li key={x.id}>
+          <span className="num">{fmtSessionDate(x.start)}</span> <span className="muted small">· {x.status === "requested" ? "prośba klienta" : kindLabel(x.kind)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

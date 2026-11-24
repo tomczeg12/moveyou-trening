@@ -1,0 +1,120 @@
+import type { Availability, Session } from "./types";
+
+export const DAY_MS = 864e5;
+export const WEEKDAYS = ["pon", "wt", "śr", "czw", "pt", "sob", "niedz"];
+
+export const defaultAvailability = (): Availability => ({
+  id: "availability",
+  days: { "1": ["07:00", "21:00"], "2": ["07:00", "21:00"], "3": ["07:00", "21:00"], "4": ["07:00", "21:00"], "5": ["07:00", "21:00"], "6": ["08:00", "14:00"] },
+  slotMin: 60,
+  bookingDays: 14,
+  minNoticeHours: 12,
+  cancelHours: 24,
+  selfBooking: true,
+});
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** "2026-11-25T17:00" → znacznik czasu (czas lokalny urządzenia). */
+export function toMs(local: string): number {
+  const [d, t = "00:00"] = local.split("T");
+  const [y, m, day] = d.split("-").map(Number);
+  const [h, min] = t.split(":").map(Number);
+  return new Date(y, m - 1, day, h, min).getTime();
+}
+
+export function toLocal(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export const dateOf = (local: string) => local.slice(0, 10);
+export const timeOf = (local: string) => local.slice(11, 16);
+export const minutesOf = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
+export const hhmm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+
+/** Dzień tygodnia 1 (pon) … 7 (niedz). */
+export function weekday(ms: number): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  return (((new Date(ms).getDay() + 6) % 7) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+}
+
+/** Początek tygodnia (poniedziałek 00:00) dla danej chwili. */
+export function weekStart(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+export function addDays(ms: number, n: number): number {
+  const d = new Date(ms);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+}
+
+/** Sesje, które zajmują czas (bez odwołanych). */
+export const blocking = (s: Pick<Session, "status">) => s.status !== "cancelled";
+
+export function overlaps(aStart: number, aMin: number, bStart: number, bMin: number): boolean {
+  return aStart < bStart + bMin * 60e3 && bStart < aStart + aMin * 60e3;
+}
+
+export interface DaySlots {
+  date: string;
+  slots: string[];
+}
+
+/**
+ * Wolne terminy do rezerwacji: w godzinach pracy, co slotMin minut, nie wcześniej niż minNoticeHours od teraz,
+ * bez nakładania się na istniejące sesje (prośby też blokują termin).
+ */
+export function freeSlots(av: Availability, busy: Pick<Session, "start" | "durationMin" | "status">[], now: number, durationMin = av.slotMin): DaySlots[] {
+  const out: DaySlots[] = [];
+  const taken = busy.filter(blocking).map((b) => ({ s: toMs(b.start), d: b.durationMin }));
+  const earliest = now + av.minNoticeHours * 3600e3;
+  const day0 = new Date(now);
+  day0.setHours(0, 0, 0, 0);
+  for (let i = 0; i < av.bookingDays; i++) {
+    const dayMs = addDays(day0.getTime(), i);
+    const win = av.days[String(weekday(dayMs)) as keyof Availability["days"]];
+    if (!win) continue;
+    const date = toLocal(dayMs).slice(0, 10);
+    const slots: string[] = [];
+    for (let m = minutesOf(win[0]); m + durationMin <= minutesOf(win[1]); m += av.slotMin) {
+      const start = `${date}T${hhmm(m)}`;
+      const ms = toMs(start);
+      if (ms < earliest) continue;
+      if (taken.some((t) => overlaps(ms, durationMin, t.s, t.d))) continue;
+      slots.push(start);
+    }
+    if (slots.length) out.push({ date, slots });
+  }
+  return out;
+}
+
+/** Klient może odwołać sesję najpóźniej cancelHours przed początkiem. */
+export function canCancel(s: Pick<Session, "start" | "status">, now: number, cancelHours: number): boolean {
+  if (s.status === "cancelled" || s.status === "done" || s.status === "no-show") return false;
+  if (s.status === "requested") return true;
+  return toMs(s.start) - now >= cancelHours * 3600e3;
+}
+
+export function sessionsOn(sessions: Session[], date: string): Session[] {
+  return sessions.filter((s) => dateOf(s.start) === date).sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export function upcoming(sessions: Session[], now: number): Session[] {
+  return sessions.filter((s) => toMs(s.start) + s.durationMin * 60e3 >= now && s.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export const kindLabel = (k: Session["kind"]) => (k === "1:1" ? "Trening 1:1" : k === "para" ? "Trening w parze" : "Konsultacja");
+export const statusLabel = (s: Session["status"]) =>
+  ({ requested: "czeka na potwierdzenie", confirmed: "potwierdzona", done: "odbyta", cancelled: "odwołana", "no-show": "nieobecność" })[s];
+
+export function fmtSessionDate(local: string): string {
+  const ms = toMs(local);
+  return `${new Date(ms).toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" })}, ${timeOf(local)}`;
+}

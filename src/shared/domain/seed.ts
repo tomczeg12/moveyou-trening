@@ -1,5 +1,6 @@
 import { DAY, itemsForWeek, todayISO, parseDate } from "./plan";
-import type { Client, Exercise, PlanItem, Program, Variant, WorkoutLog } from "./types";
+import { addDays, toLocal } from "./calendar";
+import type { Client, Exercise, PlanItem, Program, Session, Variant, WorkoutLog } from "./types";
 
 type ExSeed = [id: string, name: string, muscles: string, pattern: string, equipment: string, unilateral?: boolean, videoUrl?: string, aliases?: string];
 
@@ -178,4 +179,28 @@ export function demoData(now = Date.now()): { clients: Client[]; programs: Progr
     };
   });
   return { clients: [client], programs: [plan], logs };
+}
+
+/** Przykładowe sesje klienta demo: odbyte, dzisiejsza, przyszłe i jedna prośba o termin. */
+export function demoSessions(now = Date.now()): Session[] {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  const at = (offset: number, hh: string) => `${toLocal(addDays(day.getTime(), offset)).slice(0, 10)}T${hh}`;
+  const mk = (id: string, start: string, status: Session["status"], createdBy: Session["createdBy"] = "trainer", note = ""): Session => ({
+    id,
+    clientId: "demo-klient-tomek",
+    start,
+    durationMin: 60,
+    kind: "1:1",
+    status,
+    note,
+    createdBy,
+    updatedAt: now,
+  });
+  return [
+    mk("demo-sesja-1", at(-6, "17:00"), "done"),
+    mk("demo-sesja-2", at(0, "18:00"), "confirmed", "trainer", "Trening 2 z planu"),
+    mk("demo-sesja-3", at(3, "18:00"), "requested", "client", "Pasuje mi czwartek po pracy"),
+    mk("demo-sesja-4", at(7, "18:00"), "confirmed"),
+  ];
 }

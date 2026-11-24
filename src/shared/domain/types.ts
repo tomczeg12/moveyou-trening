@@ -104,3 +104,34 @@ export interface WorkoutLog {
   /** Dane przykładowe z trybu demo. */
   demo?: boolean;
 }
+
+export type SessionKind = "1:1" | "para" | "konsultacja";
+/** requested – prośba klienta, confirmed – potwierdzona, done – odbyta, cancelled – odwołana, no-show – nieobecność. */
+export type SessionStatus = "requested" | "confirmed" | "done" | "cancelled" | "no-show";
+
+export interface Session {
+  id: Id;
+  clientId: Id | null;
+  /** Początek w czasie lokalnym studia, "YYYY-MM-DDTHH:mm". */
+  start: string;
+  durationMin: number;
+  kind: SessionKind;
+  status: SessionStatus;
+  note: string;
+  createdBy: "trainer" | "client";
+  /** Trening zapisany w trybie sesji. */
+  logId?: Id | null;
+  updatedAt: number;
+}
+
+/** Godziny pracy i zasady rezerwacji trenera (jeden dokument „availability”). */
+export interface Availability {
+  id: "availability";
+  /** Dzień tygodnia 1 (pon) … 7 (niedz) → okno pracy [od, do] w formacie "HH:mm"; brak = wolne. */
+  days: Partial<Record<"1" | "2" | "3" | "4" | "5" | "6" | "7", [string, string]>>;
+  slotMin: number;
+  bookingDays: number;
+  minNoticeHours: number;
+  cancelHours: number;
+  selfBooking: boolean;
+}

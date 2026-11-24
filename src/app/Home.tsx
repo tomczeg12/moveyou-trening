@@ -2,6 +2,7 @@ import { useState } from "react";
 import { itemLabel, parseDate, variantForWeek } from "../shared/domain/plan";
 import { planWeek, useApp, weekItems } from "./AthleteApp";
 import { fmtDay, fmtKg, fmtT, notifyState, requestNotify } from "./util";
+import { fmtSessionDate, kindLabel, statusLabel, upcoming } from "../shared/domain/calendar";
 
 const reserveText = (rir: string) => `${rir.replace("-", "–")} powt.`;
 
@@ -103,6 +104,8 @@ export function Home() {
         </section>
       )}
 
+      <NextSession />
+
       {lastComment && (
         <section>
           <div className="card coach">
@@ -192,5 +195,20 @@ export function Home() {
         </details>
       </section>
     </>
+  );
+}
+
+function NextSession() {
+  const app = useApp();
+  const next = upcoming(app.data.sessions, Date.now())[0];
+  if (!next) return null;
+  return (
+    <section>
+      <button className="card next-sess" onClick={() => app.go("sessions")}>
+        <span className="eyebrow">Najbliższa sesja z trenerem</span>
+        <b className="num">{fmtSessionDate(next.start)}</b>
+        <span className="muted small">{next.status === "confirmed" ? kindLabel(next.kind) : statusLabel(next.status)}</span>
+      </button>
+    </section>
   );
 }

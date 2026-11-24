@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DEMO_KEY } from "../shared/local";
 import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
 import { currentWeek, itemsForWeek, uid } from "../shared/domain/plan";
 import type { Exercise, PlanItem, Training, WorkoutLog } from "../shared/domain/types";
@@ -10,8 +11,9 @@ import { Finish } from "./Finish";
 import { Stats } from "./Stats";
 import { History } from "./History";
 import { LogEditor } from "./LogEditor";
+import { Sessions } from "./Sessions";
 
-export type View = "home" | "workout" | "finish" | "stats" | "history";
+export type View = "home" | "workout" | "finish" | "stats" | "history" | "sessions";
 
 interface AppCtx {
   backend: AthleteBackend;
@@ -34,6 +36,8 @@ interface AppCtx {
   editLog(id: string): void;
   saveEdit(log: WorkoutLog): void;
   deleteLog(id: string): void;
+  requestSession(start: string, durationMin: number, note: string): Promise<void>;
+  cancelSession(id: string): Promise<void>;
   email: string | null;
   onSignOut?: () => void;
   switchDemoClient?: { options: { id: string; name: string }[]; pick(id: string): void };
@@ -108,11 +112,15 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
     };
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visible);
+    // tryb demo: zmiany z panelu trenera w drugiej karcie widać od razu
+    const storage = (e: StorageEvent) => e.key === DEMO_KEY && void refresh();
+    window.addEventListener("storage", storage);
     return () => {
       window.removeEventListener("online", online);
+      window.removeEventListener("storage", storage);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [flush, demoSwitch]);
+  }, [flush, demoSwitch, refresh]);
 
   useEffect(() => {
     if (local.active) void keepAwake();
@@ -201,6 +209,14 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         go("home");
       },
       editLog: (id) => setEditing(id),
+      async requestSession(start, durationMin, note) {
+        await backend.requestSession(start, durationMin, note);
+        await refresh();
+      },
+      async cancelSession(id) {
+        await backend.cancelSession(id);
+        await refresh();
+      },
       saveEdit(log) {
         const edited = { ...log, editedAt: Date.now() };
         // trening jeszcze niewysłany: poprawiamy go w kolejce, wysłany: osobna poprawka
@@ -278,7 +294,7 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
   return (
     <Ctx.Provider value={ctx}>
       <Shell sync={syncState} queue={waiting} demo={backend.mode === "demo"} hideTabs={view === "workout"}>
-        {view === "workout" && local.active ? <Workout /> : view === "finish" ? <Finish /> : view === "stats" ? <Stats /> : view === "history" ? <History /> : <Home />}
+        {view === "workout" && local.active ? <Workout /> : view === "finish" ? <Finish /> : view === "stats" ? <Stats /> : view === "history" ? <History /> : view === "sessions" ? <Sessions /> : <Home />}
       </Shell>
       {local.rest && <RestOverlay />}
       {editing && <LogEditor id={editing} onClose={() => setEditing(null)} />}
@@ -309,6 +325,7 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
             {(
               [
                 ["home", "Trening"],
+                ["sessions", "Sesje"],
                 ["stats", "Statystyki"],
                 ["history", "Historia"],
               ] as const

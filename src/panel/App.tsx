@@ -7,20 +7,24 @@ import { ClientDetail } from "./pages/ClientDetail";
 import { Programs } from "./pages/Programs";
 import { ProgramEditor } from "./pages/ProgramEditor";
 import { Exercises } from "./pages/Exercises";
+import { Calendar } from "./pages/Calendar";
+import { SessionMode } from "./pages/SessionMode";
 
 const NAV: { route: Route; label: string }[] = [
   { route: { page: "pulpit" }, label: "Pulpit" },
+  { route: { page: "kalendarz" }, label: "Kalendarz" },
   { route: { page: "klienci" }, label: "Klienci" },
   { route: { page: "plany" }, label: "Plany" },
   { route: { page: "cwiczenia" }, label: "Ćwiczenia" },
 ];
 
-const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page);
+const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page);
 
 export function App({ userEmail, onSignOut }: { userEmail: string | null; onSignOut?: () => void }) {
   const s = useStore();
   const route = useRoute();
   const toReview = s.logs.filter((l) => !l.reviewed && l.endedAt).length;
+  const requests = s.sessions.filter((x) => x.status === "requested").length;
 
   if (!s.ready) return <div className="boot">Ładuję dane…</div>;
 
@@ -36,6 +40,7 @@ export function App({ userEmail, onSignOut }: { userEmail: string | null; onSign
             <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page ? "page" : undefined}>
               {n.label}
               {n.route.page === "pulpit" && toReview > 0 && <span className="badge num">{toReview}</span>}
+              {n.route.page === "kalendarz" && requests > 0 && <span className="badge num">{requests}</span>}
             </a>
           ))}
           <a className="nav-app" href="../index.html">
@@ -83,6 +88,10 @@ function Page({ route }: { route: Route }) {
       return <ProgramEditor id={route.id} />;
     case "cwiczenia":
       return <Exercises />;
+    case "kalendarz":
+      return <Calendar />;
+    case "sesja":
+      return <SessionMode id={route.id} />;
     default:
       return <Dashboard />;
   }
