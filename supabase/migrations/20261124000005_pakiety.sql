@@ -1,5 +1,5 @@
 -- MOVEYOU · pakiety sesji
--- Uruchom po 0004. Można uruchamiać ponownie.
+-- Uruchom po migracji 4. Można uruchamiać ponownie.
 --
 -- packages: pakiety kupione przez klientów (dokument JSON jak typ Package w src/shared/domain/types.ts).
 -- Saldo nie jest zapisywane: aplikacja liczy je z odbytych sesji w tabeli sessions,

@@ -1,5 +1,5 @@
 -- MOVEYOU · poprawianie zakończonych treningów przez podopiecznego
--- Uruchom po 0002. Można uruchamiać ponownie.
+-- Uruchom po migracji 2. Można uruchamiać ponownie.
 --
 -- Podopieczny nie dostaje zwykłego prawa UPDATE/DELETE na workout_logs (mógłby nadpisać komentarz trenera).
 -- Zamiast tego dwie funkcje: poprawka zachowuje komentarz trenera i oznacza trening do ponownego przejrzenia,

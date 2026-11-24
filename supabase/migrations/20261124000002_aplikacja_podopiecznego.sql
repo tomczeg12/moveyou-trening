@@ -1,5 +1,5 @@
 -- MOVEYOU · połączenie aplikacji podopiecznego z panelem trenera
--- Uruchom po 0001_panel_trenera.sql (SQL Editor → wklej → Run). Można uruchamiać ponownie.
+-- Uruchom po migracji 1 (panel_trenera) (SQL Editor → wklej → Run). Można uruchamiać ponownie.
 --
 -- Jak to działa:
 -- 1. Trener zakłada klienta w panelu i wpisuje jego e-mail.

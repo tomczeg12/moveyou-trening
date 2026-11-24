@@ -18,7 +18,7 @@ Obie części to React + TypeScript budowane jednym Vite (`index.html` i `panel/
 4. Aplikacja liczy tydzień planu od daty startu i pokazuje dzisiejszy trening z rotacją A1/A2. Zakończony trening trafia do panelu jako „do przejrzenia”.
 5. Komentarz trenera do treningu klient widzi na ekranie startowym i w historii. Zmiany planu w panelu klient widzi przy następnym otwarciu aplikacji.
 
-Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoich treningów (reguły RLS w `0002_aplikacja_podopiecznego.sql`). Nie widzi tabeli klientów, więc nie widzi notatek trenera.
+Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoich treningów (reguły RLS w `…_aplikacja_podopiecznego.sql`). Nie widzi tabeli klientów, więc nie widzi notatek trenera.
 
 ## Aplikacja podopiecznego – funkcje
 
@@ -55,7 +55,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 ### Podłączenie Supabase (darmowy plan wystarczy do testów)
 
 1. **Projekt:** supabase.com → New project, region **Central EU (Frankfurt)**. Hasło do bazy zapisz w menedżerze haseł.
-2. **Baza:** SQL Editor → New query → wklej cały plik `supabase/setup.sql` → Run (można uruchomić ponownie, nic nie zepsuje). W projekcie MoveYou (`ivxydmpklovbxsbnfqjc`) jest to już zrobione (migracje 0001–0009).
+2. **Baza:** SQL Editor → New query → wklej cały plik `supabase/setup.sql` → Run (można uruchomić ponownie, nic nie zepsuje). W projekcie MoveYou (`ivxydmpklovbxsbnfqjc`) jest to już zrobione (wszystkie 9 migracji z `supabase/migrations`).
 3. **Lista trenerów** (tylko te adresy mają dostęp do panelu), w SQL Editor:
    ```sql
    insert into public.trainers (email, name) values

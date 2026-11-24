@@ -1,5 +1,5 @@
 -- MOVEYOU · kalendarz sesji i rezerwacje
--- Uruchom po 0003. Można uruchamiać ponownie.
+-- Uruchom po migracji 3. Można uruchamiać ponownie.
 --
 -- sessions: sesje trenera (dokument JSON jak typ Session w src/shared/domain/types.ts),
 --           "start" to czas lokalny studia w formacie YYYY-MM-DDTHH:mm.

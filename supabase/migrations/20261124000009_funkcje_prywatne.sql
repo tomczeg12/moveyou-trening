@@ -1,5 +1,5 @@
 -- MOVEYOU · funkcje pomocnicze reguł dostępu poza API
--- Uruchom po 0008. Można uruchamiać ponownie.
+-- Uruchom po migracji 8. Można uruchamiać ponownie.
 --
 -- my_client_ids() i my_trainer_ids() służą tylko regułom RLS i funkcjom. Przenosimy je do schematu private,
 -- którego Data API nie wystawia, więc nie da się ich wywołać przez /rest/v1/rpc (zalecenie Supabase dla

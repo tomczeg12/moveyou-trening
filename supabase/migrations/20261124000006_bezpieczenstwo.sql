@@ -1,5 +1,5 @@
 -- MOVEYOU · bezpieczeństwo: lista trenerów i spójność właściciela danych
--- Uruchom po 0005. Można uruchamiać ponownie.
+-- Uruchom po migracji 5. Można uruchamiać ponownie.
 --
 -- 1. Logowanie jest otwarte (Google, kod z e-maila), więc konto samo w sobie nie daje praw trenera.
 --    Trenerem jest tylko adres e-mail dopisany do tabeli trainers (robi to właściciel w SQL Editor).

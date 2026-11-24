@@ -1,5 +1,5 @@
 -- MOVEYOU · jawne uprawnienia dla Data API
--- Uruchom po 0006. Można uruchamiać ponownie.
+-- Uruchom po migracji 6. Można uruchamiać ponownie.
 --
 -- Nowe projekty Supabase mogą nie nadawać automatycznie dostępu do nowych tabel
 -- (opcja „Grant API access to new tables automatically”). Nadajemy go tu jawnie:

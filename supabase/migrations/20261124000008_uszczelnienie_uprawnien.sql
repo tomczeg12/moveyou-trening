@@ -1,5 +1,5 @@
 -- MOVEYOU · uszczelnienie uprawnień
--- Uruchom po 0007. Można uruchamiać ponownie.
+-- Uruchom po migracji 7. Można uruchamiać ponownie.
 --
 -- Supabase domyślnie nadaje rolom API także TRUNCATE, TRIGGER i REFERENCES. TRUNCATE omija reguły RLS,
 -- a aplikacja żadnego z nich nie potrzebuje, więc je odbieramy. Zostaje tylko SELECT/INSERT/UPDATE/DELETE

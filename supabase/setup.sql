@@ -2,7 +2,7 @@
 -- Supabase → SQL Editor → New query → wklej całość → Run. Można uruchamiać ponownie.
 -- Na końcu dopisz adresy trenerów (sekcja na dole pliku).
 
--- ===================== 0001_panel_trenera.sql =====================
+-- ===================== 20261124000001_panel_trenera.sql =====================
 -- MOVEYOU · panel trenera · schemat MVP
 -- Uruchom w Supabase: SQL Editor → wklej → Run. Projekt załóż w regionie UE (np. Frankfurt).
 --
@@ -69,9 +69,9 @@ end $$;
 -- z trainer_id ustawianym na trenera klienta.
 
 
--- ===================== 0002_aplikacja_podopiecznego.sql =====================
+-- ===================== 20261124000002_aplikacja_podopiecznego.sql =====================
 -- MOVEYOU · połączenie aplikacji podopiecznego z panelem trenera
--- Uruchom po 0001_panel_trenera.sql (SQL Editor → wklej → Run). Można uruchamiać ponownie.
+-- Uruchom po migracji 1 (panel_trenera) (SQL Editor → wklej → Run). Można uruchamiać ponownie.
 --
 -- Jak to działa:
 -- 1. Trener zakłada klienta w panelu i wpisuje jego e-mail.
@@ -149,9 +149,9 @@ create policy "podopieczny_treningi_zapis" on public.workout_logs for insert to 
   with check (client_id in (select public.my_client_ids()));
 
 
--- ===================== 0003_poprawki_treningow.sql =====================
+-- ===================== 20261124000003_poprawki_treningow.sql =====================
 -- MOVEYOU · poprawianie zakończonych treningów przez podopiecznego
--- Uruchom po 0002. Można uruchamiać ponownie.
+-- Uruchom po migracji 2. Można uruchamiać ponownie.
 --
 -- Podopieczny nie dostaje zwykłego prawa UPDATE/DELETE na workout_logs (mógłby nadpisać komentarz trenera).
 -- Zamiast tego dwie funkcje: poprawka zachowuje komentarz trenera i oznacza trening do ponownego przejrzenia,
@@ -195,9 +195,9 @@ grant execute on function public.update_my_log(text, jsonb) to authenticated;
 grant execute on function public.delete_my_log(text) to authenticated;
 
 
--- ===================== 0004_kalendarz.sql =====================
+-- ===================== 20261124000004_kalendarz.sql =====================
 -- MOVEYOU · kalendarz sesji i rezerwacje
--- Uruchom po 0003. Można uruchamiać ponownie.
+-- Uruchom po migracji 3. Można uruchamiać ponownie.
 --
 -- sessions: sesje trenera (dokument JSON jak typ Session w src/shared/domain/types.ts),
 --           "start" to czas lokalny studia w formacie YYYY-MM-DDTHH:mm.
@@ -347,9 +347,9 @@ grant execute on function public.request_session(text, text, int, text) to authe
 grant execute on function public.cancel_my_session(text) to authenticated;
 
 
--- ===================== 0005_pakiety.sql =====================
+-- ===================== 20261124000005_pakiety.sql =====================
 -- MOVEYOU · pakiety sesji
--- Uruchom po 0004. Można uruchamiać ponownie.
+-- Uruchom po migracji 4. Można uruchamiać ponownie.
 --
 -- packages: pakiety kupione przez klientów (dokument JSON jak typ Package w src/shared/domain/types.ts).
 -- Saldo nie jest zapisywane: aplikacja liczy je z odbytych sesji w tabeli sessions,
@@ -377,9 +377,9 @@ create policy "podopieczny_pakiety" on public.packages for select to authenticat
   using (client_id in (select public.my_client_ids()));
 
 
--- ===================== 0006_bezpieczenstwo.sql =====================
+-- ===================== 20261124000006_bezpieczenstwo.sql =====================
 -- MOVEYOU · bezpieczeństwo: lista trenerów i spójność właściciela danych
--- Uruchom po 0005. Można uruchamiać ponownie.
+-- Uruchom po migracji 5. Można uruchamiać ponownie.
 --
 -- 1. Logowanie jest otwarte (Google, kod z e-maila), więc konto samo w sobie nie daje praw trenera.
 --    Trenerem jest tylko adres e-mail dopisany do tabeli trainers (robi to właściciel w SQL Editor).
@@ -467,9 +467,9 @@ end $$;
 --   on conflict (email) do nothing;
 
 
--- ===================== 0007_uprawnienia_api.sql =====================
+-- ===================== 20261124000007_uprawnienia_api.sql =====================
 -- MOVEYOU · jawne uprawnienia dla Data API
--- Uruchom po 0006. Można uruchamiać ponownie.
+-- Uruchom po migracji 6. Można uruchamiać ponownie.
 --
 -- Nowe projekty Supabase mogą nie nadawać automatycznie dostępu do nowych tabel
 -- (opcja „Grant API access to new tables automatically”). Nadajemy go tu jawnie:
@@ -502,9 +502,9 @@ alter table public.packages enable row level security;
 alter table public.trainers enable row level security;
 
 
--- ===================== 0008_uszczelnienie_uprawnien.sql =====================
+-- ===================== 20261124000008_uszczelnienie_uprawnien.sql =====================
 -- MOVEYOU · uszczelnienie uprawnień
--- Uruchom po 0007. Można uruchamiać ponownie.
+-- Uruchom po migracji 7. Można uruchamiać ponownie.
 --
 -- Supabase domyślnie nadaje rolom API także TRUNCATE, TRIGGER i REFERENCES. TRUNCATE omija reguły RLS,
 -- a aplikacja żadnego z nich nie potrzebuje, więc je odbieramy. Zostaje tylko SELECT/INSERT/UPDATE/DELETE
@@ -522,9 +522,9 @@ revoke all on function public.check_client_owner() from public, anon, authentica
 revoke all on function public.set_log_trainer() from public, anon, authenticated;
 
 
--- ===================== 0009_funkcje_prywatne.sql =====================
+-- ===================== 20261124000009_funkcje_prywatne.sql =====================
 -- MOVEYOU · funkcje pomocnicze reguł dostępu poza API
--- Uruchom po 0008. Można uruchamiać ponownie.
+-- Uruchom po migracji 8. Można uruchamiać ponownie.
 --
 -- my_client_ids() i my_trainer_ids() służą tylko regułom RLS i funkcjom. Przenosimy je do schematu private,
 -- którego Data API nie wystawia, więc nie da się ich wywołać przez /rest/v1/rpc (zalecenie Supabase dla
