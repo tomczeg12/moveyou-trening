@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState } from "react";
+import { useApp } from "./AthleteApp";
+import { audioInit, beep, fmtT, notify, vibrate } from "./util";
+
+const C = 565.5; // obwód okręgu r=90
+
+export function RestOverlay() {
+  const { local, update } = useApp();
+  const rest = local.rest!;
+  const [now, setNow] = useState(Date.now());
+  const fired = useRef<Record<string, boolean>>({});
+  const [title, body] = rest.next.split("|");
+
+  useEffect(() => {
+    fired.current = {};
+  }, [rest.endAt]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(t);
+  }, []);
+
+  const msLeft = rest.endAt - now;
+  const left = Math.ceil(msLeft / 1000);
+  const go = msLeft <= 0;
+
+  useEffect(() => {
+    if (!go && left <= 3 && left > 0 && !fired.current[left]) {
+      fired.current[left] = true;
+      if (local.sound) beep(660, 0.12);
+    }
+    if (go && !fired.current.end) {
+      fired.current.end = true;
+      if (local.sound) {
+        beep(990, 0.5);
+        setTimeout(() => beep(990, 0.5), 600);
+      }
+      vibrate([250, 120, 250]);
+      if (document.visibilityState === "hidden") void notify("Czas na serię", `${title}${body ? ` · ${body}` : ""}`);
+    }
+  }, [go, left, local.sound, title, body]);
+
+  // gdy przeglądarka wstrzyma odliczanie w tle, sprawdzamy koniec przerwy od razu po powrocie
+  useEffect(() => {
+    const on = () => setNow(Date.now());
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+
+  const close = () => update((s) => ({ ...s, rest: null }));
+  const add = (sec: number) =>
+    update((s) => (s.rest ? { ...s, rest: { ...s.rest, endAt: Math.max(Date.now(), s.rest.endAt) + sec * 1000, total: Math.max(1, s.rest.total + sec) } } : s));
+
+  return (
+    <div className={`restov ${go ? "go" : ""}`} aria-live="polite">
+      <button
+        className="snd"
+        onClick={() => {
+          update((s) => ({ ...s, sound: !s.sound }));
+          audioInit();
+          if (!local.sound) beep(880, 0.08);
+        }}
+      >
+        Dźwięk: {local.sound ? "wł." : "wył."}
+      </button>
+      <div className="lbl">{go ? "Czas na serię" : "Przerwa"}</div>
+      <div className="ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="90" fill="none" stroke="var(--surface-2)" strokeWidth="12" />
+          <circle
+            id="rest-arc"
+            cx="100"
+            cy="100"
+            r="90"
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="12"
+            strokeLinecap="round"
+            strokeDasharray={C}
+            strokeDashoffset={go ? 0 : C * (1 - msLeft / (rest.total * 1000))}
+          />
+        </svg>
+        <div className="digits num">{go ? `+${fmtT(-msLeft / 1000)}` : fmtT(left)}</div>
+      </div>
+      <div className="next">
+        <b>Następnie: {title}</b>
+        {body}
+      </div>
+      <div className="row">
+        <button className="btn ghost small" onClick={() => add(-15)}>
+          −15 s
+        </button>
+        <button className="btn ghost small" onClick={() => add(15)}>
+          +15 s
+        </button>
+      </div>
+      <button className="btn primary" onClick={close}>
+        {go ? "Zaczynam" : "Pomiń przerwę"}
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,192 @@
+import { useState } from "react";
+import { itemLabel, parseDate, variantForWeek } from "../shared/domain/plan";
+import { planWeek, useApp, weekItems } from "./AthleteApp";
+import { fmtDay, fmtKg, fmtT, notifyState, requestNotify } from "./util";
+
+const reserveText = (rir: string) => `${rir.replace("-", "–")} powt.`;
+
+export function Home() {
+  const app = useApp();
+  const { data, logs, local } = app;
+  const program = data.program;
+  const [pick, setPick] = useState<string | null>(null);
+  const [notif, setNotif] = useState(notifyState());
+
+  if (!program)
+    return (
+      <section>
+        <div className="card empty">
+          <strong>Czekamy na plan</strong>
+          <p className="muted">Trener jeszcze nie przypisał Ci planu. Gdy to zrobi, zobaczysz tu dzisiejszy trening.</p>
+        </div>
+      </section>
+    );
+
+  const week = planWeek(data);
+  const notStarted = week === 0;
+  const wk = Math.max(1, week);
+  const variant = variantForWeek(wk);
+  const doneIn = (w: number) => new Set(logs.filter((l) => l.programId === program.id && l.week === w).map((l) => l.trainingId));
+  const done = doneIn(wk);
+  const suggested = program.trainings.find((t) => !done.has(t.id))?.id ?? program.trainings[0]?.id;
+  const tid = pick ?? suggested;
+  const training = program.trainings.find((t) => t.id === tid);
+  const items = weekItems(training, wk);
+  const act = local.active;
+  const lastComment = logs.find((l) => l.trainerComment);
+  const varLabels = program.trainings.flatMap((t) => t.items.filter((i) => i.variant === variant).map(itemLabel));
+  const uniqueVar = [...new Set(varLabels)].sort().join(", ");
+  const finished = week === program.weeks && program.trainings.every((t) => done.has(t.id));
+
+  const lastTop = (exId: string) => {
+    const l = logs.find((x) => x.sets.some((s) => s.exerciseId === exId && s.kg > 0));
+    if (!l) return null;
+    return l.sets.filter((s) => s.exerciseId === exId).reduce((a, b) => (b.kg > a.kg ? b : a));
+  };
+
+  return (
+    <>
+      <div className="hero">
+        <div className="eyebrow">{notStarted ? "Plan startuje" : "Tydzień planu"}</div>
+        <div className="weekrow">
+          {notStarted ? (
+            <div className="weekbig num" style={{ fontSize: 64 }}>
+              {program.startDate ? new Date(parseDate(program.startDate)).toLocaleDateString("pl-PL", { day: "numeric", month: "long" }) : "wkrótce"}
+            </div>
+          ) : (
+            <div className="weekbig num">
+              {String(week).padStart(2, "0")}
+              <small>/{program.weeks}</small>
+            </div>
+          )}
+        </div>
+        <div className="weekbar" style={{ gridTemplateColumns: `repeat(${program.weeks}, 1fr)` }} aria-label="Postęp tygodni">
+          {Array.from({ length: program.weeks }, (_, i) => {
+            const w = i + 1, d = doneIn(w);
+            const full = program.trainings.length > 0 && program.trainings.every((t) => d.has(t.id));
+            const half = !full && d.size > 0;
+            return (
+              <span key={w} className={`wb ${full ? "full" : ""} ${w === week ? "cur" : ""}`} title={`Tydzień ${w}`}>
+                {half && <i className="h" />}
+                <span>{w}</span>
+              </span>
+            );
+          })}
+        </div>
+        <p className="variant">
+          {program.name}
+          {uniqueVar && (
+            <>
+              <br />
+              Wariant <b>{variant}</b>: w tym tygodniu <b>{uniqueVar}</b>, reszta na każdym treningu.
+            </>
+          )}
+        </p>
+        {finished && (
+          <p className="variant">
+            <b style={{ color: "var(--good)" }}>Cały plan zrobiony.</b> Trener przygotuje kolejny blok.
+          </p>
+        )}
+      </div>
+
+      {act && (
+        <section>
+          <div className="resume">
+            <div>
+              <strong>Trening w toku</strong>
+              {app.training(act.trainingId)?.name ?? "Trening"} · {act.sets.length} serii zapisanych
+            </div>
+            <button className="btn small" onClick={() => app.go("workout")}>
+              Wróć
+            </button>
+          </div>
+        </section>
+      )}
+
+      {lastComment && (
+        <section>
+          <div className="card coach">
+            <div className="eyebrow">Od trenera · {fmtDay(lastComment.startedAt)}</div>
+            <p>{lastComment.trainerComment}</p>
+          </div>
+        </section>
+      )}
+
+      <section className="stack">
+        {program.trainings.length > 1 && (
+          <div className="seg" role="group" aria-label="Wybierz trening" style={{ gridTemplateColumns: `repeat(${Math.min(3, program.trainings.length)}, 1fr)` }}>
+            {program.trainings.map((t) => (
+              <button key={t.id} aria-pressed={t.id === tid} onClick={() => setPick(t.id)}>
+                <strong>{t.name.split("·")[0].trim()}</strong>
+                {t.name.includes("·") && <small>{t.name.split("·").slice(1).join("·").trim()}</small>}
+                {done.has(t.id) && <span className="ok">✓ zrobiony w tym tygodniu</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="card">
+          <div className="eyebrow">
+            Dzisiaj · {items.length} ćwiczeń · {items.reduce((s, e) => s + e.sets, 0)} serii
+          </div>
+          <ul className="exlist">
+            {items.map((it) => {
+              const ex = app.exercise(it.exerciseId);
+              const top = lastTop(it.exerciseId);
+              return (
+                <li key={it.id}>
+                  <div className={`tag ${it.variant ? "" : "always"}`}>{itemLabel(it)}</div>
+                  <div>
+                    <div className="exname">{ex?.name ?? "Ćwiczenie"}</div>
+                    <div className="exmeta">
+                      {it.sets} × {it.reps}
+                      {ex?.unilateral ? " na stronę" : ""} · przerwa {fmtT(app.restFor(it))} · zapas {reserveText(it.rir)}
+                    </div>
+                    {top && (
+                      <div className="exlast">
+                        Ostatnio: {fmtKg(top.kg)} kg × {top.reps}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        {!act && training && (
+          <button className="btn primary big block" disabled={!items.length} onClick={() => app.startWorkout(training.id, wk)}>
+            Zaczynamy {training.name.split("·")[0].trim()}
+          </button>
+        )}
+        {notif === "default" && (
+          <button
+            className="btn ghost block"
+            onClick={async () => {
+              setNotif(await requestNotify());
+            }}
+          >
+            Włącz powiadomienie o końcu przerwy
+          </button>
+        )}
+      </section>
+
+      <section>
+        <details className="rules">
+          <summary>Jak czytać plan</summary>
+          <ul>
+            {program.description && <li>{program.description}</li>}
+            <li>
+              Tygodnie nieparzyste to ćwiczenia z końcówką <b>1</b>, parzyste z końcówką <b>2</b>. Pozostałe robisz na każdym treningu.
+            </li>
+            <li>
+              Zawsze zapisuj <b>ciężar i liczbę powtórzeń</b>. Trener widzi każdy trening.
+            </li>
+            <li>
+              <b>RIR</b> to liczba powtórzeń, które zostały do upadku. „1–2” oznacza, że kończysz serię, gdy dasz radę zrobić jeszcze 1–2.
+            </li>
+            <li>Gdy sprzęt jest zajęty, użyj przycisku „Zamień ćwiczenie”. Trener zobaczy, co zrobiłeś zamiast.</li>
+          </ul>
+        </details>
+      </section>
+    </>
+  );
+}

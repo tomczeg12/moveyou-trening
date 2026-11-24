@@ -4,8 +4,32 @@ Dwie aplikacje na jednym wdrożeniu Cloudflare (trening.moveyou.pl):
 
 | Ścieżka | Co to jest | Kod |
 | --- | --- | --- |
-| `/` | Aplikacja podopiecznego: dzisiejszy trening, zapis serii, timer przerwy, statystyki | `public/index.html` (jeden plik, bez budowania) |
-| `/panel/` | Panel trenera (MVP): pulpit, klienci, plany i szablony, baza ćwiczeń, przegląd treningów | `panel/` (React + TypeScript + Vite) |
+| `/` | Aplikacja podopiecznego: plan od trenera, trening z timerem, statystyki, historia z komentarzami | `src/app/` |
+| `/panel/` | Panel trenera: pulpit, klienci, plany i szablony, baza ćwiczeń, przegląd treningów | `src/panel/` |
+| | Wspólna logika planu (rotacja A1/A2, tydzień planu, rekordy, alerty) i dostęp do danych | `src/shared/` |
+
+Obie części to React + TypeScript budowane jednym Vite (`index.html` i `panel/index.html`). Pliki statyczne (ikony, manifest, service worker) są w `static/`.
+
+## Jak aplikacja łączy się z panelem
+
+1. Trener dodaje klienta w panelu i wpisuje jego e-mail, potem przypisuje plan z datą startu.
+2. W widoku klienta kopiuje zaproszenie (link do aplikacji + instrukcja) i wysyła klientowi.
+3. Klient loguje się w aplikacji linkiem z e-maila. Funkcja `claim_client()` w bazie łączy konto z profilem o tym samym adresie. W panelu pojawia się status „połączona”.
+4. Aplikacja liczy tydzień planu od daty startu i pokazuje dzisiejszy trening z rotacją A1/A2. Zakończony trening trafia do panelu jako „do przejrzenia”.
+5. Komentarz trenera do treningu klient widzi na ekranie startowym i w historii. Zmiany planu w panelu klient widzi przy następnym otwarciu aplikacji.
+
+Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoich treningów (reguły RLS w `0002_aplikacja_podopiecznego.sql`). Nie widzi tabeli klientów, więc nie widzi notatek trenera.
+
+## Aplikacja podopiecznego – funkcje
+
+- Dzisiejszy trening z planu trenera, tydzień liczony automatycznie, podpowiedź treningu, którego jeszcze nie było w tym tygodniu.
+- Tryb treningu: seria po serii, pola wypełnione ostatnim wynikiem, timer przerwy z dźwiękiem i wibracją, poprawianie serii, dodatkowa seria.
+- Zamiana ćwiczenia, gdy sprzęt jest zajęty (podpowiedzi według wzorca ruchu i partii). Trener widzi zamiennik.
+- Wskazówki techniczne i film z bazy ćwiczeń, uwagi trenera do pozycji planu.
+- Notatka dla trenera przy zakończeniu treningu.
+- Bez zasięgu: trening trafia do kolejki i wysyła się po powrocie internetu; service worker trzyma aplikację w pamięci telefonu.
+- Powiadomienie o końcu przerwy, gdy aplikacja jest w tle (po zgodzie na powiadomienia).
+- Statystyki (objętość, rekordy, szacowany 1RM, seria tygodni) i historia z komentarzami trenera.
 
 ## Panel trenera – co już działa
 
@@ -17,14 +41,14 @@ Dwie aplikacje na jednym wdrożeniu Cloudflare (trening.moveyou.pl):
 
 ## Tryby pracy
 
-- **Demo** (domyślnie, bez konfiguracji): dane przykładowe i zapis w przeglądarce. Dobre do pokazania panelu i testów.
+- **Demo** (domyślnie, bez konfiguracji): dane przykładowe i zapis w przeglądarce. Panel i aplikacja w tej samej przeglądarce korzystają z tych samych danych, więc całą pętlę (plan → trening → komentarz) można sprawdzić bez bazy.
 - **Chmura (Supabase)**: logowanie trenera linkiem z e-maila, dane w bazie Postgres w UE, każdy trener widzi tylko swoje dane (reguły RLS).
 
 ### Podłączenie Supabase
 
 1. Załóż projekt na supabase.com w regionie UE (np. Frankfurt).
-2. SQL Editor → wklej `supabase/migrations/0001_panel_trenera.sql` → Run.
-3. Authentication → URL Configuration: dodaj `https://trening.moveyou.pl/panel/` do Redirect URLs.
+2. SQL Editor → uruchom po kolei `supabase/migrations/0001_panel_trenera.sql` i `0002_aplikacja_podopiecznego.sql`.
+3. Authentication → URL Configuration: Site URL `https://trening.moveyou.pl/`, a w Redirect URLs dodaj `https://trening.moveyou.pl/` i `https://trening.moveyou.pl/panel/`.
 4. W Cloudflare (Worker `moveyou-trening` → Settings → Variables and Secrets, zmienne **build**) ustaw:
    - `VITE_SUPABASE_URL` = adres projektu (`https://….supabase.co`)
    - `VITE_SUPABASE_ANON_KEY` = klucz `anon` (publiczny, chroniony regułami RLS)
@@ -45,8 +69,14 @@ npm run build      # dist/ = aplikacja podopiecznego + dist/panel
 
 Cloudflare Workers (static assets) podpięty do tego repo. `wrangler.jsonc` uruchamia `npm run build` i publikuje katalog `dist/` pod `trening.moveyou.pl`. Każdy push na `main` publikuje nową wersję.
 
+## Ograniczenia
+
+- Timer w tle: przeglądarka na telefonie może wstrzymać odliczanie przy zablokowanym ekranie (szczególnie iPhone). Po powrocie do aplikacji przerwa pokazuje właściwy czas. Pewne powiadomienia przy zablokowanym ekranie wymagają push z serwera albo aplikacji natywnej.
+- Na iPhonie powiadomienia działają tylko po dodaniu strony do ekranu głównego (iOS 16.4+).
+- Logowanie linkiem tworzy konto każdemu adresowi. Konto podopiecznego wejdzie do `/panel/`, ale zobaczy pusty panel (bez cudzych danych).
+
 ## Następne kroki
 
-1. Aplikacja podopiecznego czyta plan z bazy (zamiast stałej `PLAN` w kodzie) i zapisuje treningi do Supabase; zaproszenie klienta linkiem.
-2. Import planu z Excela w kreatorze.
-3. Check-iny tygodniowe i wiadomości.
+1. Import planu z Excela w kreatorze.
+2. Check-iny tygodniowe i pomiary.
+3. Przypomnienia push o treningu (wymaga serwera wysyłającego powiadomienia).
