@@ -32,7 +32,7 @@ export function Login() {
           Zaloguj przez Google
         </button>
         <div className="or">
-          <span>albo kodem z e-maila</span>
+          <span>albo przez e-mail</span>
         </div>
         {step === "email" ? (
           <form
@@ -50,13 +50,13 @@ export function Login() {
               <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
             <button className="btn ghost block" disabled={busy}>
-              {busy ? "Wysyłam…" : "Wyślij kod"}
+              {busy ? "Wysyłam…" : "Wyślij link logowania"}
             </button>
           </form>
         ) : (
           <form className="form" onSubmit={(e) => (e.preventDefault(), void run(() => verifyEmailCode(email, code)))}>
             <p className="muted small">
-              Wysłaliśmy 6-cyfrowy kod na <b>{email}</b>. Możesz też kliknąć link w tym mailu.
+              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym urządzeniu. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
             </p>
             <label className="field">
               <span className="field-label">Kod z e-maila</span>

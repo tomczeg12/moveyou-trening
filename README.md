@@ -67,7 +67,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
    - Google Cloud Console → APIs & Services → OAuth consent screen: typ External, nazwa „MOVEYOU”, e-mail kontaktowy.
    - Credentials → Create credentials → OAuth client ID → Web application. W „Authorized redirect URIs” wklej adres callback, który pokazuje Supabase w Authentication → Sign In / Providers → Google (ma postać `https://<projekt>.supabase.co/auth/v1/callback`).
    - Client ID i Client Secret wklej w Supabase w ustawieniach providera Google i włącz go.
-5. **Kod z e-maila:** Authentication → Emails → Templates → „Magic Link”: dopisz do treści `Twój kod logowania: {{ .Token }}`. Domyślna wysyłka maili w Supabase ma bardzo niski limit i może wysyłać tylko do członków zespołu projektu (sprawdź aktualne zasady). Do testu wystarczy logowanie przez Google; na produkcję podłącz własny SMTP (np. Resend).
+5. **Kod z e-maila:** na darmowym planie z wbudowaną wysyłką Supabase nie pozwala zmieniać szablonów, więc mail zawiera tylko link logowania (aplikacja to obsługuje). Po podłączeniu własnego SMTP: Authentication → Emails → Templates → „Magic Link” i „Confirm signup”: dopisz `Twój kod logowania: {{ .Token }}`. Domyślna wysyłka maili w Supabase ma bardzo niski limit i może wysyłać tylko do członków zespołu projektu (sprawdź aktualne zasady). Do testu wystarczy logowanie przez Google; na produkcję podłącz własny SMTP (np. Resend).
 6. **Adresy powrotu:** Authentication → URL Configuration:
    - Site URL: `https://trening.moveyou.pl/`
    - Redirect URLs: `https://trening.moveyou.pl/**`, adres testowy Workera `https://moveyou-trening.<twoja-subdomena>.workers.dev/**` i `http://localhost:5173/**`.

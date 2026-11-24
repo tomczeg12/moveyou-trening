@@ -59,7 +59,7 @@ function Login() {
           Zaloguj przez Google
         </button>
         <div className="or">
-          <span>albo kodem z e-maila</span>
+          <span>albo przez e-mail</span>
         </div>
         {step === "email" ? (
           <form
@@ -74,13 +74,13 @@ function Login() {
           >
             <input id="login-email" className="input" type="email" required autoComplete="email" placeholder="adres e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
             <button className="btn ghost block" disabled={busy}>
-              {busy ? "Wysyłam…" : "Wyślij kod"}
+              {busy ? "Wysyłam…" : "Wyślij link logowania"}
             </button>
           </form>
         ) : (
           <form className="stack" onSubmit={(e) => (e.preventDefault(), void run(() => verifyEmailCode(email, code)))}>
             <p className="muted small">
-              Kod wysłaliśmy na <b>{email}</b>.
+              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym telefonie. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
             </p>
             <input id="login-code" className="input code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn primary block" disabled={busy}>
