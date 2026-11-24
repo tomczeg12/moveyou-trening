@@ -1,0 +1,14 @@
+# Testy reguł dostępu
+
+Testy uruchamiają migracje na zwykłym Postgresie z namiastką Supabase (role `anon`/`authenticated`,
+`auth.uid()`, `auth.jwt()`) i sprawdzają, kto co widzi i zmienia: trener, drugi trener, konto spoza listy
+trenerów i podopieczny.
+
+```bash
+createdb mtest
+psql -v ON_ERROR_STOP=1 -d mtest -f supabase/tests/00_supabase_stub.sql
+psql -v ON_ERROR_STOP=1 -d mtest -f supabase/setup.sql
+psql -d mtest -f supabase/tests/10_dostep.sql   # każdy test wypisuje „OK …”, błąd przerywa skrypt
+```
+
+Testy zakładają czystą bazę (przed ponownym uruchomieniem: `dropdb mtest && createdb mtest`).
