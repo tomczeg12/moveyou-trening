@@ -1,0 +1,106 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Client, Exercise, Id, Program, WorkoutLog } from "../domain/types";
+import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "./repo";
+
+interface StoreValue extends Snapshot {
+  repo: Repo;
+  ready: boolean;
+  loadError: string | null;
+  saveExercise(e: Exercise): Promise<void>;
+  removeExercise(id: Id): Promise<void>;
+  saveClient(c: Client): Promise<void>;
+  saveProgram(p: Program): Promise<void>;
+  removeProgram(id: Id): Promise<void>;
+  saveLog(l: WorkoutLog): Promise<void>;
+  importStarter(exercises: Exercise[], programs: Program[]): Promise<void>;
+  toast(text: string, kind?: "ok" | "error"): void;
+  toasts: { id: number; text: string; kind: "ok" | "error" }[];
+}
+
+const Ctx = createContext<StoreValue | null>(null);
+
+export function useStore(): StoreValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useStore poza StoreProvider");
+  return v;
+}
+
+export function StoreProvider({ repo, children }: { repo: Repo; children: ReactNode }) {
+  const [snap, setSnap] = useState<Snapshot>(emptySnapshot);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<StoreValue["toasts"]>([]);
+  const tid = useRef(0);
+
+  const toast = useCallback((text: string, kind: "ok" | "error" = "ok") => {
+    const id = ++tid.current;
+    setToasts((t) => [...t, { id, text, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 6000 : 2600);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    repo
+      .loadAll()
+      .then((s) => alive && (setSnap(s), setReady(true)))
+      .catch((e: Error) => alive && (setLoadError(e.message), setReady(true)));
+    return () => {
+      alive = false;
+    };
+  }, [repo]);
+
+  const upsert = useCallback(
+    async <T extends Doc>(col: Collection, doc: T) => {
+      setSnap((s) => {
+        const arr = s[col] as unknown as T[];
+        const i = arr.findIndex((d) => d.id === doc.id);
+        const next = i >= 0 ? arr.map((d) => (d.id === doc.id ? doc : d)) : [...arr, doc];
+        return { ...s, [col]: next };
+      });
+      try {
+        await repo.save(col, doc);
+      } catch (e) {
+        toast((e as Error).message, "error");
+        throw e;
+      }
+    },
+    [repo, toast],
+  );
+
+  const remove = useCallback(
+    async (col: Collection, id: Id) => {
+      setSnap((s) => ({ ...s, [col]: (s[col] as unknown as Doc[]).filter((d) => d.id !== id) }));
+      try {
+        await repo.remove(col, id);
+      } catch (e) {
+        toast((e as Error).message, "error");
+      }
+    },
+    [repo, toast],
+  );
+
+  const value = useMemo<StoreValue>(
+    () => ({
+      ...snap,
+      repo,
+      ready,
+      loadError,
+      toasts,
+      toast,
+      saveExercise: (e) => upsert("exercises", e),
+      removeExercise: (id) => remove("exercises", id),
+      saveClient: (c) => upsert("clients", c),
+      saveProgram: (p) => upsert("programs", { ...p, updatedAt: Date.now() }),
+      removeProgram: (id) => remove("programs", id),
+      saveLog: (l) => upsert("logs", l),
+      async importStarter(exercises, programs) {
+        await repo.saveMany("exercises", exercises);
+        await repo.saveMany("programs", programs);
+        setSnap((s) => ({ ...s, exercises: [...s.exercises, ...exercises], programs: [...s.programs, ...programs] }));
+      },
+    }),
+    [snap, repo, ready, loadError, toasts, toast, upsert, remove],
+  );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

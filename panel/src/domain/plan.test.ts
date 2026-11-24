@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { alerts, assignTemplate, compliance, currentWeek, DAY, e1rm, itemLabel, itemsForWeek, parseDate, personalRecords, prsInLog, readyToProgress, variantForWeek } from "./plan";
+import { demoData, seedExercises, seedTemplate } from "./seed";
+import type { Program, WorkoutLog } from "./types";
+
+const now = parseDate("2026-11-24") + 12 * 3600e3;
+
+describe("rotacja tygodni", () => {
+  it("tygodnie nieparzyste to wariant 1, parzyste wariant 2", () => {
+    expect([1, 2, 3, 12].map(variantForWeek)).toEqual([1, 2, 1, 2]);
+  });
+  it("tydzień 1 trening 1 = A1, B1, C1, D1, E1, F1", () => {
+    const labels = itemsForWeek(seedTemplate.trainings[0], 1).map(itemLabel);
+    expect(labels).toEqual(["A1", "B1", "C1", "D1", "E1", "F1"]);
+  });
+  it("tydzień 2 trening 1 = A2, B2, C1, D2, E1, F1", () => {
+    const labels = itemsForWeek(seedTemplate.trainings[0], 2).map(itemLabel);
+    expect(labels).toEqual(["A2", "B2", "C1", "D2", "E1", "F1"]);
+  });
+});
+
+describe("szablon z arkusza trenera", () => {
+  it("każda pozycja wskazuje istniejące ćwiczenie", () => {
+    const ids = new Set(seedExercises.map((e) => e.id));
+    for (const t of seedTemplate.trainings) for (const i of t.items) expect(ids.has(i.exerciseId)).toBe(true);
+  });
+  it("intensywność 8-9 z arkusza zamienia się na zapas 1-2 powtórzeń", () => {
+    expect(seedTemplate.trainings[0].items[0].rir).toBe("1-2");
+    expect(seedTemplate.trainings[0].items.find((i) => i.group === "C")!.rir).toBe("2-3");
+  });
+});
+
+describe("tydzień planu klienta", () => {
+  const plan: Program = { ...seedTemplate, kind: "client", clientId: "c", startDate: "2026-11-02" };
+  it("liczy tydzień od daty startu", () => {
+    expect(currentWeek(plan, parseDate("2026-11-02"))).toBe(1);
+    expect(currentWeek(plan, parseDate("2026-11-09"))).toBe(2);
+    expect(currentWeek(plan, now)).toBe(4);
+  });
+  it("0 przed startem i maksymalnie liczba tygodni", () => {
+    expect(currentWeek(plan, parseDate("2026-11-01"))).toBe(0);
+    expect(currentWeek(plan, parseDate("2027-06-01"))).toBe(12);
+  });
+  it("przypisanie szablonu tworzy niezależną kopię", () => {
+    const p = assignTemplate(seedTemplate, "c1", "2026-11-24");
+    expect(p.kind).toBe("client");
+    expect(p.sourceId).toBe(seedTemplate.id);
+    expect(p.trainings[0].items[0].id).not.toBe(seedTemplate.trainings[0].items[0].id);
+    p.trainings[0].items[0].sets = 9;
+    expect(seedTemplate.trainings[0].items[0].sets).toBe(3);
+  });
+});
+
+describe("statystyki", () => {
+  const demo = demoData(now);
+  const plan = demo.programs[0];
+  it("Epley: 100 kg × 10 ≈ 133 kg", () => {
+    expect(Math.round(e1rm(100, 10))).toBe(133);
+  });
+  it("wykonanie planu: 5 treningów z 6 zaplanowanych do 3. tygodnia", () => {
+    expect(currentWeek(plan, now)).toBe(3);
+    expect(compliance(plan, demo.logs, now)).toBeCloseTo(5 / 6);
+  });
+  it("rekord: cięższy trening w 3. tygodniu bije wcześniejsze", () => {
+    const last = demo.logs.at(-1)!;
+    expect(prsInLog(last, demo.logs).length).toBeGreaterThan(0);
+    expect(personalRecords(demo.logs).size).toBeGreaterThan(5);
+  });
+  it("progresja: wszystkie serie na górze zakresu", () => {
+    const item = plan.trainings[0].items.find((i) => i.group === "C")!;
+    const log: WorkoutLog = {
+      id: "x", clientId: "demo-klient-tomek", programId: plan.id, trainingId: plan.trainings[0].id, week: 3,
+      startedAt: now, endedAt: now, reviewed: false, trainerComment: "",
+      sets: [1, 2, 3].map((n) => ({ itemId: item.id, exerciseId: item.exerciseId, n, kg: 130, reps: 12, rir: 1 })),
+    };
+    expect(readyToProgress(plan, [...demo.logs, log]).map((i) => i.id)).toContain(item.id);
+  });
+  it("alert: klient bez treningu od 7+ dni", () => {
+    const later = now + 10 * DAY;
+    const a = alerts(demo.clients, demo.programs, demo.logs, later);
+    expect(a.some((x) => x.kind === "inactive")).toBe(true);
+    expect(alerts(demo.clients, demo.programs, demo.logs, now).some((x) => x.kind === "inactive")).toBe(false);
+  });
+});
