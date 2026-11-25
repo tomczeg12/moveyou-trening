@@ -13,6 +13,9 @@ import { Empty, Field, Stat } from "../components/ui";
 
 type Filter = "active" | "ending" | "unpaid" | "all";
 
+/** „2027-01-09” → „9 sty 2027”. */
+const fmtDay = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00`).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" });
+
 export function Packages() {
   const s = useStore();
   const { usage, offers } = usePackages();
@@ -71,7 +74,7 @@ export function Packages() {
 
       {list.length ? (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table stack-phone pkg-table">
             <thead>
               <tr>
                 <th>Klient</th>
@@ -87,7 +90,7 @@ export function Packages() {
             <tbody>
               {list.map((b) => (
                 <tr key={b.pkg.id}>
-                  <td>
+                  <td className="c-who">
                     <a href={href({ page: "klient", id: b.pkg.clientId })}>
                       <b>{name(b.pkg.clientId)}</b>
                     </a>
@@ -98,26 +101,28 @@ export function Packages() {
                       </div>
                     ))}
                   </td>
-                  <td>
+                  <td className="c-pkg">
                     {b.pkg.name}
                     <div className="muted small">
-                      {kindName(b.pkg.kind)} · od {b.pkg.purchasedAt}
+                      {kindName(b.pkg.kind)} · od {fmtDay(b.pkg.purchasedAt)}
                       {b.pkg.status === "closed" ? " · zamknięty" : b.expired ? " · wygasł" : ""}
                     </div>
                   </td>
-                  <td>
+                  <td className="c-bal">
                     <BalanceBar b={b} />
                   </td>
-                  <td className="num">{b.pkg.validUntil ?? "–"}</td>
-                  <td>
+                  <td className="num c-valid" data-label="Ważny do">
+                    {b.pkg.validUntil ? fmtDay(b.pkg.validUntil) : "bez terminu"}
+                  </td>
+                  <td className="c-pay">
                     {b.pkg.paid ? (
                       <span className="muted small num">
-                        {fmtZl(b.pkg.price)} · {b.pkg.paidAt}
+                        {fmtZl(b.pkg.price)} · opłacony {b.pkg.paidAt ? fmtDay(b.pkg.paidAt) : ""}
                       </span>
                     ) : (
                       <span className="pay-actions">
                         <button className="btn small" onClick={() => s.savePackage({ ...b.pkg, paid: true, paidAt: todayISO() }).then(() => s.toast(`Opłacono: ${b.pkg.name}, ${name(b.pkg.clientId)}`))}>
-                          Opłacony {fmtZl(b.pkg.price)}
+                          Oznacz opłatę {fmtZl(b.pkg.price)}
                         </button>
                         <RemindButton pkg={b.pkg} />
                       </span>
@@ -191,7 +196,7 @@ function PriceList({ offers }: { offers: PackageOffer[] }) {
       </div>
       <p className="muted small">Ceny startowe pochodzą z zakresu na stronie MOVEYOU (160–190 zł za 60 min, w parze 230–290 zł). Zmień je na swoje.</p>
       <div className="table-wrap">
-        <table className="table compact price-table">
+        <table className="table compact price-table stack-phone">
           <thead>
             <tr>
               <th>Nazwa</th>
@@ -206,13 +211,13 @@ function PriceList({ offers }: { offers: PackageOffer[] }) {
           <tbody>
             {rows.map((o, i) => (
               <tr key={o.id}>
-                <td>
+                <td className="c-name">
                   <input id={`of-name-${i}`} value={o.name} aria-label="Nazwa" onChange={(e) => set(i, { name: e.target.value })} />
                 </td>
-                <td>
+                <td data-label="Sesje">
                   <input id={`of-n-${i}`} type="number" min={1} value={o.sessions} aria-label="Liczba sesji" onChange={(e) => set(i, { sessions: Math.max(1, Number(e.target.value) || 1) })} />
                 </td>
-                <td>
+                <td data-label="Rodzaj">
                   <select id={`of-kind-${i}`} value={o.kind} aria-label="Rodzaj" onChange={(e) => set(i, { kind: e.target.value as PackageKind })}>
                     {(["1:1", "para", "any"] as PackageKind[]).map((k) => (
                       <option key={k} value={k}>
@@ -221,10 +226,10 @@ function PriceList({ offers }: { offers: PackageOffer[] }) {
                     ))}
                   </select>
                 </td>
-                <td>
+                <td data-label="Cena (zł)">
                   <input id={`of-price-${i}`} type="number" min={0} step={10} value={o.price} aria-label="Cena" onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value) || 0) })} />
                 </td>
-                <td>
+                <td data-label="Ważność (dni)">
                   <input
                     id={`of-days-${i}`}
                     type="number"
@@ -235,8 +240,10 @@ function PriceList({ offers }: { offers: PackageOffer[] }) {
                     onChange={(e) => set(i, { validDays: e.target.value ? Math.max(1, Number(e.target.value)) : null })}
                   />
                 </td>
-                <td className="num muted">{fmtZl(Math.round(o.price / Math.max(1, o.sessions)))}</td>
-                <td>
+                <td className="num muted c-per" data-label="Za sesję">
+                  {fmtZl(Math.round(o.price / Math.max(1, o.sessions)))}
+                </td>
+                <td className="c-del">
                   <button className="icon-btn danger" aria-label="Usuń pozycję" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>
                     ×
                   </button>

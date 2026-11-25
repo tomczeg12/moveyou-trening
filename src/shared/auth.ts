@@ -108,3 +108,11 @@ export function saveRole(r: LoginRole) {
     /* bez pamięci przeglądarki wybór obowiązuje do odświeżenia */
   }
 }
+
+/** Imię i nazwisko zalogowanego trenera z listy trenerów (do menu konta). */
+export async function myTrainerName(): Promise<string | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data } = await sb.from("trainers").select("name").maybeSingle();
+  return (data as { name?: string | null } | null)?.name?.trim() || null;
+}

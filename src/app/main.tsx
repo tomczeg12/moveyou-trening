@@ -103,7 +103,7 @@ function Login() {
             {/@(gmail|googlemail)\.com$/.test(invited) ? " – najszybciej przez Google." : " – przez Google albo e-mailem."}
           </p>
         ) : (
-          <p className="muted">Zaloguj się kontem Google albo adresem e-mail, który podałeś trenerowi.</p>
+          <p className="muted">Zaloguj się kontem Google albo adresem e-mail podanym trenerowi.</p>
         )}
         {googleAvailable() && (
           <>

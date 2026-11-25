@@ -54,6 +54,11 @@ export function saveLocal(s: LocalState) {
   }
 }
 
+/** Po wylogowaniu: trening w toku i kolejka należą do poprzedniej osoby, więc ich nie przenosimy (zostaje tylko dźwięk). */
+export function resetLocal() {
+  saveLocal({ ...empty(), sound: loadLocal().sound });
+}
+
 let ac: AudioContext | null = null;
 export function audioInit() {
   try {

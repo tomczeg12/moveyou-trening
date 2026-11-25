@@ -149,7 +149,7 @@ export function Workout() {
 
       {ending && (
         <div className="confirm pop">
-          <strong>{a.sets.length ? (remaining ? `Zostało ${remaining} serii. Kończymy?` : "Wszystko zrobione") : "Nie zapisałeś żadnej serii"}</strong>
+          <strong>{a.sets.length ? (remaining ? `Zostało ${remaining} serii. Kończymy?` : "Wszystko zrobione") : "Brak zapisanych serii"}</strong>
           {a.sets.length > 0 && (
             <label className="note-field">
               <span>Notatka dla trenera (opcjonalnie)</span>
@@ -384,7 +384,7 @@ function SwapSheet({ planned, current, all, onPick, onClose }: { planned?: Exerc
             ×
           </button>
         </div>
-        <p className="muted small">Trener zobaczy, co zrobiłeś zamiast „{planned.name}”.</p>
+        <p className="muted small">Trener zobaczy, co było zamiast „{planned.name}”.</p>
         <input id="swap-search" className="search" placeholder="Szukaj innego ćwiczenia" value={q} onChange={(e) => setQ(e.target.value)} />
         <ul className="swaplist">
           {current !== planned.id && (

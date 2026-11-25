@@ -53,7 +53,7 @@ function FeedbackSheet({ prefill, onClose }: { prefill: string; onClose: () => v
               rows={5}
               autoFocus
               value={text}
-              placeholder={kind === "problem" ? "Co się stało? Co robiłeś(-aś) wcześniej?" : "Czego Ci brakuje?"}
+              placeholder={kind === "problem" ? "Co się stało? Co działo się chwilę wcześniej?" : "Czego Ci brakuje?"}
               onChange={(e) => setText(e.target.value)}
             />
             <p className="muted small">Dołączymy automatycznie: ekran, wersję aplikacji i rodzaj telefonu.</p>

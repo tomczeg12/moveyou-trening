@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { canCancel, dateOf, fmtSessionDate, freeSlots, kindLabel, statusLabel, timeOf, toMs, upcoming } from "../shared/domain/calendar";
 import { useApp } from "./AthleteApp";
-import { clientRemaining, currentPackage, fmtZl, packageUsage, payMethodLabel, sessionPeople } from "../shared/domain/packages";
+import { clientRemaining, currentPackage, fmtZl, packageUsage, payMethodLabel, sessionPeople, sesje } from "../shared/domain/packages";
 import { fmtIban, paymentTitle } from "../shared/domain/payment";
 import { isoWeekday, seriesLabel } from "../shared/domain/series";
 import type { PayMethod, Session } from "../shared/domain/types";
@@ -300,7 +300,7 @@ function PackageCard() {
       </div>
       {(b.pkg.partnerIds?.length ?? 0) > 0 && <p className="muted small">Pakiet wspólny dla dwóch osób: wspólna sesja schodzi z niego raz, saldo widzicie oboje.</p>}
       {b.planned > 0 && <p className="muted small">{b.planned} z pozostałych już zaplanowane w kalendarzu.</p>}
-      {total > Math.max(0, b.remaining) && <p className="muted small">W kolejnym pakiecie czeka jeszcze {total - Math.max(0, b.remaining)} sesji.</p>}
+      {total > Math.max(0, b.remaining) && <p className="muted small">W kolejnym pakiecie: jeszcze {sesje(total - Math.max(0, b.remaining))}.</p>}
       {total <= 2 && <p className="sent wait">{total <= 0 ? "Pakiet wykorzystany. Kup kolejny poniżej albo porozmawiaj z trenerem." : "Pakiet się kończy. Kolejny kupisz poniżej."}</p>}
     </div>
   );
@@ -411,7 +411,7 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
                 <span>
                   <b>{x.name}</b>
                   <small className="muted">
-                    {x.sessions} {x.sessions === 1 ? "sesja" : x.sessions < 5 ? "sesje" : "sesji"} · {kind(x.kind)}
+                    {sesje(x.sessions)} · {kind(x.kind)}
                     {x.validDays ? ` · ważny ${x.validDays} dni` : ""}
                   </small>
                 </span>

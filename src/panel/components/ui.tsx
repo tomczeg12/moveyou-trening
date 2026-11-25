@@ -303,16 +303,16 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, className }: { l
   const [ask, setAsk] = useState(false);
   if (!ask)
     return (
-      <button className={className ?? "btn ghost danger"} onClick={() => setAsk(true)}>
+      <button type="button" className={className ?? "btn ghost danger"} onClick={() => setAsk(true)}>
         {label}
       </button>
     );
   return (
     <span className="confirm-inline">
-      <button className="btn danger" onClick={onConfirm}>
+      <button type="button" className="btn danger" onClick={onConfirm}>
         {confirmLabel}
       </button>
-      <button className="btn ghost" onClick={() => setAsk(false)}>
+      <button type="button" className="btn ghost" onClick={() => setAsk(false)}>
         Anuluj
       </button>
     </span>

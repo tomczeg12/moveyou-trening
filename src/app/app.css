@@ -454,3 +454,23 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .pay-methods button[aria-checked="true"] small{color:#2c3320}
 .pay-methods button:disabled{opacity:.45}
 .card.pay-box{margin-top:0;padding-top:20px;border-top:0;box-shadow:inset 2px 0 0 var(--hot),inset 0 0 0 1px var(--line)}
+
+/* konto: kółko z inicjałami w nagłówku i arkusz konta */
+.top-right{display:flex;align-items:center;gap:14px;min-width:0}
+.acc-btn{width:36px;height:36px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--fg);transition:box-shadow .2s var(--ease)}
+.acc-btn:hover,.acc-btn[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.acc-btn.big{width:48px;height:48px;font-size:15px;background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.acc-who{display:flex;align-items:center;gap:14px;min-width:0}
+.acc-who>span:last-child{display:flex;flex-direction:column;min-width:0}
+.acc-who b{font-size:17px}
+.acc-who .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-menu{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.acc-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:0 2px;border-bottom:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:15px;text-align:left}
+.acc-row span[aria-hidden]{color:var(--muted)}
+.acc-row:hover{color:var(--accent)}
+.acc-row select{width:auto;max-width:60%;background:var(--surface-2);color:var(--fg);border:1px solid var(--line);padding:6px 8px;font:inherit}
+.acc-out{display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--surface-2)}
+.acc-out p{margin:0;color:var(--mist)}
+.acc-eyebrow{padding:12px 2px 4px}
+.acc-row[aria-checked=true]{color:var(--accent);cursor:default}
+.acc-row[aria-checked=true] span[aria-hidden]{color:var(--accent)}

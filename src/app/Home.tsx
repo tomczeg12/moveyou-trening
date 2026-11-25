@@ -204,7 +204,7 @@ export function Home() {
             <li>
               <b>RIR</b> to liczba powtórzeń, które zostały do upadku. „1–2” oznacza, że kończysz serię, gdy dasz radę zrobić jeszcze 1–2.
             </li>
-            <li>Gdy sprzęt jest zajęty, użyj przycisku „Zamień ćwiczenie”. Trener zobaczy, co zrobiłeś zamiast.</li>
+            <li>Gdy sprzęt jest zajęty, użyj przycisku „Zamień ćwiczenie”. Trener zobaczy, które ćwiczenie było zamiast.</li>
           </ul>
         </details>
       </section>
@@ -247,7 +247,10 @@ function TermChanges() {
   const items = [
     ...app.data.sessions
       .filter((x) => x.cancelledBy === "trainer" && (x.cancelledAt ?? 0) >= since && toMs(x.start) >= Date.now() - 864e5)
-      .map((x) => ({ key: `c:${x.id}:${x.cancelledAt}`, text: `Trener odwołał sesję ${fmtSessionDate(x.start)}.` })),
+      .map((x) => ({ key: `c:${x.id}:${x.cancelledAt}`, text: x.rejected ? `Trener nie przyjął prośby o termin ${fmtSessionDate(x.start)}. Wybierz inną godzinę w „Sesje”.` : `Trener odwołał sesję ${fmtSessionDate(x.start)}.` })),
+    ...app.data.sessions
+      .filter((x) => x.status === "confirmed" && x.createdBy === "client" && (x.confirmedAt ?? 0) >= since && toMs(x.start) >= Date.now())
+      .map((x) => ({ key: `ok:${x.id}`, text: `Trener potwierdził termin ${fmtSessionDate(x.start)}.` })),
     ...app.data.series
       .filter((r) => r.createdBy === "client" && r.updatedAt >= since && (r.status === "active" || r.status === "rejected"))
       .map((r) => ({

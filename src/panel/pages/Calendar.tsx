@@ -123,10 +123,10 @@ export function Calendar() {
                   {r.note && <span className="muted small"> · „{r.note}”</span>}
                 </span>
                 <span className="actions">
-                  <button className="btn small" onClick={() => s.saveSession(withPair({ ...r, status: "confirmed" }, s.packages, toLocal(Date.now()).slice(0, 10))).then(() => s.toast("Potwierdzono termin"))}>
+                  <button className="btn small" onClick={() => s.saveSession(withPair({ ...r, status: "confirmed", confirmedAt: Date.now() }, s.packages, toLocal(Date.now()).slice(0, 10))).then(() => s.toast("Potwierdzono termin"))}>
                     Potwierdź
                   </button>
-                  <button className="btn ghost small" onClick={() => s.saveSession({ ...r, status: "cancelled", note: r.note }).then(() => s.toast("Odrzucono prośbę"))}>
+                  <button className="btn ghost small" onClick={() => s.saveSession({ ...r, status: "cancelled", cancelledBy: "trainer", cancelledAt: Date.now(), rejected: true }).then(() => s.toast("Odrzucono prośbę"))}>
                     Odrzuć
                   </button>
                 </span>
@@ -470,7 +470,21 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
           </div>
         )}
         <Field label="Status">
-          <select id="ses-status" value={x.status} onChange={(e) => set("status", e.target.value as SessionStatus)}>
+          <select
+            id="ses-status"
+            value={x.status}
+            onChange={(e) => {
+              const st = e.target.value as SessionStatus;
+              // ręczne odwołanie w panelu: klient zobaczy, że odwołał trener
+              setX((p) =>
+                st === "cancelled" && p.status !== "cancelled"
+                  ? { ...p, status: st, cancelledBy: p.cancelledBy ?? "trainer", cancelledAt: p.cancelledAt ?? Date.now() }
+                  : st === "confirmed" && p.status === "requested"
+                    ? { ...p, status: st, confirmedAt: Date.now() }
+                    : { ...p, status: st },
+              );
+            }}
+          >
             {(["requested", "confirmed", "done", "no-show", "cancelled"] as SessionStatus[]).map((st) => (
               <option key={st} value={st}>
                 {statusLabel(st)}
@@ -502,8 +516,9 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
         <div className="form-actions">
           {!isNew && (
             <span className="grow">
-              {x.seriesId ? (
-                // termin ze stałego terminu: odwołanie zamiast usunięcia (inaczej wróciłby przy kolejnym otwarciu panelu)
+              {x.seriesId || (x.clientId && x.status !== "cancelled" && session.start > toLocal(Date.now())) ? (
+                // termin z klientem w przyszłości: odwołanie (klient dostaje informację w aplikacji, godzina zwalnia się dla listy oczekujących);
+                // termin ze stałego terminu po usunięciu wróciłby przy kolejnym otwarciu panelu
                 <ConfirmButton
                   label="Odwołaj termin"
                   confirmLabel="Tak, odwołaj"

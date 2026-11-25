@@ -231,3 +231,20 @@ export function demoPackages(now = Date.now()): Package[] {
     },
   ];
 }
+
+/**
+ * Baza startowa dla konta w chmurze. Identyfikatory wierszy są wspólne dla całej bazy, więc każdy trener
+ * dostaje własne kopie z dopiskiem (inaczej drugi trener nie mógłby wczytać bazy: wiersze o tych id należą już do pierwszego).
+ */
+export function starterFor(tag: string): { exercises: Exercise[]; template: Program } {
+  const id = (x: string) => `${x}-${tag}`;
+  return {
+    exercises: seedExercises.map((e) => ({ ...e, id: id(e.id) })),
+    template: {
+      ...seedTemplate,
+      id: id(seedTemplate.id),
+      updatedAt: Date.now(),
+      trainings: seedTemplate.trainings.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, exerciseId: id(i.exerciseId) })) })),
+    },
+  };
+}

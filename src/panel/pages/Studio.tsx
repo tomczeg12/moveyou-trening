@@ -81,7 +81,7 @@ export function Studio() {
                   <th>Trener</th>
                   <th>Odbyte</th>
                   <th>Nieobecności</th>
-                  <th>Odwołane (płatne)</th>
+                  <th>Odwołane</th>
                   <th>Zaplanowane</th>
                   <th>Pakiety</th>
                   <th>Sprzedaż</th>
@@ -99,7 +99,8 @@ export function Studio() {
                       <td className="num">{x.done}</td>
                       <td className="num">{x.noShow}</td>
                       <td className="num">
-                        {x.cancelledFree + x.cancelledLate} {x.cancelledLate > 0 && <span className="muted small">({x.cancelledLate})</span>}
+                        {x.cancelledFree + x.cancelledLate}
+                        {x.cancelledLate > 0 && <span className="muted small"> · {x.cancelledLate} płatne</span>}
                       </td>
                       <td className="num">{x.planned}</td>
                       <td className="num">{x.sold}</td>
@@ -113,7 +114,7 @@ export function Studio() {
           </div>
         )}
         <p className="muted small" style={{ margin: 0 }}>
-          Sprzedaż = pakiety kupione w tym miesiącu. Odwołane płatne = odwołania później niż ustalony czas przed sesją (schodzą z pakietu).
+          Sprzedaż = pakiety kupione w tym miesiącu. Odwołania „płatne” = później niż ustalony czas przed sesją (schodzą z pakietu).
         </p>
       </section>
 

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
-import { addDaysISO, clientRemaining, confirmPurchase, daysBetweenISO, currentPackage, isMember, packageMembers, payMethodLabel, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
+import { addDaysISO, clientRemaining, confirmPurchase, daysBetweenISO, currentPackage, isMember, packageMembers, payMethodLabel, defaultOffers, fmtZl, packageUsage, sesje, type PackageBalance, type Usage } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Client, Package, PackageKind } from "../../shared/domain/types";
 import { ConfirmButton, Field, Modal } from "./ui";
@@ -81,7 +81,7 @@ export function ClientPackages({ client }: { client: Client }) {
           </div>
           <BalanceBar b={cur} />
           {clientRemaining(usage, client.id) > Math.max(0, cur.remaining) && (
-            <span className="muted small">W kolejnych pakietach: {clientRemaining(usage, client.id) - Math.max(0, cur.remaining)} sesji.</span>
+            <span className="muted small">W kolejnych pakietach: {sesje(clientRemaining(usage, client.id) - Math.max(0, cur.remaining))}.</span>
           )}
           {!cur.pkg.paid && (
             <span className="pkg-unpaid">

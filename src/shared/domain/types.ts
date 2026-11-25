@@ -136,6 +136,10 @@ export interface Session {
   /** Kto odwołał i kiedy (powiadomienie dla drugiej strony). */
   cancelledBy?: "client" | "trainer";
   cancelledAt?: number;
+  /** Trener odrzucił prośbę klienta o ten termin (a nie odwołał potwierdzoną sesję). */
+  rejected?: boolean;
+  /** Kiedy trener potwierdził prośbę klienta (powiadomienie w aplikacji). */
+  confirmedAt?: number;
   /** Odwołanie później niż cancelHours przed: sesja schodzi z pakietu (jak nieobecność). */
   lateCancel?: boolean;
   /** Sesja w parze: osoby, które odwołały się później niż cancelHours przed. */

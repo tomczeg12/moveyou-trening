@@ -1,12 +1,9 @@
-import { FeedbackButton } from "./Feedback";
-import { InstallGuide } from "./Install";
 import { useState } from "react";
 import { itemLabel, volume } from "../shared/domain/plan";
 import { useApp } from "./AthleteApp";
 import { fmtDay, fmtKg, fmtNum } from "./util";
 
 export function History() {
-  const [guide, setGuide] = useState(false);
   const app = useApp();
   const [open, setOpen] = useState<string | null>(app.logs.find((l) => l.trainerComment)?.id ?? null);
   const [copied, setCopied] = useState("");
@@ -111,38 +108,6 @@ export function History() {
         </div>
       )}
 
-      <div className="account">
-        <span className="muted small">
-          {app.backend.mode === "demo" ? "Tryb demo: dane wspólne z panelem trenera w tej przeglądarce." : `Zalogowano: ${app.email ?? ""}`}
-        </span>
-        {app.switchDemoClient && (
-          <label className="muted small">
-            Konto demo:{" "}
-            <select id="demo-client" value={app.data.client.id} onChange={(e) => app.switchDemoClient!.pick(e.target.value)}>
-              {app.switchDemoClient.options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {app.backend.mode === "demo" && (
-          <a className="small" href="./panel/index.html">
-            Panel trenera →
-          </a>
-        )}
-        <FeedbackButton />
-        <button className="linkbtn" onClick={() => setGuide(true)}>
-          Jak zainstalować aplikację na telefonie?
-        </button>
-        {guide && <InstallGuide onClose={() => setGuide(false)} />}
-        {app.onSignOut && (
-          <button className="btn ghost small" onClick={app.onSignOut}>
-            Wyloguj
-          </button>
-        )}
-      </div>
     </section>
   );
 }

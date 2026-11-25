@@ -3,7 +3,8 @@ import { useStore } from "./data/store";
 import { useDevice } from "../shared/device";
 import { useNewVersion } from "../shared/update";
 import { AddClientModal, onOpenAddClient, openAddClient } from "./pages/AddClient";
-import { seedExercises, seedTemplate } from "../shared/domain/seed";
+import { seedExercises, starterFor } from "../shared/domain/seed";
+import { uid } from "../shared/domain/plan";
 import { defaultAvailability } from "../shared/domain/calendar";
 import { defaultOffers } from "../shared/domain/packages";
 import { href, useRoute, type Route } from "./router";
@@ -19,7 +20,8 @@ import { Packages } from "./pages/Packages";
 import { Trainers } from "./pages/Trainers";
 import { Studio } from "./pages/Studio";
 import { FeedbackList } from "./pages/FeedbackList";
-import { FeedbackHost, openFeedback } from "./components/Feedback";
+import { FeedbackHost } from "./components/Feedback";
+import { SheetAccount, SideAccount } from "./components/Account";
 
 const NAV: { route: Route; label: string }[] = [
   { route: { page: "pulpit" }, label: "Pulpit" },
@@ -89,23 +91,7 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
               </a>
             ))}
           </nav>
-          <div className="side-foot">
-            <button className="link" onClick={openFeedback}>
-              Zgłoś problem / pomysł
-            </button>
-            <a href="../instrukcja-moveyou.pdf" target="_blank" rel="noreferrer">
-              Instrukcja PDF
-            </a>
-            <a href="../index.html">
-              Aplikacja podopiecznego →
-            </a>
-            {userEmail && <span className="muted">{userEmail}</span>}
-            {onSignOut && (
-              <button className="link" onClick={onSignOut}>
-                Wyloguj
-              </button>
-            )}
-          </div>
+          <SideAccount email={userEmail} onSignOut={onSignOut} />
         </aside>
       )}
       <main className="main">
@@ -121,7 +107,7 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
         )}
         {s.repo.mode === "demo" && <DemoBanner />}
         {s.loadError && <div className="notice error">{s.loadError}</div>}
-        {s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && <StarterPrompt />}
+        {s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && !["studio", "trenerzy", "zgloszenia"].includes(route.page) && <StarterPrompt />}
         <Page route={route} me={userEmail} admin={admin} />
       </main>
       {phone && !focus && (
@@ -145,19 +131,7 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
                 {n.label}
               </a>
             ))}
-            <a href="../index.html">Aplikacja podopiecznego →</a>
-            <a href="../instrukcja-moveyou.pdf" target="_blank" rel="noreferrer">
-              Instrukcja PDF
-            </a>
-            <button className="link sheet-link" onClick={() => (setMore(false), openFeedback())}>
-              Zgłoś problem / pomysł
-            </button>
-            {userEmail && <span className="muted small">{userEmail}</span>}
-            {onSignOut && (
-              <button className="link" onClick={onSignOut}>
-                Wyloguj
-              </button>
-            )}
+            <SheetAccount email={userEmail} onSignOut={onSignOut} close={() => setMore(false)} />
           </div>
         </div>
       )}
@@ -226,6 +200,8 @@ function DemoBanner() {
 
 function StarterPrompt() {
   const s = useStore();
+  // jedno kliknięcie = jedna baza (podwójne kliknięcie dodałoby ćwiczenia dwa razy)
+  const [busy, setBusy] = useState(false);
   return (
     <div className="notice">
       <span>
@@ -233,15 +209,18 @@ function StarterPrompt() {
       </span>
       <button
         className="btn small"
-        onClick={() =>
-          s
-            .importStarter(seedExercises, [{ ...seedTemplate, updatedAt: Date.now() }])
+        disabled={busy}
+        onClick={() => {
+          const starter = starterFor(uid().slice(0, 6));
+          setBusy(true);
+          return s
+            .importStarter(starter.exercises, [starter.template])
             .then(() => (s.settings.length ? undefined : s.saveAvailability({ ...defaultAvailability(), offers: defaultOffers(), noShowCounts: true })))
             .then(() => s.toast("Wczytano bazę startową"))
-            .catch((e: Error) => s.toast(e.message, "error"))
-        }
+            .catch((e: Error) => (s.toast(e.message, "error"), setBusy(false)));
+        }}
       >
-        Wczytaj bazę startową
+        {busy ? "Wczytuję…" : "Wczytaj bazę startową"}
       </button>
     </div>
   );

@@ -104,3 +104,16 @@ describe("statystyki", () => {
     expect(alerts(demo.clients, demo.programs, demo.logs, now).some((x) => x.kind === "inactive")).toBe(false);
   });
 });
+
+describe("baza startowa w chmurze", () => {
+  it("każdy trener dostaje własne id, a plan wskazuje jego ćwiczenia", async () => {
+    const { starterFor } = await import("./seed");
+    const a = starterFor("aaa111");
+    const b = starterFor("bbb222");
+    const ids = new Set(a.exercises.map((e) => e.id));
+    expect(b.exercises.some((e) => ids.has(e.id))).toBe(false);
+    expect(a.template.id).not.toBe(b.template.id);
+    for (const t of a.template.trainings) for (const i of t.items) expect(ids.has(i.exerciseId)).toBe(true);
+    expect(seedTemplate.trainings[0].items[0].exerciseId.endsWith("aaa111")).toBe(false);
+  });
+});

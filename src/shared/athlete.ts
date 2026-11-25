@@ -22,6 +22,15 @@ export interface AthleteData {
   series: SessionSeries[];
   /** Zajęte godziny, na które klient czeka. */
   waitlist: WaitEntry[];
+  /** Konto połączone z kilkoma profilami (np. u dwóch trenerów): lista do przełączania. */
+  profiles?: Profile[];
+}
+
+export interface Profile {
+  id: Id;
+  name: string;
+  trainerName: string;
+  current: boolean;
 }
 
 export type AthleteLoad = { kind: "ok"; data: AthleteData } | { kind: "unlinked"; email: string } | { kind: "no-clients" };
@@ -56,6 +65,8 @@ export interface AthleteBackend {
   /** Zakup pakietu z cennika trenera: zamówienie czeka na potwierdzenie wpłaty przez trenera. */
   requestPackage(offerId: Id, method: PayMethod): Promise<void>;
   cancelPackageRequest(id: Id): Promise<void>;
+  /** Przełączenie na inny profil tego samego konta (inny trener). */
+  chooseProfile?(id: Id): Promise<void>;
 }
 
 /** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
@@ -229,7 +240,12 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     async load() {
       const claim = await sb.rpc("claim_client");
       if (claim.error) throw new Error(`Nie udało się połączyć konta: ${claim.error.message}`);
-      const me = ((claim.data ?? []) as { id: string; name: string }[])[0];
+      if (!((claim.data ?? []) as unknown[]).length) return { kind: "unlinked", email };
+      // aktywny profil wybiera baza (ten sam, do którego trafiają rezerwacje i zamówienia)
+      const prof = await sb.rpc("my_profiles");
+      if (prof.error) throw new Error(`Nie udało się połączyć konta: ${prof.error.message}`);
+      const profiles = ((prof.data ?? []) as { id: string; name: string; trainer_name: string; current: boolean }[]).map((r) => ({ id: r.id, name: r.name, trainerName: r.trainer_name, current: r.current }));
+      const me = profiles.find((x) => x.current) ?? profiles[0];
       if (!me) return { kind: "unlinked", email };
       // sesje i pakiety: własne oraz wspólne w parze (druga osoba jest w data.partnerIds)
       const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist] = await Promise.all([
@@ -253,6 +269,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
         kind: "ok",
         data: {
           client: { id: me.id, name: me.name },
+          profiles: profiles.length > 1 ? profiles : undefined,
           program: activeProgram(progs, me.id),
           exercises: map<Exercise>(exercises.data),
           logs: logsFor(map<WorkoutLog>(logs.data), me.id),
@@ -309,6 +326,10 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     },
     async cancelPackageRequest(id) {
       const { error } = await sb.rpc("cancel_package_request", { p_id: id });
+      if (error) throw new Error(error.message);
+    },
+    async chooseProfile(id) {
+      const { error } = await sb.rpc("choose_profile", { p_client: id });
       if (error) throw new Error(error.message);
     },
   };

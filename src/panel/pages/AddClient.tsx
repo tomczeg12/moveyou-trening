@@ -5,7 +5,7 @@ import { addDaysISO } from "../../shared/domain/packages";
 import type { Client, Id, Package, PackageOffer } from "../../shared/domain/types";
 import { Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
-import { packageMembers } from "../../shared/domain/packages";
+import { packageMembers, sesje } from "../../shared/domain/packages";
 import { namesOf } from "../names";
 import { InviteActions } from "../components/Invite";
 import { parsePeople } from "../invite";
@@ -81,10 +81,14 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
     const join = offer.startsWith(JOIN) ? joinable.find((b) => b.pkg.id === offer.slice(JOIN.length))?.pkg : undefined;
     setBusy(true);
     try {
-      for (const client of list) {
-        await s.saveClient(client);
+      // pakiet w parze przy kilku osobach: kolejne osoby z listy tworzą pary (1. z 2., 3. z 4.) i mają wspólne saldo
+      const pairUp = !!o && o.kind === "para" && list.length > 1;
+      // najpierw wszyscy klienci: pakiet w parze może wskazywać tylko istniejącego klienta
+      for (const client of list) await s.saveClient(client);
+      for (const [i, client] of list.entries()) {
         if (template) await s.saveProgram(assignTemplate(template, client.id, start));
-        if (o) await s.savePackage(packageFromOffer(o, client.id));
+        const partner = pairUp && i % 2 === 0 ? list[i + 1] : undefined;
+        if (o && (!pairUp || i % 2 === 0)) await s.savePackage({ ...packageFromOffer(o, client.id), ...(partner ? { partnerIds: [partner.id] } : {}) });
         // druga osoba z pary: dopisana do istniejącego pakietu, wspólne saldo
         if (join) await s.savePackage({ ...join, partnerIds: [...(join.partnerIds ?? []), client.id] });
       }
@@ -173,13 +177,13 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
       ) : (
         <span />
       )}
-      <Field label="Pakiet sesji">
+      <Field label="Pakiet sesji" hint={mode === "many" && offers.find((x) => x.id === offer)?.kind === "para" ? "Kolejne osoby z listy tworzą pary (1. z 2., 3. z 4.) – każda para ma jeden wspólny pakiet" : undefined}>
         <select id="add-offer" value={offer} onChange={(e) => setOffer(e.target.value)}>
           <option value={NO}>Bez pakietu</option>
           <optgroup label="Nowy pakiet z cennika">
             {offers.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.name} · {o.sessions} sesji · {o.price} zł
+                {o.name} · {sesje(o.sessions)} · {o.price} zł
               </option>
             ))}
           </optgroup>

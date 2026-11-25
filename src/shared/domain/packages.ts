@@ -177,3 +177,9 @@ export function confirmPurchase(p: Package, today: string, now = Date.now()): Pa
     purchase: p.purchase ? { ...p.purchase, confirmedAt: now } : undefined,
   };
 }
+
+/** „1 sesja”, „3 sesje”, „5 sesji”, „22 sesje”. */
+export function sesje(n: number): string {
+  const word = n === 1 ? "sesja" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "sesje" : "sesji";
+  return `${n} ${word}`;
+}

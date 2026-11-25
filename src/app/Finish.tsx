@@ -77,7 +77,7 @@ export function Finish() {
         </div>
       </div>
       <p className="fun">
-        Dziś przerzuciłeś <b>{fmtNum(v / 1000, 2)} t</b>. {funFact(v)}
+        Dziś na liczniku: <b>{fmtNum(v / 1000, 2)} t</b>. {funFact(v)}
       </p>
       {prs.length > 0 && (
         <div className="card">

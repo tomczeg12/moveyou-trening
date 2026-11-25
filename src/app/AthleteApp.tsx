@@ -18,6 +18,7 @@ import { Stats } from "./Stats";
 import { History } from "./History";
 import { LogEditor } from "./LogEditor";
 import { Sessions } from "./Sessions";
+import { AccountButton } from "./Account";
 
 export type View = "home" | "workout" | "finish" | "stats" | "history" | "sessions";
 
@@ -50,6 +51,7 @@ interface AppCtx {
   leaveWaitlist(id: string): Promise<void>;
   requestPackage(offerId: string, method: PayMethod): Promise<void>;
   cancelPackageRequest(id: string): Promise<void>;
+  chooseProfile(id: string): Promise<void>;
   email: string | null;
   onSignOut?: () => void;
   switchDemoClient?: { options: { id: string; name: string }[]; pick(id: string): void };
@@ -267,6 +269,10 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         await backend.cancelPackageRequest(id);
         await refresh();
       },
+      async chooseProfile(id) {
+        await backend.chooseProfile?.(id);
+        await refresh();
+      },
       saveEdit(log) {
         const edited = { ...log, editedAt: Date.now() };
         // trening jeszcze niewysłany: poprawiamy go w kolejce, wysłany: osobna poprawka
@@ -408,10 +414,13 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
               ))}
             </nav>
           )}
-          {/* stan wysyłki tylko wtedy, gdy jest o czym mówić: wysyłanie albo treningi czekające na zasięg */}
-          <div className={`sync ${demo ? "" : sync === "busy" ? "busy" : "err"}`} role="status" hidden={!demo && sync === "ok" && !queue}>
-            <i />
-            <span>{label}</span>
+          <div className="top-right">
+            {/* stan wysyłki tylko wtedy, gdy jest o czym mówić: wysyłanie albo treningi czekające na zasięg */}
+            <div className={`sync ${demo ? "" : sync === "busy" ? "busy" : "err"}`} role="status" hidden={!demo && sync === "ok" && !queue}>
+              <i />
+              <span>{label}</span>
+            </div>
+            {ctx && !hideTabs && <AccountButton />}
           </div>
         </header>
         {newVersion && !hideTabs && (

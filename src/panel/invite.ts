@@ -20,7 +20,7 @@ export function inviteText(client: Pick<Client, "name" | "email">): string {
     inviteLink(client),
     client.email
       ? `Zaloguj się adresem ${client.email.trim().toLowerCase()} – przez Google albo e-mailem, bez hasła.`
-      : "Zaloguj się adresem e-mail, który mi podałeś – przez Google albo e-mailem, bez hasła.",
+      : "Zaloguj się adresem e-mail podanym przy zapisie – przez Google albo e-mailem, bez hasła.",
     "Na telefonie dodaj stronę do ekranu głównego (Safari: Udostępnij → Do ekranu początkowego), wtedy działa jak aplikacja.",
   ].join("\n");
 }
