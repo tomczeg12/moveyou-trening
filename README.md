@@ -102,6 +102,22 @@ npm run build      # dist/ = aplikacja podopiecznego + dist/panel
 
 Cloudflare Workers (static assets) podpięty do tego repo. `wrangler.jsonc` uruchamia `npm run build` i publikuje katalog `dist/` pod `trening.moveyou.pl` oraz pod adresem testowym `moveyou-trening.<subdomena>.workers.dev` (działa, nawet gdy domena jeszcze nie jest podpięta). Każdy push na `main` publikuje nową wersję.
 
+## Aplikacja na Androida (Capacitor)
+
+Ta sama aplikacja podopiecznego i panel trenera, zapakowane w natywną aplikację (`android/`). Pliki są w aplikacji, więc ekran treningu działa bez internetu; dane synchronizują się z Supabase, gdy jest zasięg.
+
+**Pobranie:** https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk – otwórz na telefonie, zezwól na instalację z tego źródła. Każdy push na `main` buduje nową wersję (`.github/workflows/android.yml`, ok. 5 min); instaluje się jako aktualizacja, bez utraty danych.
+
+Co działa inaczej niż w przeglądarce:
+- **Logowanie:** wybór Podopieczny/Trener jak na stronie. Google otwiera się w karcie Chrome, a link z maila otwiera aplikację; powrót przez `pl.moveyou.trening://login` (PKCE – do aplikacji wraca jednorazowy kod, nie tokeny). Adres musi być na liście Supabase: Authentication → URL Configuration → Redirect URLs.
+- **Koniec przerwy:** powiadomienie planowane w systemie (także przy zablokowanym ekranie) i wibracja. Przy „Włącz powiadomienie o końcu przerwy” aplikacja prosi o powiadomienia i o „Alarmy i przypomnienia” (dokładny czas na Androidzie 12+).
+- **Wstecz:** zamyka okno, wraca do zakładki „Trening”, na niej minimalizuje aplikację.
+- Sesja logowania w natywnych Preferences, tylko pion, ikona i ekran startowy z `resources/`.
+
+**Podpis:** klucz testowy `android/keystores/moveyou-testowy.jks` (hasło jawne w `android/app/build.gradle`) – wystarcza do instalacji z pliku. Przed Google Play: wygeneruj własny klucz, zapisz go w sekretach GitHuba i podmień `signingConfigs` (klucz testowy jest publiczny, więc nie nadaje się do sklepu).
+
+Lokalnie (z Android Studio): `npm run android:sync`, potem `npm run android:open`.
+
 ## Ograniczenia
 
 - Timer w tle: przeglądarka na telefonie może wstrzymać odliczanie przy zablokowanym ekranie (szczególnie iPhone). Po powrocie do aplikacji przerwa pokazuje właściwy czas. Pewne powiadomienia przy zablokowanym ekranie wymagają push z serwera albo aplikacji natywnej.
