@@ -50,6 +50,7 @@ export function createLocalRepo(): Repo & { reset(): void } {
       settings: [defaultAvailability()],
       packages: demoPackages(),
       series: [],
+      waitlist: [],
     };
   }
 

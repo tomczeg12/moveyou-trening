@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { activeProgram, logsFor, uid } from "./domain/plan";
 import { canCancel, defaultAvailability, freeSlots } from "./domain/calendar";
 import { isMember, sessionPeople } from "./domain/packages";
-import type { Availability, Exercise, Id, Package, Program, Session, SessionSeries, WorkoutLog } from "./domain/types";
+import type { Availability, Exercise, Id, Package, Program, Session, SessionSeries, WaitEntry, WorkoutLog } from "./domain/types";
 import { toLocal, toMs } from "./domain/calendar";
 import { createLocalRepo } from "./local";
 
@@ -20,6 +20,8 @@ export interface AthleteData {
   packages: Package[];
   /** Stałe terminy klienta (także w parze). */
   series: SessionSeries[];
+  /** Zajęte godziny, na które klient czeka. */
+  waitlist: WaitEntry[];
 }
 
 export type AthleteLoad = { kind: "ok"; data: AthleteData } | { kind: "unlinked"; email: string } | { kind: "no-clients" };
@@ -48,6 +50,9 @@ export interface AthleteBackend {
   requestSeries(weekday: number, time: string, durationMin: number, note: string): Promise<void>;
   /** Zakończenie własnego stałego terminu (albo wycofanie prośby). */
   endSeries(id: Id): Promise<void>;
+  /** Lista oczekujących: zapis na zajętą godzinę i wypisanie się. */
+  joinWaitlist(start: string, durationMin: number): Promise<void>;
+  leaveWaitlist(id: Id): Promise<void>;
 }
 
 /** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
@@ -107,6 +112,7 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
           availability: s.settings.find((x) => x.id === "availability") ?? defaultAvailability(),
           packages: s.packages.filter((x) => isMember(x, client.id)),
           series: s.series.filter((x) => x.clientId === client.id || (x.partnerIds ?? []).includes(client.id)),
+          waitlist: s.waitlist.filter((w) => w.clientId === client.id),
         },
       };
     },
@@ -161,6 +167,15 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
       const sr: SessionSeries = { id: uid(), clientId: me, weekday, time, durationMin, kind: "1:1", status: "requested", startDate: today, endDate: null, note: note.trim(), createdBy: "client", createdAt: Date.now(), updatedAt: Date.now() };
       await repo.save("series", sr);
     },
+    async joinWaitlist(start, durationMin) {
+      const s = await repo.loadAll();
+      const me = picked() ?? s.clients.find((c) => c.status === "active" && activeProgram(s.programs, c.id))?.id;
+      if (!me) throw new Error("Brak klienta");
+      await repo.save("waitlist", { id: uid(), clientId: me, start, durationMin, createdAt: Date.now() } satisfies WaitEntry);
+    },
+    async leaveWaitlist(id) {
+      await repo.remove("waitlist", id);
+    },
     async endSeries(id) {
       const s = await repo.loadAll();
       const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
@@ -194,7 +209,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const me = ((claim.data ?? []) as { id: string; name: string }[])[0];
       if (!me) return { kind: "unlinked", email };
       // sesje i pakiety: własne oraz wspólne w parze (druga osoba jest w data.partnerIds)
-      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries] = await Promise.all([
+      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist] = await Promise.all([
         sb.from("programs").select("id, data").eq("client_id", me.id),
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
@@ -206,8 +221,9 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
         sb.from("packages").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)),
         sb.from("session_series").select("id, data").eq("client_id", me.id),
         sb.from("session_series").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)),
+        sb.from("waitlist").select("id, data").eq("client_id", me.id),
       ]);
-      for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
+      for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);
       const progs = map<Program>(programs.data);
       return {
@@ -222,6 +238,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
           availability: (avail.data as Availability | null) ?? defaultAvailability(),
           packages: map<Package>([...(packages.data ?? []), ...(pairPackages.data ?? [])]),
           series: map<SessionSeries>([...(series.data ?? []), ...(pairSeries.data ?? [])]),
+          waitlist: map<WaitEntry>(waitlist.data),
         },
       };
     },
@@ -253,6 +270,14 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     },
     async endSeries(id) {
       const { error } = await sb.rpc("end_my_series", { p_id: id });
+      if (error) throw new Error(error.message);
+    },
+    async joinWaitlist(start, durationMin) {
+      const { error } = await sb.rpc("join_waitlist", { p_id: uid(), p_start: start, p_duration: durationMin });
+      if (error) throw new Error(error.message);
+    },
+    async leaveWaitlist(id) {
+      const { error } = await sb.from("waitlist").delete().eq("id", id);
       if (error) throw new Error(error.message);
     },
   };

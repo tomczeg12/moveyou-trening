@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { hasPayment } from "../../shared/domain/payment";
 import { sessionWho } from "../names";
 import { openAddClient } from "./AddClient";
 import { useStore } from "../data/store";
@@ -59,6 +61,8 @@ export function Dashboard() {
           </button>
         </div>
       </header>
+
+      <FirstSteps />
 
       <div className="stats">
         <Stat label="Aktywni klienci" value={active.length} />
@@ -233,6 +237,78 @@ function ClientCancellations() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const STEPS_KEY = "moveyou-first-steps-hidden";
+
+/** Pierwsze kroki trenera: lista odhacza się sama na podstawie danych; znika po wykonaniu albo „Ukryj”. */
+function FirstSteps() {
+  const s = useStore();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(STEPS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const av = s.settings.find((x) => x.id === "availability");
+  const steps = [
+    { done: s.exercises.length > 0, text: "Wczytaj bazę startową ćwiczeń i szablon planu", href: "#pulpit", hint: "przycisk „Wczytaj bazę startową” u góry" },
+    { done: !!av, text: "Ustaw godziny pracy i zasady rezerwacji", href: "#kalendarz", hint: "Kalendarz → Godziny pracy" },
+    { done: !!av?.offers?.length, text: "Sprawdź cennik pakietów", href: "#pakiety", hint: "Pakiety → Cennik" },
+    { done: hasPayment(av?.payment), text: "Podaj dane do płatności (konto, BLIK)", href: "#pakiety", hint: "Pakiety → Dane do płatności" },
+    { done: s.clients.length > 0, text: "Dodaj pierwszego podopiecznego", action: openAddClient, hint: "„+ Podopieczny” – od razu z planem i pakietem" },
+    { done: s.programs.some((p) => p.kind === "client"), text: "Przypisz plan z szablonu", href: "#klienci", hint: "albo zaimportuj go z Excela w Plany" },
+    { done: s.clients.some((c) => c.appLinked), text: "Wyślij zaproszenie – klient loguje się w aplikacji", href: "#klienci", hint: "WhatsApp, SMS, e-mail albo kod QR" },
+  ];
+  const left = steps.filter((x) => !x.done).length;
+  if (hidden || s.repo.mode === "demo" || left === 0) return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(STEPS_KEY, "1");
+    } catch {
+      /* ignoruj */
+    }
+  };
+  return (
+    <section className="card first-steps">
+      <div className="card-head">
+        <h2>Pierwsze kroki</h2>
+        <span className="muted small">
+          {steps.length - left}/{steps.length} gotowe ·{" "}
+          <a href="../instrukcja-moveyou.pdf" target="_blank" rel="noreferrer">
+            instrukcja PDF
+          </a>{" "}
+          ·{" "}
+          <button className="link" onClick={hide}>
+            Ukryj
+          </button>
+        </span>
+      </div>
+      <ol className="steps-list">
+        {steps.map((x) => (
+          <li key={x.text} className={x.done ? "done" : ""}>
+            <span className="tick" aria-hidden="true">
+              {x.done ? "✓" : ""}
+            </span>
+            <span>
+              {x.done ? (
+                x.text
+              ) : x.action ? (
+                <button className="link" onClick={x.action}>
+                  {x.text}
+                </button>
+              ) : (
+                <a href={x.href}>{x.text}</a>
+              )}
+              {!x.done && <span className="muted small"> · {x.hint}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

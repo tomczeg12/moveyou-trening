@@ -17,6 +17,9 @@ import { Calendar } from "./pages/Calendar";
 import { SessionMode } from "./pages/SessionMode";
 import { Packages } from "./pages/Packages";
 import { Trainers } from "./pages/Trainers";
+import { Studio } from "./pages/Studio";
+import { FeedbackList } from "./pages/FeedbackList";
+import { FeedbackHost, openFeedback } from "./components/Feedback";
 
 const NAV: { route: Route; label: string }[] = [
   { route: { page: "pulpit" }, label: "Pulpit" },
@@ -39,7 +42,9 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const newVersion = useNewVersion();
-  const nav = admin ? [...NAV, { route: { page: "trenerzy" } as Route, label: "Trenerzy" }] : NAV;
+  const nav = admin
+    ? [...NAV, { route: { page: "studio" } as Route, label: "Studio" }, { route: { page: "trenerzy" } as Route, label: "Trenerzy" }, { route: { page: "zgloszenia" } as Route, label: "Zgłoszenia" }]
+    : NAV;
   const toReview = s.logs.filter((l) => !l.reviewed && l.endedAt).length;
   const requests = s.sessions.filter((x) => x.status === "requested").length;
 
@@ -85,6 +90,12 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
             ))}
           </nav>
           <div className="side-foot">
+            <button className="link" onClick={openFeedback}>
+              Zgłoś problem / pomysł
+            </button>
+            <a href="../instrukcja-moveyou.pdf" target="_blank" rel="noreferrer">
+              Instrukcja PDF
+            </a>
             <a href="../index.html">
               Aplikacja podopiecznego →
             </a>
@@ -135,6 +146,12 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
               </a>
             ))}
             <a href="../index.html">Aplikacja podopiecznego →</a>
+            <a href="../instrukcja-moveyou.pdf" target="_blank" rel="noreferrer">
+              Instrukcja PDF
+            </a>
+            <button className="link sheet-link" onClick={() => (setMore(false), openFeedback())}>
+              Zgłoś problem / pomysł
+            </button>
             {userEmail && <span className="muted small">{userEmail}</span>}
             {onSignOut && (
               <button className="link" onClick={onSignOut}>
@@ -145,6 +162,7 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
         </div>
       )}
       {adding && <AddClientModal onClose={() => setAdding(false)} />}
+      <FeedbackHost />
       <div className="toasts" aria-live="polite">
         {s.toasts.slice(-3).map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
@@ -160,6 +178,10 @@ function Page({ route, me, admin }: { route: Route; me: string | null; admin: bo
   switch (route.page) {
     case "trenerzy":
       return admin ? <Trainers me={me} /> : <Dashboard />;
+    case "studio":
+      return admin ? <Studio /> : <Dashboard />;
+    case "zgloszenia":
+      return admin ? <FeedbackList /> : <Dashboard />;
     case "klienci":
       return <Clients />;
     case "klient":

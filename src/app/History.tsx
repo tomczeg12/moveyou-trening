@@ -1,9 +1,12 @@
+import { FeedbackButton } from "./Feedback";
+import { InstallGuide } from "./Install";
 import { useState } from "react";
 import { itemLabel, volume } from "../shared/domain/plan";
 import { useApp } from "./AthleteApp";
 import { fmtDay, fmtKg, fmtNum } from "./util";
 
 export function History() {
+  const [guide, setGuide] = useState(false);
   const app = useApp();
   const [open, setOpen] = useState<string | null>(app.logs.find((l) => l.trainerComment)?.id ?? null);
   const [copied, setCopied] = useState("");
@@ -129,6 +132,11 @@ export function History() {
             Panel trenera →
           </a>
         )}
+        <FeedbackButton />
+        <button className="linkbtn" onClick={() => setGuide(true)}>
+          Jak zainstalować aplikację na telefonie?
+        </button>
+        {guide && <InstallGuide onClose={() => setGuide(false)} />}
         {app.onSignOut && (
           <button className="btn ghost small" onClick={app.onSignOut}>
             Wyloguj

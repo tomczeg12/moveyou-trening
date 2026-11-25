@@ -65,6 +65,8 @@ export function overlaps(aStart: number, aMin: number, bStart: number, bMin: num
 export interface DaySlots {
   date: string;
   slots: string[];
+  /** Godziny w czasie pracy, ale zajęte – można zapisać się na listę oczekujących. */
+  taken: string[];
 }
 
 /**
@@ -83,14 +85,15 @@ export function freeSlots(av: Availability, busy: Pick<Session, "start" | "durat
     if (!win) continue;
     const date = toLocal(dayMs).slice(0, 10);
     const slots: string[] = [];
+    const busySlots: string[] = [];
     for (let m = minutesOf(win[0]); m + durationMin <= minutesOf(win[1]); m += av.slotMin) {
       const start = `${date}T${hhmm(m)}`;
       const ms = toMs(start);
       if (ms < earliest) continue;
-      if (taken.some((t) => overlaps(ms, durationMin, t.s, t.d))) continue;
-      slots.push(start);
+      if (taken.some((t) => overlaps(ms, durationMin, t.s, t.d))) busySlots.push(start);
+      else slots.push(start);
     }
-    if (slots.length) out.push({ date, slots });
+    if (slots.length || busySlots.length) out.push({ date, slots, taken: busySlots });
   }
   return out;
 }

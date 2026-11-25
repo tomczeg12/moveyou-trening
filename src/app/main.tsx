@@ -6,8 +6,11 @@ import { supabase } from "../shared/supabase";
 import { AthleteApp } from "./AthleteApp";
 import { googleAvailable, saveRole, savedRole, sendEmailCode, signInWithGoogle, verifyEmailCode, type LoginRole } from "../shared/auth";
 import { isNativeApp, startNativeShell } from "../shared/nativeShell";
+import { InstallGuide } from "./Install";
 import { registerServiceWorker } from "./util";
 import { startDeviceDetection } from "../shared/device";
+import { startErrorReporting } from "../shared/feedback";
+import { ErrorBoundary } from "../shared/ErrorBoundary";
 import "./app.css";
 
 function Root() {
@@ -57,6 +60,7 @@ function Login() {
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [guide, setGuide] = useState(false);
   const trainer = role === "trainer";
   const target = () => (trainer ? panelUrl() : location.href.split("#")[0]);
   const pick = (r: LoginRole) => {
@@ -151,6 +155,12 @@ function Login() {
           </form>
         )}
         {err && <p className="err">{err}</p>}
+        {!isNativeApp() && (
+          <button type="button" className="linkbtn" onClick={() => setGuide(true)}>
+            Jak zainstalować aplikację na telefonie?
+          </button>
+        )}
+        {guide && <InstallGuide onClose={() => setGuide(false)} />}
       </div>
     </div>
   );
@@ -161,8 +171,11 @@ if (isNativeApp())
   // po zalogowaniu w karcie Chrome: trener trafia do panelu, podopieczny zostaje w aplikacji
   void startNativeShell({ afterLogin: () => savedRole() === "trainer" && location.assign(panelUrl()) });
 else registerServiceWorker();
+startErrorReporting("app");
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    <ErrorBoundary source="app">
+      <Root />
+    </ErrorBoundary>
   </StrictMode>,
 );

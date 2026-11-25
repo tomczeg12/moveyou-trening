@@ -15,6 +15,9 @@ export type Route =
   | { page: "pakiety" }
   /** Lista trenerów (tylko administrator). */
   | { page: "trenerzy" }
+  /** Widok właściciela studia i zgłoszenia (tylko administrator). */
+  | { page: "studio" }
+  | { page: "zgloszenia" }
   /** Tryb sesji: id sesji z kalendarza albo „klient-<id>” dla treningu bez sesji w kalendarzu. */
   | { page: "sesja"; id: string };
 
@@ -23,7 +26,7 @@ export function parseHash(hash: string): Route {
   if (h.startsWith("klient-")) return { page: "klient", id: h.slice(7) };
   if (h.startsWith("plan-")) return { page: "plan", id: h.slice(5) };
   if (h.startsWith("sesja-")) return { page: "sesja", id: h.slice(6) };
-  if (h === "klienci" || h === "plany" || h === "cwiczenia" || h === "kalendarz" || h === "pakiety" || h === "trenerzy") return { page: h };
+  if (h === "klienci" || h === "plany" || h === "cwiczenia" || h === "kalendarz" || h === "pakiety" || h === "trenerzy" || h === "studio" || h === "zgloszenia") return { page: h };
   return { page: "pulpit" };
 }
 

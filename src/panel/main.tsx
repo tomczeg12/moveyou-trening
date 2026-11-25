@@ -8,6 +8,8 @@ import { createSupabaseRepo, supabase } from "../shared/supabase";
 import { Login, NotTrainer } from "./pages/Login";
 import { isAdmin, isTrainer } from "../shared/auth";
 import { startDeviceDetection } from "../shared/device";
+import { startErrorReporting } from "../shared/feedback";
+import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { startNativeShell } from "../shared/nativeShell";
 import { savedRole } from "../shared/auth";
 import "./styles.css";
@@ -25,12 +27,12 @@ function Root() {
 
   // w trybie chmury panel jest tylko dla adresów z listy trenerów (migracja 0006)
   const [trainer, setTrainer] = useState<boolean | undefined>(sb ? undefined : true);
-  const [admin, setAdmin] = useState(false);
+  const [admin, setAdmin] = useState(!sb);
   const [checkError, setCheckError] = useState("");
   useEffect(() => {
     if (!sb || !session) return;
     setTrainer(undefined);
-    setAdmin(false);
+    setAdmin(!sb);
     isTrainer()
       .then(setTrainer)
       .catch((e: Error) => setCheckError(e.message));
@@ -58,8 +60,11 @@ function Root() {
 
 startDeviceDetection();
 void startNativeShell({ afterLogin: () => savedRole() === "client" && location.assign("../index.html") });
+startErrorReporting("panel");
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    <ErrorBoundary source="panel">
+      <Root />
+    </ErrorBoundary>
   </StrictMode>,
 );

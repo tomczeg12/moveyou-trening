@@ -53,6 +53,7 @@ export function Calendar() {
   const h1 = Math.ceil(Math.max(22 * 60, ...ends) / 60);
   const requests = s.sessions.filter((x) => x.status === "requested").sort((a, b) => a.start.localeCompare(b.start));
   const seriesRequests = s.series.filter((x) => x.status === "requested");
+  const waiting = s.waitlist.filter((w) => toMs(w.start) > Date.now()).sort((a, b) => a.start.localeCompare(b.start));
   const activeSeries = s.series.filter((x) => x.status === "active").sort((a, b) => a.weekday - b.weekday || a.time.localeCompare(b.time));
   const today = toLocal(Date.now()).slice(0, 10);
 
@@ -149,6 +150,25 @@ export function Calendar() {
                   {r.endDate && <span className="muted small"> · do {r.endDate}</span>}
                 </span>
                 <ConfirmButton className="btn ghost danger small" label="Zakończ" confirmLabel="Zakończ stały termin" onConfirm={() => void s.endSeries(r.id).then(() => s.toast("Zakończono stały termin"))} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {waiting.length > 0 && (
+        <details className="card series-list">
+          <summary>
+            <h2>Lista oczekujących</h2>
+            <span className="muted small">{waiting.length} · klienci czekają na zajęte godziny; po odwołaniu widzą wolny termin w aplikacji</span>
+          </summary>
+          <ul className="rows">
+            {waiting.map((w) => (
+              <li key={w.id} className="row-link static">
+                <span>
+                  <b>{clientName(w.clientId)}</b> <span className="muted">· {fmtSessionDate(w.start)}</span>
+                </span>
+                <span className="row-meta small">zapis {new Date(w.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}</span>
               </li>
             ))}
           </ul>
@@ -283,6 +303,7 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
       }
       return n;
     });
+  const waiters = s.waitlist.filter((w) => w.clientId !== x.clientId && toMs(w.start) > Date.now() && overlaps(toMs(w.start), w.durationMin, toMs(x.start), x.durationMin));
   const suggestPair = x.kind === "1:1" && !x.partnerIds?.length ? pairPartners(s.packages, x.clientId, today) : [];
   const people = x.kind === "para" ? sessionPeople(x) : [];
   const toggleAbsent = (id: string, present: boolean) =>
@@ -397,6 +418,13 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
                 ))}
             </select>
           </Field>
+        )}
+        {waiters.length > 0 && (
+          <div className="notice slim">
+            <span>
+              Na ten termin czeka: <b>{namesOf(s.clients, waiters.map((w) => w.clientId))}</b>. Gdy odwołasz sesję, zobaczą wolny termin w aplikacji – albo wpisz od razu jedną z tych osób.
+            </span>
+          </div>
         )}
         {suggestPair.length > 0 && (
           <div className="notice slim">

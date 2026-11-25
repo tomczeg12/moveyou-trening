@@ -401,3 +401,39 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .check-line small{font-size:12px}
 .card.changes{box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:12px}
 .card.changes ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.pay-box{display:flex;flex-direction:column;gap:12px;margin-top:6px;padding-top:14px;border-top:1px solid var(--line)}
+.pay-item{display:flex;flex-direction:column;gap:8px}
+.pay-head{display:flex;flex-direction:column;gap:2px}
+.pay-head b{font-family:var(--display);font-size:24px;font-style:italic;font-weight:800;color:var(--hot);text-transform:uppercase}
+.pay-data{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:13.5px}
+.pay-data dt{color:var(--muted)}
+.pay-data dd{margin:0;display:flex;gap:10px;align-items:baseline;justify-content:space-between;min-width:0}
+.pay-data dd .num{min-width:0;word-break:break-word}
+.pay-data .copy-btn{flex:none}
+.copy-btn{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);padding:4px 0}
+
+/* instalacja na telefonie */
+.install-banner{box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:10px}
+.install-banner p{margin:0;color:var(--mist);font-size:14px}
+.sheet-ov{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center}
+.sheet-card{width:min(520px,100%);max-height:92vh;overflow-y:auto;background:var(--surface);padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line)}
+@media (min-width:700px){.sheet-ov{align-items:center}.sheet-card{border:1px solid var(--line)}}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sheet-head h3{font-size:28px;font-style:italic;font-weight:800}
+.sheet-x{width:40px;height:40px;font-size:24px;color:var(--mist)}
+.steps{margin:0;padding:0;list-style:none;counter-reset:st;display:flex;flex-direction:column;gap:16px}
+.steps li{counter-increment:st;display:flex;flex-direction:column;gap:6px;padding-left:40px;position:relative}
+.steps li::before{content:counter(st);position:absolute;left:0;top:-2px;width:28px;height:28px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:14px}
+.steps li b{font-size:15px}
+.steps li span{color:var(--mist);font-size:13.5px}
+.step-img{width:100%;max-width:320px;height:auto;margin-top:4px}
+.card.welcome{display:flex;flex-direction:column;gap:10px;box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px var(--line)}
+.card.welcome h3{font-size:30px;font-style:italic;font-weight:800}
+.card.welcome ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--mist);font-size:14px}
+.card.welcome b{color:var(--fg)}
+.card.welcome .btn{align-self:flex-start}
+.slot-grid button.taken{opacity:.6;color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(255,255,255,.04) 6px 12px);display:flex;flex-direction:column;align-items:center;gap:0;padding:7px 0}
+.slot-grid button.taken small{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.slot-grid button.waiting{opacity:.9;box-shadow:inset 0 0 0 1px var(--hot)}
+.slot-grid button.waiting small{color:var(--hot)}
+.free-now{color:var(--accent);font-weight:600}

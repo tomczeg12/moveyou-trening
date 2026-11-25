@@ -3,11 +3,13 @@ import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
 import { clientRemaining, fmtZl, type PackageBalance } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
-import type { Package, PackageKind, PackageOffer } from "../../shared/domain/types";
+import type { Package, PackageKind, PackageOffer, PaymentInfo } from "../../shared/domain/types";
+import { defaultPayment, fmtIban, paymentReminder } from "../../shared/domain/payment";
+import { whatsappUrl } from "../invite";
 import { href } from "../router";
 import { packageWho } from "../names";
 import { BalanceBar, EditButton, kindName, PackageForm, usePackages } from "../components/Packages";
-import { Empty, Stat } from "../components/ui";
+import { Empty, Field, Stat } from "../components/ui";
 
 type Filter = "active" | "ending" | "unpaid" | "all";
 
@@ -111,9 +113,12 @@ export function Packages() {
                         {fmtZl(b.pkg.price)} · {b.pkg.paidAt}
                       </span>
                     ) : (
-                      <button className="btn small" onClick={() => s.savePackage({ ...b.pkg, paid: true, paidAt: todayISO() }).then(() => s.toast(`Opłacono: ${b.pkg.name}, ${name(b.pkg.clientId)}`))}>
-                        Opłacony {fmtZl(b.pkg.price)}
-                      </button>
+                      <span className="pay-actions">
+                        <button className="btn small" onClick={() => s.savePackage({ ...b.pkg, paid: true, paidAt: todayISO() }).then(() => s.toast(`Opłacono: ${b.pkg.name}, ${name(b.pkg.clientId)}`))}>
+                          Opłacony {fmtZl(b.pkg.price)}
+                        </button>
+                        <RemindButton pkg={b.pkg} />
+                      </span>
                     )}
                   </td>
                   <td className="c-edit">
@@ -144,6 +149,8 @@ export function Packages() {
           </ul>
         </section>
       )}
+
+      <PaymentSettings />
 
       <PriceList offers={offers} />
 
@@ -246,6 +253,59 @@ function PriceList({ offers }: { offers: PackageOffer[] }) {
           Nieobecność zużywa sesję z pakietu
         </label>
       </div>
+    </section>
+  );
+}
+
+/** Przypomnienie o płatności: WhatsApp (albo SMS) z kwotą, numerem konta, BLIK-iem i tytułem przelewu. */
+function RemindButton({ pkg }: { pkg: Package }) {
+  const s = useStore();
+  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+  const client = s.clients.find((c) => c.id === pkg.clientId);
+  if (!client) return null;
+  const text = paymentReminder(av.payment, pkg, client.name);
+  return (
+    <a className="btn ghost small" href={client.phone ? whatsappUrl(client.phone, text) : `mailto:${encodeURIComponent(client.email)}?subject=${encodeURIComponent(`Płatność: ${pkg.name}`)}&body=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" title={text}>
+      Przypomnij
+    </a>
+  );
+}
+
+/** Dane do płatności: klient widzi je w aplikacji przy nieopłaconym pakiecie (tymczasowo, do czasu płatności online). */
+function PaymentSettings() {
+  const s = useStore();
+  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+  const [p, setP] = useState<PaymentInfo>(av.payment ?? defaultPayment());
+  const dirty = JSON.stringify(p) !== JSON.stringify(av.payment ?? defaultPayment());
+  const set = <K extends keyof PaymentInfo>(k: K, v: string) => setP((x) => ({ ...x, [k]: v }));
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Dane do płatności</h2>
+        <button className="btn small" disabled={!dirty} onClick={() => void s.saveAvailability({ ...av, payment: p }).then(() => s.toast("Zapisano dane do płatności"))}>
+          {dirty ? "Zapisz" : "Zapisano"}
+        </button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        Klient zobaczy je w aplikacji przy nieopłaconym pakiecie, z gotowym tytułem przelewu i przyciskami „Kopiuj”. Przycisk „Przypomnij” przy pakiecie wysyła je przez WhatsApp. Docelowo zastąpią je płatności online (Przelewy24 / Stripe).
+      </p>
+      <div className="grid2">
+        <Field label="Odbiorca przelewu">
+          <input id="pay-recipient" value={p.recipient} placeholder="np. MOVEYOU Tomasz Szeląg" onChange={(e) => set("recipient", e.target.value)} />
+        </Field>
+        <Field label="Numer konta (IBAN)" hint={p.iban.trim() ? fmtIban(p.iban) : undefined}>
+          <input id="pay-iban" inputMode="numeric" value={p.iban} placeholder="PL00 0000 0000 0000 0000 0000 0000" onChange={(e) => set("iban", e.target.value)} />
+        </Field>
+        <Field label="BLIK na telefon" hint="numer, na który klient może zrobić przelew BLIK">
+          <input id="pay-blik" inputMode="tel" value={p.blik} onChange={(e) => set("blik", e.target.value)} />
+        </Field>
+        <Field label="Tytuł przelewu" hint="{pakiet}, {klient} i {kwota} uzupełnią się same">
+          <input id="pay-title" value={p.title} onChange={(e) => set("title", e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Dodatkowa informacja (opcjonalnie)">
+        <input id="pay-note" value={p.note} placeholder="np. płatność do 3 dni od zakupu, gotówka na recepcji" onChange={(e) => set("note", e.target.value)} />
+      </Field>
     </section>
   );
 }

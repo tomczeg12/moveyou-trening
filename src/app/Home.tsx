@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { itemLabel, parseDate, variantForWeek } from "../shared/domain/plan";
 import { planWeek, useApp, weekItems } from "./AthleteApp";
 import { fmtDay, fmtKg, fmtT, notifyState, notifyStateAsync, requestNotify } from "./util";
-import { fmtSessionDate, kindLabel, statusLabel, toMs, upcoming } from "../shared/domain/calendar";
+import { fmtSessionDate, freeSlots, kindLabel, statusLabel, toMs, upcoming } from "../shared/domain/calendar";
 import { seriesLabel } from "../shared/domain/series";
+import { InstallBanner } from "./Install";
 
 const reserveText = (rir: string) => `${rir.replace("-", "–")} powt.`;
 
@@ -108,6 +109,8 @@ export function Home() {
         </section>
       )}
 
+      <Welcome />
+      <InstallBanner />
       <TermChanges />
       <NextSession />
 
@@ -245,6 +248,10 @@ function TermChanges() {
         key: `s:${r.id}:${r.status}`,
         text: r.status === "active" ? `Trener potwierdził Twój stały termin: ${seriesLabel(r)}. Sesje są już w kalendarzu.` : `Trener nie przyjął prośby o stały termin ${seriesLabel(r)}. Napisz do niego.`,
       })),
+    // lista oczekujących: zwolniona godzina (wolna w kalendarzu trenera)
+    ...app.data.waitlist
+      .filter((w) => toMs(w.start) > Date.now() && freeSlots(app.data.availability, app.data.busy, Date.now(), w.durationMin).some((d) => d.slots.includes(w.start)))
+      .map((w) => ({ key: `w:${w.id}`, text: `Zwolnił się termin ${fmtSessionDate(w.start)}, na który czekasz – zarezerwuj w „Sesje”.` })),
     ...app.data.series
       .filter((r) => r.status === "ended" && r.endedBy === "trainer" && r.updatedAt >= since)
       .map((r) => ({ key: `e:${r.id}`, text: `Trener zakończył stały termin ${seriesLabel(r)}.` })),
@@ -276,6 +283,57 @@ function TermChanges() {
             OK, widzę
           </button>
         </div>
+      </div>
+    </section>
+  );
+}
+
+const WELCOME_KEY = "moveyou-welcome-seen";
+
+/** Pierwsze wejście: jak korzystać z aplikacji (5 punktów), znika po „OK, zaczynam”. */
+function Welcome() {
+  const app = useApp();
+  const [seen, setSeen] = useState(() => {
+    try {
+      return localStorage.getItem(WELCOME_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (seen) return null;
+  const ok = () => {
+    setSeen(true);
+    try {
+      localStorage.setItem(WELCOME_KEY, "1");
+    } catch {
+      /* ignoruj */
+    }
+  };
+  return (
+    <section className="h-side">
+      <div className="card welcome">
+        <div className="eyebrow">Witaj{app.data.client.name ? `, ${app.data.client.name.split(" ")[0]}` : ""}</div>
+        <h3>Jak to działa</h3>
+        <ul>
+          <li>
+            <b>Trening:</b> wybierz trening i stuknij „Zaczynamy”. Po każdej serii wpisz ciężar i powtórzenia – przerwa odlicza się sama.
+          </li>
+          <li>
+            <b>Plan sam się zmienia:</b> w tygodnie nieparzyste robisz ćwiczenia z „1”, w parzyste z „2”. Aplikacja pokazuje właściwe.
+          </li>
+          <li>
+            <b>Sesje:</b> rezerwujesz i odwołujesz terminy z trenerem (bezpłatnie do {app.data.availability.cancelHours} h przed), możesz poprosić o stały termin.
+          </li>
+          <li>
+            <b>Postępy:</b> statystyki i rekordy liczą się same; pomyłkę w zapisanym treningu poprawisz w Historii.
+          </li>
+          <li>
+            <b>Bez zasięgu?</b> Trening zapisze się w telefonie i wyśle sam, gdy wróci internet.
+          </li>
+        </ul>
+        <button className="btn small primary" onClick={ok}>
+          OK, zaczynam
+        </button>
       </div>
     </section>
   );

@@ -143,6 +143,28 @@ export interface Session {
   updatedAt: number;
 }
 
+export interface PaymentInfo {
+  /** Odbiorca przelewu (imię i nazwisko albo nazwa firmy). */
+  recipient: string;
+  /** Numer konta (IBAN). */
+  iban: string;
+  /** Numer telefonu do przelewu BLIK na telefon. */
+  blik: string;
+  /** Tytuł przelewu: {pakiet}, {klient}, {kwota} zostaną podmienione. */
+  title: string;
+  /** Dodatkowa informacja, np. „płatność do 3 dni od zakupu”. */
+  note: string;
+}
+
+/** Wpis na liście oczekujących: klient czeka, aż zwolni się zajęta godzina. */
+export interface WaitEntry {
+  id: Id;
+  clientId: Id;
+  start: string;
+  durationMin: number;
+  createdAt: number;
+}
+
 /** Stały termin: co tydzień ten sam dzień i godzina. Sesje powstają z niego automatycznie, od razu potwierdzone. */
 export interface SessionSeries {
   id: Id;
@@ -183,6 +205,8 @@ export interface Availability {
   noShowCounts?: boolean;
   /** Ulubione szablony (własne i z biblioteki), wyświetlane na górze listy planów. */
   favoritePlans?: Id[];
+  /** Dane do płatności za pakiety (przelew, BLIK) – klient widzi je przy nieopłaconym pakiecie. */
+  payment?: PaymentInfo;
 }
 
 export type PackageKind = SessionKind | "any";

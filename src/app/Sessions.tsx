@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { canCancel, dateOf, fmtSessionDate, freeSlots, kindLabel, statusLabel, timeOf, toMs, upcoming } from "../shared/domain/calendar";
 import { useApp } from "./AthleteApp";
-import { clientRemaining, currentPackage, packageUsage, sessionPeople } from "../shared/domain/packages";
+import { clientRemaining, currentPackage, fmtZl, packageUsage, sessionPeople } from "../shared/domain/packages";
+import { fmtIban, hasPayment, paymentTitle } from "../shared/domain/payment";
 import { isoWeekday, seriesLabel } from "../shared/domain/series";
 import type { Session } from "../shared/domain/types";
 
@@ -24,6 +25,8 @@ export function Sessions() {
   const curDay = days.find((d) => d.date === day) ?? days[0];
   const me = app.data.client.id;
   const mySeries = app.data.series.filter((x) => x.status === "active" || x.status === "requested");
+  const waitlist = app.data.waitlist.filter((w) => toMs(w.start) > now).sort((a, b) => a.start.localeCompare(b.start));
+  const freeNow = (start: string) => days.some((d) => d.slots.includes(start));
 
   async function request() {
     if (!slot) return;
@@ -97,6 +100,41 @@ export function Sessions() {
         </div>
       )}
 
+      {waitlist.length > 0 && (
+        <div className="card">
+          <div className="eyebrow">Lista oczekujących</div>
+          <ul className="sess-list">
+            {waitlist.map((w) => (
+              <li key={w.id}>
+                <div>
+                  <b className="num">{fmtSessionDate(w.start)}</b>
+                  <span className={`small ${freeNow(w.start) ? "free-now" : "muted"}`}>{freeNow(w.start) ? "zwolniło się!" : "czekasz na zwolnienie"}</span>
+                </div>
+                <span className="row-actions">
+                  {freeNow(w.start) && (
+                    <button
+                      className="btn small primary"
+                      onClick={() =>
+                        void app
+                          .requestSession(w.start, w.durationMin, "z listy oczekujących")
+                          .then(() => app.leaveWaitlist(w.id))
+                          .then(() => setMsg({ text: `Wysłano prośbę o termin ${fmtSessionDate(w.start)}. Trener ją potwierdzi.` }))
+                          .catch((e: Error) => setMsg({ text: e.message, err: true }))
+                      }
+                    >
+                      Zarezerwuj
+                    </button>
+                  )}
+                  <button className="btn ghost small" onClick={() => void app.leaveWaitlist(w.id).catch((e: Error) => setMsg({ text: e.message, err: true }))}>
+                    Wypisz
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="card">
         <div className="eyebrow">Najbliższe</div>
         {next.length ? (
@@ -143,14 +181,50 @@ export function Sessions() {
               </div>
               {curDay && (
                 <div className="slot-grid">
-                  {curDay.slots.map((sl) => (
-                    <button key={sl} aria-pressed={sl === slot} onClick={() => setSlot(sl)} className="num">
-                      {timeOf(sl)}
-                    </button>
-                  ))}
+                  {[...curDay.slots, ...curDay.taken].sort().map((sl) => {
+                    const taken = curDay.taken.includes(sl);
+                    return (
+                      <button
+                        key={sl}
+                        aria-pressed={sl === slot}
+                        onClick={() => setSlot(sl)}
+                        className={`num ${taken ? "taken" : ""} ${waitlist.some((w) => w.start === sl) ? "waiting" : ""}`}
+                        title={taken ? "Zajęte – możesz zapisać się na listę oczekujących" : undefined}
+                      >
+                        {timeOf(sl)}
+                        {taken && <small>{waitlist.some((w) => w.start === sl) ? "czekasz" : "zajęte"}</small>}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
-              {slot && dateOf(slot) === curDay?.date && (
+              {slot && dateOf(slot) === curDay?.date && curDay.taken.includes(slot) && (
+                <div className="confirm pop">
+                  <strong>{fmtSessionDate(slot)} · zajęte</strong>
+                  {waitlist.some((w) => w.start === slot) ? (
+                    <span className="muted small">Jesteś na liście oczekujących. Gdy termin się zwolni, zobaczysz to na ekranie głównym i w „Lista oczekujących”.</span>
+                  ) : (
+                    <>
+                      <span className="muted small">Zapisz się na listę oczekujących – jeśli ktoś odwoła, zobaczysz to w aplikacji i zarezerwujesz jednym przyciskiem.</span>
+                      <button
+                        className="btn primary block"
+                        disabled={busyBtn}
+                        onClick={() => {
+                          setBusyBtn(true);
+                          app
+                            .joinWaitlist(slot, av.slotMin)
+                            .then(() => (setMsg({ text: `Zapisano na listę oczekujących: ${fmtSessionDate(slot)}.` }), setSlot(null)))
+                            .catch((e: Error) => setMsg({ text: e.message, err: true }))
+                            .finally(() => setBusyBtn(false));
+                        }}
+                      >
+                        Zapisz się na listę
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              {slot && dateOf(slot) === curDay?.date && !curDay.taken.includes(slot) && (
                 <div className="confirm pop">
                   <strong>{fmtSessionDate(slot)}</strong>
                   <span className="muted small">{av.slotMin} min · trener potwierdzi termin</span>
@@ -226,7 +300,67 @@ function PackageCard() {
       {b.planned > 0 && <p className="muted small">{b.planned} z pozostałych już zaplanowane w kalendarzu.</p>}
       {total > Math.max(0, b.remaining) && <p className="muted small">W kolejnym pakiecie czeka jeszcze {total - Math.max(0, b.remaining)} sesji.</p>}
       {total <= 2 && <p className="sent wait">{total <= 0 ? "Pakiet wykorzystany. Porozmawiaj z trenerem o kolejnym." : "Pakiet się kończy. Porozmawiaj z trenerem o kolejnym."}</p>}
+      <UnpaidBox />
     </div>
+  );
+}
+
+/** Nieopłacone pakiety kupującego: kwota i dane do przelewu / BLIK z przyciskami „Kopiuj”. */
+function UnpaidBox() {
+  const app = useApp();
+  const pay = app.data.availability.payment;
+  const me = app.data.client;
+  const unpaid = app.data.packages.filter((p) => !p.paid && p.clientId === me.id && p.status === "active");
+  if (!unpaid.length) return null;
+  return (
+    <div className="pay-box">
+      {unpaid.map((p) => (
+        <div key={p.id} className="pay-item">
+          <div className="pay-head">
+            <b>Do zapłaty: {fmtZl(p.price)}</b>
+            <span className="muted small">{p.name}</span>
+          </div>
+          {hasPayment(pay) ? (
+            <dl className="pay-data">
+              {pay!.recipient.trim() && <Row label="Odbiorca" value={pay!.recipient.trim()} />}
+              {pay!.iban.trim() && <Row label="Numer konta" value={fmtIban(pay!.iban)} copy={pay!.iban.replace(/\s+/g, "")} />}
+              {pay!.blik.trim() && <Row label="BLIK na telefon" value={pay!.blik.trim()} copy={pay!.blik.replace(/\s+/g, "")} />}
+              <Row label="Tytuł" value={paymentTitle(pay, p, me.name)} copy={paymentTitle(pay, p, me.name)} />
+              <Row label="Kwota" value={fmtZl(p.price)} copy={String(p.price)} />
+            </dl>
+          ) : (
+            <p className="muted small">Zapytaj trenera o formę płatności.</p>
+          )}
+          {pay?.note.trim() && <p className="muted small">{pay.note.trim()}</p>}
+        </div>
+      ))}
+      <p className="muted small">Trener oznaczy pakiet jako opłacony po zaksięgowaniu wpłaty.</p>
+    </div>
+  );
+}
+
+function Row({ label, value, copy }: { label: string; value: string; copy?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>
+        <span className="num">{value}</span>
+        {copy && (
+          <button
+            className="copy-btn"
+            onClick={() =>
+              void navigator.clipboard
+                ?.writeText(copy)
+                .then(() => (setDone(true), setTimeout(() => setDone(false), 1500)))
+                .catch(() => undefined)
+            }
+          >
+            {done ? "Skopiowano" : "Kopiuj"}
+          </button>
+        )}
+      </dd>
+    </>
   );
 }
 

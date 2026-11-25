@@ -523,3 +523,22 @@ html[data-layout="phone"] .sm-people { top: env(safe-area-inset-top, 0px); }
 .table td.c-del { vertical-align: middle; text-align: right; white-space: nowrap; width: 1%; }
 .presence { display: flex; gap: 8px 20px; flex-wrap: wrap; padding: 4px 0; }
 .presence .check { padding: 0; }
+.pay-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.first-steps { box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px var(--line); }
+.steps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps-list li { display: flex; gap: 10px; align-items: baseline; }
+.steps-list .tick { width: 20px; height: 20px; flex: none; display: inline-grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line); font-size: 12px; color: var(--accent-ink); }
+.steps-list li.done .tick { background: var(--accent); box-shadow: none; }
+.steps-list li.done > span:last-child { color: var(--muted); text-decoration: line-through; }
+.steps-list .link { font-size: inherit; }
+/* studio, zgłoszenia */
+.month-label { font-family: var(--display); font-size: 22px; font-style: italic; font-weight: 800; text-transform: uppercase; min-width: 170px; text-align: center; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: 1px; }
+.legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--mist); }
+.studio-days { display: flex; flex-direction: column; gap: 14px; }
+.studio-day h3 { font-size: 18px; text-transform: capitalize; margin-bottom: 4px; }
+.row-link.st-cancelled { opacity: 0.5; }
+.feedback-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.feedback-list li.done { opacity: 0.55; }
+.stack { white-space: pre-wrap; font-size: 11px; color: var(--muted); max-height: 220px; overflow: auto; background: var(--bg); padding: 8px; margin: 6px 0 0; }
+.sheet .link.sheet-link { padding: 12px 4px 0; text-align: left; }
