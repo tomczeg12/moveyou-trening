@@ -52,8 +52,8 @@ export function Stats() {
   const trainings = app.data.program?.trainings ?? [];
 
   return (
-    <>
-      <section className="stack">
+    <div className="stats">
+      <section className="stack s-head">
         <div className="eyebrow">Od {fmtDay(ws[0].startedAt)}</div>
         <h2>Twój progres</h2>
         <div className="tiles">
@@ -176,6 +176,6 @@ export function Stats() {
           </div>
         </section>
       )}
-    </>
+    </div>
   );
 }

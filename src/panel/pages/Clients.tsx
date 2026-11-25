@@ -5,6 +5,8 @@ import type { Client, ClientStatus } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { Empty, Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
+import { openAddClient } from "./AddClient";
+import { useDevice } from "../../shared/device";
 import { clientRemaining, currentPackage } from "../../shared/domain/packages";
 
 const STATUS: { v: ClientStatus; label: string }[] = [
@@ -19,7 +21,7 @@ export function Clients() {
   const s = useStore();
   const [tab, setTab] = useState<ClientStatus>("active");
   const { usage } = usePackages();
-  const [adding, setAdding] = useState(false);
+  const { layout } = useDevice();
   const [q, setQ] = useState("");
   const list = s.clients
     .filter((c) => c.status === tab && c.name.toLowerCase().includes(q.trim().toLowerCase()))
@@ -33,8 +35,8 @@ export function Clients() {
           <h1>Klienci</h1>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setAdding(true)}>
-            Dodaj klienta
+          <button className="btn" onClick={() => openAddClient()}>
+            Dodaj podopiecznego
           </button>
         </div>
       </header>
@@ -50,7 +52,33 @@ export function Clients() {
         <input id="client-search" className="search" placeholder="Szukaj klienta" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      {list.length ? (
+      {list.length && layout === "phone" ? (
+        <ul className="client-cards">
+          {list.map((c) => {
+            const p = activeProgram(s.programs, c.id);
+            const logs = logsFor(s.logs, c.id);
+            const comp = p ? compliance(p, logs) : null;
+            const pending = logs.filter((l) => !l.reviewed && l.endedAt).length;
+            const left = currentPackage(usage, c.id) ? clientRemaining(usage, c.id) : null;
+            return (
+              <li key={c.id}>
+                <a href={href({ page: "klient", id: c.id })}>
+                  <div className="cc-top">
+                    <b>{c.name}</b>
+                    {pending > 0 && <span className="pill accent">{pending} do przejrzenia</span>}
+                  </div>
+                  <div className="cc-meta muted small">
+                    <span>{p ? `${p.name} · ${currentWeek(p) === 0 ? "start " + p.startDate : `tydz. ${currentWeek(p)}/${p.weeks}`}` : "brak planu"}</span>
+                    <span>{logs[0] ? `ostatnio ${fmtDate(logs[0].startedAt)}` : "bez treningów"}</span>
+                    {left !== null && <span className={left <= 2 ? "warn-text" : ""}>pakiet: zostało {left}</span>}
+                  </div>
+                  {comp !== null && <Meter value={comp} />}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      ) : list.length ? (
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -99,14 +127,13 @@ export function Clients() {
       ) : (
         <Empty title={tab === "active" ? "Brak aktywnych klientów" : "Pusto"}>
           {tab === "active" && (
-            <button className="btn" onClick={() => setAdding(true)}>
+            <button className="btn" onClick={() => openAddClient()}>
               Dodaj pierwszego klienta
             </button>
           )}
         </Empty>
       )}
 
-      {adding && <ClientForm onClose={() => setAdding(false)} />}
     </div>
   );
 }

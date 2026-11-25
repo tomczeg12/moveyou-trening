@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { useStore } from "./data/store";
+import { useDevice } from "../shared/device";
+import { AddClientModal, onOpenAddClient, openAddClient } from "./pages/AddClient";
 import { seedExercises, seedTemplate } from "../shared/domain/seed";
 import { defaultAvailability } from "../shared/domain/calendar";
 import { defaultOffers } from "../shared/domain/packages";
@@ -12,6 +15,7 @@ import { Exercises } from "./pages/Exercises";
 import { Calendar } from "./pages/Calendar";
 import { SessionMode } from "./pages/SessionMode";
 import { Packages } from "./pages/Packages";
+import { Trainers } from "./pages/Trainers";
 
 const NAV: { route: Route; label: string }[] = [
   { route: { page: "pulpit" }, label: "Pulpit" },
@@ -24,51 +28,111 @@ const NAV: { route: Route; label: string }[] = [
 
 const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page);
 
-export function App({ userEmail, onSignOut }: { userEmail: string | null; onSignOut?: () => void }) {
+/** Na telefonie w dolnym pasku są najczęstsze sekcje, reszta w „Więcej”. */
+const PHONE_TABS = ["pulpit", "kalendarz", "klienci", "plany"] as const;
+
+export function App({ userEmail, admin = false, onSignOut }: { userEmail: string | null; admin?: boolean; onSignOut?: () => void }) {
   const s = useStore();
   const route = useRoute();
+  const { layout } = useDevice();
+  const [adding, setAdding] = useState(false);
+  const [more, setMore] = useState(false);
+  const nav = admin ? [...NAV, { route: { page: "trenerzy" } as Route, label: "Trenerzy" }] : NAV;
   const toReview = s.logs.filter((l) => !l.reviewed && l.endedAt).length;
   const requests = s.sessions.filter((x) => x.status === "requested").length;
 
+  useEffect(() => onOpenAddClient(() => setAdding(true)), []);
+  useEffect(() => setMore(false), [route]);
+
   if (!s.ready) return <div className="boot">Ładuję dane…</div>;
 
+  const badge = (page: Route["page"]) =>
+    page === "pulpit" && toReview > 0 ? <span className="badge num">{toReview}</span> : page === "kalendarz" && requests > 0 ? <span className="badge num">{requests}</span> : null;
+  const phone = layout === "phone";
+  // tryb sesji na telefonie: pełny ekran bez nawigacji
+  const focus = phone && route.page === "sesja";
+
   return (
-    <div className="shell">
-      <aside className="side">
-        <a className="brand" href="#pulpit">
-          Move<b>you</b>
-          <small>Panel trenera</small>
-        </a>
-        <nav aria-label="Sekcje">
-          {NAV.map((n) => (
-            <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page ? "page" : undefined}>
-              {n.label}
-              {n.route.page === "pulpit" && toReview > 0 && <span className="badge num">{toReview}</span>}
-              {n.route.page === "kalendarz" && requests > 0 && <span className="badge num">{requests}</span>}
+    <div className={`shell ${phone ? "phone" : "wide"} ${focus ? "focus" : ""}`}>
+      {phone ? (
+        !focus && (
+          <header className="topbar">
+            <a className="brand" href="#pulpit">
+              Move<b>you</b>
             </a>
-          ))}
-          <a className="nav-app" href="../index.html">
-            Aplikacja →
-          </a>
-        </nav>
-        <div className="side-foot">
-          <a href="../index.html">
-            Aplikacja podopiecznego →
-          </a>
-          {userEmail && <span className="muted">{userEmail}</span>}
-          {onSignOut && (
-            <button className="link" onClick={onSignOut}>
-              Wyloguj
+            <button className="btn small" onClick={openAddClient}>
+              + Podopieczny
             </button>
-          )}
-        </div>
-      </aside>
+          </header>
+        )
+      ) : (
+        <aside className="side">
+          <a className="brand" href="#pulpit">
+            Move<b>you</b>
+            <small>Panel trenera</small>
+          </a>
+          <button className="btn block add-btn" onClick={openAddClient}>
+            + Podopieczny
+          </button>
+          <nav aria-label="Sekcje">
+            {nav.map((n) => (
+              <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page ? "page" : undefined}>
+                {n.label}
+                {badge(n.route.page)}
+              </a>
+            ))}
+          </nav>
+          <div className="side-foot">
+            <a href="../index.html">
+              Aplikacja podopiecznego →
+            </a>
+            {userEmail && <span className="muted">{userEmail}</span>}
+            {onSignOut && (
+              <button className="link" onClick={onSignOut}>
+                Wyloguj
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
       <main className="main">
         {s.repo.mode === "demo" && <DemoBanner />}
         {s.loadError && <div className="notice error">{s.loadError}</div>}
         {s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && <StarterPrompt />}
-        <Page route={route} />
+        <Page route={route} me={userEmail} admin={admin} />
       </main>
+      {phone && !focus && (
+        <nav className="bottombar" aria-label="Sekcje">
+          {nav.filter((n) => (PHONE_TABS as readonly string[]).includes(n.route.page)).map((n) => (
+            <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page && !more ? "page" : undefined}>
+              {n.label}
+              {badge(n.route.page)}
+            </a>
+          ))}
+          <button aria-current={more || !(PHONE_TABS as readonly string[]).includes(section(route)) ? "page" : undefined} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+            Więcej
+          </button>
+        </nav>
+      )}
+      {phone && more && (
+        <div className="sheet-bg" onClick={() => setMore(false)}>
+          <div className="sheet" role="dialog" aria-label="Więcej" onClick={(e) => e.stopPropagation()}>
+            {nav.filter((n) => !(PHONE_TABS as readonly string[]).includes(n.route.page)).map((n) => (
+              <a key={n.label} href={href(n.route)} onClick={() => setMore(false)}>
+                {n.label}
+              </a>
+            ))}
+            <a href="../index.html">Aplikacja podopiecznego →</a>
+            {userEmail && <span className="muted small">{userEmail}</span>}
+            {onSignOut && (
+              <button className="link" onClick={onSignOut}>
+                Wyloguj
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {adding && <AddClientModal onClose={() => setAdding(false)} />}
       <div className="toasts" aria-live="polite">
         {s.toasts.slice(-3).map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
@@ -80,8 +144,10 @@ export function App({ userEmail, onSignOut }: { userEmail: string | null; onSign
   );
 }
 
-function Page({ route }: { route: Route }) {
+function Page({ route, me, admin }: { route: Route; me: string | null; admin: boolean }) {
   switch (route.page) {
+    case "trenerzy":
+      return admin ? <Trainers me={me} /> : <Dashboard />;
     case "klienci":
       return <Clients />;
     case "klient":

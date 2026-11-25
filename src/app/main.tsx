@@ -4,8 +4,9 @@ import type { Session } from "@supabase/supabase-js";
 import { createCloudAthlete, createDemoAthlete } from "../shared/athlete";
 import { supabase } from "../shared/supabase";
 import { AthleteApp } from "./AthleteApp";
-import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "../shared/auth";
+import { saveRole, savedRole, sendEmailCode, signInWithGoogle, verifyEmailCode, type LoginRole } from "../shared/auth";
 import { registerServiceWorker } from "./util";
+import { startDeviceDetection } from "../shared/device";
 import "./app.css";
 
 function Root() {
@@ -30,13 +31,38 @@ function Root() {
   return <AthleteApp key={session?.user.id ?? "demo"} backend={backend} email={session?.user.email ?? null} onSignOut={sb ? () => void sb.auth.signOut() : undefined} demoSwitch={demoSwitch} />;
 }
 
-/** Logowanie podopiecznego: Google albo 6-cyfrowy kod z e-maila podanego trenerowi. */
+/** Adres z linku zaproszenia od trenera (…/?email=anna@example.com). */
+const invitedEmail = () => {
+  try {
+    return new URLSearchParams(location.search).get("email")?.trim().toLowerCase() ?? "";
+  } catch {
+    return "";
+  }
+};
+
+/** Panel trenera leży pod /panel/ obok aplikacji. */
+const panelUrl = () => new URL("./panel/", location.href.split("#")[0].split("?")[0]).href;
+
+/**
+ * Wspólne wejście: najpierw wybór „Podopieczny” albo „Trener”.
+ * Podopieczny zostaje w aplikacji, trener po zalogowaniu trafia do panelu
+ * (panel i tak wpuszcza tylko adresy z listy trenerów prowadzonej przez administratora).
+ */
 function Login() {
-  const [email, setEmail] = useState("");
+  const invited = invitedEmail();
+  const [role, setRole] = useState<LoginRole>(invited ? "client" : (savedRole() ?? "client"));
+  const [email, setEmail] = useState(invited);
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const trainer = role === "trainer";
+  const target = () => (trainer ? panelUrl() : location.href.split("#")[0]);
+  const pick = (r: LoginRole) => {
+    setRole(r);
+    saveRole(r);
+    setErr("");
+  };
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setErr("");
@@ -54,8 +80,27 @@ function Login() {
         <div className="brand big">
           Move<b>you</b>
         </div>
-        <p className="muted">Zaloguj się kontem Google albo adresem e-mail, który podałeś trenerowi.</p>
-        <button className="btn primary block" disabled={busy} onClick={() => run(signInWithGoogle)}>
+        <div className="seg role-pick" role="group" aria-label="Kim jesteś">
+          <button aria-pressed={!trainer} onClick={() => pick("client")}>
+            <strong>Podopieczny</strong>
+            <small>mój plan i treningi</small>
+          </button>
+          <button aria-pressed={trainer} onClick={() => pick("trainer")}>
+            <strong>Trener</strong>
+            <small>panel trenera</small>
+          </button>
+        </div>
+        {trainer ? (
+          <p className="muted">Panel jest tylko dla trenerów dodanych przez administratora studia. Zaloguj się swoim adresem trenera.</p>
+        ) : invited ? (
+          <p className="muted">
+            Trener zaprosił Cię do aplikacji. Zaloguj się adresem <b>{invited}</b>
+            {/@(gmail|googlemail)\.com$/.test(invited) ? " – najszybciej przez Google." : " – przez Google albo e-mailem."}
+          </p>
+        ) : (
+          <p className="muted">Zaloguj się kontem Google albo adresem e-mail, który podałeś trenerowi.</p>
+        )}
+        <button className="btn primary block" disabled={busy} onClick={() => run(() => signInWithGoogle(target()))}>
           Zaloguj przez Google
         </button>
         <div className="or">
@@ -67,20 +112,29 @@ function Login() {
             onSubmit={(e) => {
               e.preventDefault();
               void run(async () => {
-                await sendEmailCode(email);
+                await sendEmailCode(email, target());
                 setStep("code");
               });
             }}
           >
-            <input id="login-email" className="input" type="email" required autoComplete="email" placeholder="adres e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id="login-email" className="input" type="email" required autoComplete="email" placeholder={trainer ? "adres e-mail trenera" : "adres e-mail"} value={email} onChange={(e) => setEmail(e.target.value)} />
             <button className="btn ghost block" disabled={busy}>
               {busy ? "Wysyłam…" : "Wyślij link logowania"}
             </button>
           </form>
         ) : (
-          <form className="stack" onSubmit={(e) => (e.preventDefault(), void run(() => verifyEmailCode(email, code)))}>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await verifyEmailCode(email, code);
+                if (trainer) location.assign(panelUrl());
+              });
+            }}
+          >
             <p className="muted small">
-              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym telefonie. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
+              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym urządzeniu. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
             </p>
             <input id="login-code" className="input code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn primary block" disabled={busy}>
@@ -97,6 +151,7 @@ function Login() {
   );
 }
 
+startDeviceDetection();
 registerServiceWorker();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

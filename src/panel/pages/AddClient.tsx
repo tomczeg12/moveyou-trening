@@ -1,0 +1,292 @@
+import { useMemo, useState } from "react";
+import { useStore } from "../data/store";
+import { assignTemplate, todayISO, uid } from "../../shared/domain/plan";
+import { addDaysISO } from "../../shared/domain/packages";
+import type { Client, Id, Package, PackageOffer } from "../../shared/domain/types";
+import { Field, Modal } from "../components/ui";
+import { usePackages } from "../components/Packages";
+import { InviteActions } from "../components/Invite";
+import { parsePeople } from "../invite";
+import { go } from "../router";
+
+const NO = "";
+const osoby = (n: number) => (n === 1 ? "osobę" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "osoby" : "osób");
+
+function packageFromOffer(o: PackageOffer, clientId: Id): Package {
+  return {
+    id: uid(),
+    clientId,
+    name: o.name,
+    sessions: o.sessions,
+    kind: o.kind,
+    price: o.price,
+    purchasedAt: todayISO(),
+    validUntil: o.validDays ? addDaysISO(todayISO(), o.validDays) : null,
+    paid: false,
+    paidAt: null,
+    note: "",
+    status: "active",
+    createdAt: Date.now(),
+  };
+}
+
+const OPEN = "moveyou:dodaj-podopiecznego";
+/** Otwiera okno dodawania z dowolnego miejsca panelu (okno żyje w powłoce aplikacji). */
+export const openAddClient = () => window.dispatchEvent(new Event(OPEN));
+export function onOpenAddClient(cb: () => void) {
+  window.addEventListener(OPEN, cb);
+  return () => window.removeEventListener(OPEN, cb);
+}
+
+const blank = (): Client => ({ id: uid(), name: "", email: "", phone: "", goal: "", injuries: "", notes: "", status: "active", createdAt: Date.now() });
+
+/**
+ * Dodanie podopiecznego w jednym kroku: dane, plan z szablonu, pakiet z cennika,
+ * a na końcu gotowe zaproszenie (WhatsApp, SMS, e-mail, kod QR). Albo wiele osób naraz z wklejonej listy.
+ */
+export function AddClientModal({ onClose }: { onClose: () => void }) {
+  const s = useStore();
+  const { offers } = usePackages();
+  const templates = useMemo(() => s.programs.filter((p) => p.kind === "template").sort((a, b) => a.name.localeCompare(b.name, "pl")), [s.programs]);
+  const [mode, setMode] = useState<"one" | "many">("one");
+  const [c, setC] = useState<Client>(blank);
+  const [paste, setPaste] = useState("");
+  const [tpl, setTpl] = useState<Id>(templates[0]?.id ?? NO);
+  const [start, setStart] = useState(todayISO());
+  const [offer, setOffer] = useState<Id>(NO);
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<Client[] | null>(null);
+
+  const emails = useMemo(() => new Set(s.clients.map((x) => x.email.trim().toLowerCase()).filter(Boolean)), [s.clients]);
+  const dupOne = c.email.trim() && emails.has(c.email.trim().toLowerCase());
+  const people = useMemo(() => (mode === "many" ? parsePeople(paste) : []), [mode, paste]);
+  const seen = new Set<string>();
+  const rows = people.map((p) => {
+    const dup = p.email && (emails.has(p.email) || seen.has(p.email));
+    if (p.email) seen.add(p.email);
+    return { ...p, problem: p.problem ?? (dup ? "ten e-mail już jest" : undefined) };
+  });
+  const ok = rows.filter((r) => !r.problem);
+
+  const set = <K extends keyof Client>(k: K, v: Client[K]) => setC((x) => ({ ...x, [k]: v }));
+
+  async function create(list: Client[]) {
+    const template = templates.find((t) => t.id === tpl);
+    const o = offers.find((x) => x.id === offer);
+    setBusy(true);
+    try {
+      for (const client of list) {
+        await s.saveClient(client);
+        if (template) await s.saveProgram(assignTemplate(template, client.id, start));
+        if (o) await s.savePackage(packageFromOffer(o, client.id));
+      }
+      s.toast(list.length === 1 ? `Dodano: ${list[0].name}` : `Dodano ${list.length} ${osoby(list.length).replace("osobę", "osoba")}`);
+      setAdded(list);
+    } catch (e) {
+      s.toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const reset = () => {
+    setAdded(null);
+    setC(blank());
+    setPaste("");
+  };
+
+  if (added)
+    return (
+      <Modal title={added.length === 1 ? "Gotowe – zaproś do aplikacji" : `Dodano ${added.length} ${osoby(added.length).replace("osobę", "osoba")}`} onClose={onClose} wide={added.length > 1}>
+        {added.length === 1 ? (
+          <div className="stack">
+            <p className="muted small">
+              <b style={{ color: "var(--fg)" }}>{added[0].name}</b>
+              {added[0].email ? (
+                <> zaloguje się adresem {added[0].email} i od razu zobaczy plan. Wyślij zaproszenie:</>
+              ) : (
+                <> nie ma e-maila. Dopisz go w profilu, żeby klient mógł się zalogować. Zaproszenie możesz wysłać już teraz:</>
+              )}
+            </p>
+            <InviteActions client={added[0]} />
+          </div>
+        ) : (
+          <ul className="invite-list">
+            {added.map((x) => (
+              <li key={x.id}>
+                <div>
+                  <b>{x.name}</b>
+                  <span className="muted small">{x.email || "bez e-maila"}</span>
+                </div>
+                <InviteActions client={x} compact />
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="form-actions">
+          <button className="btn ghost" onClick={reset}>
+            Dodaj kolejne
+          </button>
+          {added.length === 1 ? (
+            <button
+              className="btn"
+              onClick={() => {
+                onClose();
+                go({ page: "klient", id: added[0].id });
+              }}
+            >
+              Profil klienta
+            </button>
+          ) : (
+            <button className="btn" onClick={onClose}>
+              Gotowe
+            </button>
+          )}
+        </div>
+      </Modal>
+    );
+
+  const planFields = (
+    <div className="grid2">
+      <Field label="Plan" hint={templates.length ? "Klient dostaje własną kopię szablonu" : "Brak szablonów – dodaj w zakładce Plany"}>
+        <select id="add-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>
+          <option value={NO}>Bez planu (przypiszę później)</option>
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} ({t.weeks} tyg.)
+            </option>
+          ))}
+        </select>
+      </Field>
+      {tpl ? (
+        <Field label="Start planu">
+          <input id="add-start" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+      ) : (
+        <span />
+      )}
+      <Field label="Pakiet sesji">
+        <select id="add-offer" value={offer} onChange={(e) => setOffer(e.target.value)}>
+          <option value={NO}>Bez pakietu</option>
+          {offers.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name} · {o.sessions} sesji · {o.price} zł
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  );
+
+  return (
+    <Modal title="Nowy podopieczny" onClose={onClose} wide={mode === "many"}>
+      <div className="seg-switch" role="tablist">
+        <button role="tab" aria-selected={mode === "one"} onClick={() => setMode("one")}>
+          Jedna osoba
+        </button>
+        <button role="tab" aria-selected={mode === "many"} onClick={() => setMode("many")}>
+          Kilka naraz
+        </button>
+      </div>
+
+      {mode === "one" ? (
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!c.name.trim()) return;
+            void create([{ ...c, name: c.name.trim(), email: c.email.trim().toLowerCase(), phone: c.phone.trim() }]);
+          }}
+        >
+          <Field label="Imię i nazwisko">
+            <input id="add-name" required autoFocus autoComplete="off" value={c.name} onChange={(e) => set("name", e.target.value)} />
+          </Field>
+          <div className="grid2">
+            <Field label="E-mail" hint={dupOne ? "Klient z tym adresem już jest na liście" : "Tym adresem klient zaloguje się w aplikacji"}>
+              <input id="add-email" type="email" inputMode="email" autoComplete="off" value={c.email} onChange={(e) => set("email", e.target.value)} />
+            </Field>
+            <Field label="Telefon" hint="Do zaproszenia przez WhatsApp lub SMS">
+              <input id="add-phone" type="tel" inputMode="tel" autoComplete="off" value={c.phone} onChange={(e) => set("phone", e.target.value)} />
+            </Field>
+          </div>
+          {planFields}
+          <details className="more">
+            <summary>Cel, kontuzje, notatki</summary>
+            <div className="form">
+              <Field label="Cel">
+                <input id="add-goal" value={c.goal} placeholder="np. siła i sylwetka, 2 treningi w tygodniu" onChange={(e) => set("goal", e.target.value)} />
+              </Field>
+              <Field label="Kontuzje i ograniczenia" hint="Dane o zdrowiu: widoczne tylko dla trenera">
+                <textarea id="add-injuries" rows={2} value={c.injuries} onChange={(e) => set("injuries", e.target.value)} />
+              </Field>
+              <Field label="Notatki trenera" hint="Niewidoczne dla klienta">
+                <textarea id="add-notes" rows={2} value={c.notes} onChange={(e) => set("notes", e.target.value)} />
+              </Field>
+            </div>
+          </details>
+          <div className="form-actions">
+            <button type="button" className="btn ghost" onClick={onClose}>
+              Anuluj
+            </button>
+            <button className="btn" disabled={busy || !c.name.trim()}>
+              {busy ? "Zapisuję…" : "Dodaj i zaproś"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!ok.length) return;
+            void create(ok.map((p) => ({ ...blank(), id: uid(), name: p.name, email: p.email, phone: p.phone })));
+          }}
+        >
+          <Field label="Lista osób" hint="Jedna osoba w wierszu: imię i nazwisko, e-mail, telefon. Możesz wkleić kolumny z Excela.">
+            <textarea
+              id="add-paste"
+              rows={6}
+              autoFocus
+              placeholder={"Anna Nowak, anna@example.com, 600 100 200\nPiotr Zieliński, piotr@example.com"}
+              value={paste}
+              onChange={(e) => setPaste(e.target.value)}
+            />
+          </Field>
+          {rows.length > 0 && (
+            <div className="table-wrap">
+              <table className="table compact">
+                <thead>
+                  <tr>
+                    <th>Imię i nazwisko</th>
+                    <th>E-mail</th>
+                    <th>Telefon</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.line} className={r.problem ? "bad-row" : ""}>
+                      <td>{r.name || <span className="muted">–</span>}</td>
+                      <td>{r.email || <span className="muted">brak</span>}</td>
+                      <td className="num">{r.phone || <span className="muted">–</span>}</td>
+                      <td className="small">{r.problem ? <span className="warn-text">pominę: {r.problem}</span> : <span className="muted">ok</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {planFields}
+          <div className="form-actions">
+            <button type="button" className="btn ghost" onClick={onClose}>
+              Anuluj
+            </button>
+            <button className="btn" disabled={busy || !ok.length}>
+              {busy ? "Zapisuję…" : ok.length ? `Dodaj ${ok.length} ${osoby(ok.length)}` : "Dodaj"}
+            </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}

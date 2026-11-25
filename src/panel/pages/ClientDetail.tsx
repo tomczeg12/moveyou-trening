@@ -1,3 +1,4 @@
+import { InviteActions } from "../components/Invite";
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import {
@@ -352,10 +353,6 @@ function AssignModal({ client, onClose }: { client: Client; onClose: () => void 
 
 /** Status połączenia klienta z aplikacją i instrukcja zaproszenia. */
 function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; onEdit: () => void }) {
-  const s = useStore();
-  const appUrl = new URL("../", location.href).href.split("#")[0];
-  const [copied, setCopied] = useState(false);
-  const invite = `Cześć! Twój plan treningowy jest w aplikacji MOVEYOU: ${appUrl} . Zaloguj się adresem ${client.email || "[e-mail]"} (dostaniesz link na maila, bez hasła). Na telefonie dodaj stronę do ekranu głównego.`;
   return (
     <section className="card">
       <h2>Aplikacja klienta</h2>
@@ -375,22 +372,7 @@ function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; on
           <p className="muted small">
             Klient jeszcze się nie zalogował. Wyślij mu zaproszenie. Po zalogowaniu adresem <b>{client.email}</b> konto połączy się samo.
           </p>
-          <div className="actions">
-            <button
-              className="btn small"
-              onClick={() =>
-                navigator.clipboard?.writeText(invite).then(
-                  () => {
-                    setCopied(true);
-                    s.toast("Skopiowano zaproszenie");
-                  },
-                  () => s.toast("Przeglądarka zablokowała kopiowanie", "error"),
-                )
-              }
-            >
-              {copied ? "Skopiowano" : "Kopiuj zaproszenie"}
-            </button>
-          </div>
+          <InviteActions client={client} />
         </div>
       ) : (
         <div className="stack">

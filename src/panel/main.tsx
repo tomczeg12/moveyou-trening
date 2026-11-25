@@ -6,7 +6,8 @@ import { createLocalRepo } from "../shared/local";
 import { StoreProvider } from "./data/store";
 import { createSupabaseRepo, supabase } from "../shared/supabase";
 import { Login, NotTrainer } from "./pages/Login";
-import { isTrainer } from "../shared/auth";
+import { isAdmin, isTrainer } from "../shared/auth";
+import { startDeviceDetection } from "../shared/device";
 import "./styles.css";
 
 function Root() {
@@ -22,13 +23,16 @@ function Root() {
 
   // w trybie chmury panel jest tylko dla adresów z listy trenerów (migracja 0006)
   const [trainer, setTrainer] = useState<boolean | undefined>(sb ? undefined : true);
+  const [admin, setAdmin] = useState(false);
   const [checkError, setCheckError] = useState("");
   useEffect(() => {
     if (!sb || !session) return;
     setTrainer(undefined);
+    setAdmin(false);
     isTrainer()
       .then(setTrainer)
       .catch((e: Error) => setCheckError(e.message));
+    void isAdmin().then(setAdmin);
   }, [sb, session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const repo = useMemo(() => {
@@ -45,11 +49,12 @@ function Root() {
   if (!repo) return null;
   return (
     <StoreProvider repo={repo} key={session?.user.id ?? "demo"}>
-      <App userEmail={session?.user.email ?? null} onSignOut={sb ? () => sb.auth.signOut() : undefined} />
+      <App userEmail={session?.user.email ?? null} admin={admin} onSignOut={sb ? () => sb.auth.signOut() : undefined} />
     </StoreProvider>
   );
 }
 
+startDeviceDetection();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />

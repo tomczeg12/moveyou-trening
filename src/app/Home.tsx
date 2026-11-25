@@ -46,8 +46,8 @@ export function Home() {
   };
 
   return (
-    <>
-      <div className="hero">
+    <div className="home">
+      <div className="hero h-side">
         <div className="eyebrow">{notStarted ? "Plan startuje" : "Tydzień planu"}</div>
         <div className="weekrow">
           {notStarted ? (
@@ -91,7 +91,7 @@ export function Home() {
       </div>
 
       {act && (
-        <section>
+        <section className="h-main">
           <div className="resume">
             <div>
               <strong>Trening w toku</strong>
@@ -107,7 +107,7 @@ export function Home() {
       <NextSession />
 
       {lastComment && (
-        <section>
+        <section className="h-side">
           <div className="card coach">
             <div className="eyebrow">Od trenera · {fmtDay(lastComment.startedAt)}</div>
             <p>{lastComment.trainerComment}</p>
@@ -115,7 +115,7 @@ export function Home() {
         </section>
       )}
 
-      <section className="stack">
+      <section className="stack h-main h-train">
         {program.trainings.length > 1 && (
           <div className="seg" role="group" aria-label="Wybierz trening" style={{ gridTemplateColumns: `repeat(${Math.min(3, program.trainings.length)}, 1fr)` }}>
             {program.trainings.map((t) => (
@@ -176,7 +176,7 @@ export function Home() {
         )}
       </section>
 
-      <section>
+      <section className="h-side">
         <details className="rules">
           <summary>Jak czytać plan</summary>
           <ul>
@@ -194,7 +194,7 @@ export function Home() {
           </ul>
         </details>
       </section>
-    </>
+    </div>
   );
 }
 
@@ -203,7 +203,7 @@ function NextSession() {
   const next = upcoming(app.data.sessions, Date.now())[0];
   if (!next) return null;
   return (
-    <section>
+    <section className="h-side">
       <button className="card next-sess" onClick={() => app.go("sessions")}>
         <span className="eyebrow">Najbliższa sesja z trenerem</span>
         <b className="num">{fmtSessionDate(next.start)}</b>

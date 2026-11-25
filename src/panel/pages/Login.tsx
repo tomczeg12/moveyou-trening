@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
+import { saveRole, sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
 
-/** Logowanie trenera: Google albo 6-cyfrowy kod z e-maila. */
+/** Logowanie trenera: Google albo kod z e-maila. Wybór „Podopieczny” przenosi do aplikacji. */
 export function Login() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -28,7 +28,20 @@ export function Login() {
           Move<b>you</b>
           <small>Panel trenera</small>
         </div>
-        <button className="btn block google" disabled={busy} onClick={() => run(signInWithGoogle)}>
+        <div className="seg-switch" role="group" aria-label="Kim jesteś">
+          <button
+            aria-pressed={false}
+            onClick={() => {
+              saveRole("client");
+              location.assign("../");
+            }}
+          >
+            Podopieczny
+          </button>
+          <button aria-pressed>Trener</button>
+        </div>
+        <p className="muted small">Panel jest tylko dla trenerów dodanych przez administratora studia.</p>
+        <button className="btn block google" disabled={busy} onClick={() => (saveRole("trainer"), run(() => signInWithGoogle()))}>
           Zaloguj przez Google
         </button>
         <div className="or">
@@ -71,7 +84,6 @@ export function Login() {
           </form>
         )}
         {error && <p className="error-text">{error}</p>}
-        <p className="muted small">Panel jest dostępny tylko dla adresów z listy trenerów studia.</p>
       </div>
     </div>
   );
@@ -89,7 +101,7 @@ export function NotTrainer({ email, onSignOut }: { email: string; onSignOut: () 
         <p>
           Konto <b>{email}</b> nie ma dostępu do panelu trenera.
         </p>
-        <p className="muted small">Właściciel studia dopisuje trenerów do listy w bazie. Jeśli jesteś podopiecznym, Twój plan jest w aplikacji.</p>
+        <p className="muted small">Trenerów dodaje administrator studia. Jeśli jesteś podopiecznym, Twój plan jest w aplikacji.</p>
         <a className="btn block" href="../index.html">
           Przejdź do aplikacji
         </a>

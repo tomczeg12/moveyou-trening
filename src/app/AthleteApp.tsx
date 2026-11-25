@@ -1,3 +1,5 @@
+import { isTrainer, saveRole } from "../shared/auth";
+import { useDevice } from "../shared/device";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEMO_KEY } from "../shared/local";
 import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
@@ -272,6 +274,7 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
               </button>
             )}
           </div>
+          <TrainerHint />
         </div>
       </Shell>
     );
@@ -302,16 +305,59 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
   );
 }
 
+/** Trener zalogowany w aplikacji podopiecznego (bez własnego planu): skrót do panelu. */
+function TrainerHint() {
+  const [trainer, setTrainer] = useState(false);
+  useEffect(() => {
+    void isTrainer()
+      .then(setTrainer)
+      .catch(() => undefined);
+  }, []);
+  if (!trainer) return null;
+  return (
+    <p className="muted" style={{ marginTop: 16 }}>
+      To konto trenera.{" "}
+      <a href="./panel/" onClick={() => saveRole("trainer")}>
+        Przejdź do panelu trenera →
+      </a>
+    </p>
+  );
+}
+
+const TABS = [
+  ["home", "Trening"],
+  ["sessions", "Sesje"],
+  ["stats", "Statystyki"],
+  ["history", "Historia"],
+] as const;
+
+/**
+ * Telefon: nagłówek u góry i zakładki na dole ekranu (pod kciukiem).
+ * Komputer: zakładki w nagłówku, szersza strona, a ekran treningu wyśrodkowany.
+ */
 function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactNode; sync: "ok" | "busy" | "offline"; queue?: number; demo?: boolean; hideTabs?: boolean }) {
   const ctx = useContext(Ctx);
+  const { layout } = useDevice();
+  const wide = layout === "wide";
   const label = demo ? "Tryb demo" : sync === "busy" ? "Wysyłam…" : queue ? `Czeka na wysłanie (${queue})` : "Zapisano";
+  const current = (v: (typeof TABS)[number][0]) => (ctx?.view === v || (v === "home" && ctx?.view === "finish") ? "page" : "false");
+  const view = ctx?.view ?? "home";
   return (
     <>
-      <div className="wrap">
+      <div className={`wrap ${wide ? `wide v-${view}` : ""}`}>
         <header className="top">
           <div className="brand">
             Move<b>you</b>
           </div>
+          {wide && ctx && !hideTabs && (
+            <nav className="topnav" aria-label="Sekcje">
+              {TABS.map(([v, l]) => (
+                <button key={v} aria-current={current(v)} onClick={() => ctx.go(v)}>
+                  {l}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className={`sync ${demo ? "" : sync === "ok" && !queue ? "ok" : sync === "busy" ? "busy" : "err"}`} role="status">
             <i />
             <span>{label}</span>
@@ -319,18 +365,11 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
         </header>
         <main>{children}</main>
       </div>
-      {ctx && !hideTabs && (
+      {ctx && !hideTabs && !wide && (
         <nav className="tabs" aria-label="Sekcje">
           <div>
-            {(
-              [
-                ["home", "Trening"],
-                ["sessions", "Sesje"],
-                ["stats", "Statystyki"],
-                ["history", "Historia"],
-              ] as const
-            ).map(([v, l]) => (
-              <button key={v} aria-current={ctx.view === v || (v === "home" && ctx.view === "finish") ? "page" : "false"} onClick={() => ctx.go(v)}>
+            {TABS.map(([v, l]) => (
+              <button key={v} aria-current={current(v)} onClick={() => ctx.go(v)}>
                 {l}
               </button>
             ))}

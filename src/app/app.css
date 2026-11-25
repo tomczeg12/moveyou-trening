@@ -355,3 +355,30 @@ main > section:first-child { padding-top: 22px; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .input.code { font-family: var(--display); font-size: 34px; letter-spacing: .3em; text-align: center; }
+.role-pick button{min-height:76px}
+
+/* ---- komputer i tablet poziomo (html[data-layout="wide"], rozpoznanie w src/shared/device.ts) ---- */
+.topnav{display:flex;gap:4px;margin-left:auto;margin-right:24px}
+.topnav button{padding:10px 14px;font-size:11px;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);position:relative}
+.topnav button:hover{color:var(--fg)}
+.topnav button[aria-current="page"]{color:var(--fg)}
+.topnav button[aria-current="page"]::after{content:"";position:absolute;left:14px;right:14px;bottom:2px;height:1px;background:var(--accent)}
+.wrap.wide{max-width:1140px;padding-left:32px;padding-right:32px;padding-bottom:64px}
+.wrap.wide .top{padding-block:22px 18px}
+.wrap.wide .brand{font-size:28px}
+/* trening, podsumowanie, historia, sesje: jedna kolumna na środku, żeby wiersze nie były za długie */
+.wrap.wide.v-workout main,.wrap.wide.v-finish main,.wrap.wide.v-history main,.wrap.wide.v-sessions main{max-width:680px;margin:0 auto}
+/* ekran główny: po lewej dzisiejszy trening, po prawej tydzień planu, sesja, komentarz trenera */
+.wrap.wide .home{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);column-gap:56px;grid-auto-flow:row dense;align-items:start}
+.wrap.wide .home>.h-main{grid-column:1}
+.wrap.wide .home>.h-side{grid-column:2}
+.wrap.wide .home>.h-train{grid-row:span 6}
+.wrap.wide .home>.hero{padding-top:30px}
+.wrap.wide .home .weekbig{font-size:120px}
+/* statystyki: nagłówek z kafelkami na całą szerokość, reszta w dwóch kolumnach */
+.wrap.wide .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;align-items:start}
+.wrap.wide .stats>.s-head{grid-column:1/-1}
+.wrap.wide .stats .tiles{grid-template-columns:repeat(4,1fr)}
+html[data-layout="wide"] .login{max-width:440px;margin:0 auto}
+/* mysz zamiast palca: wyraźne podświetlenie przycisków */
+html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}

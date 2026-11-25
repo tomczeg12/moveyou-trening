@@ -1,3 +1,4 @@
+import { openAddClient } from "./AddClient";
 import { useStore } from "../data/store";
 import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume } from "../../shared/domain/plan";
 import { ProgressionRow } from "../components/Progression";
@@ -49,12 +50,12 @@ export function Dashboard() {
           <h1>Dzisiaj</h1>
         </div>
         <div className="actions">
-          <a className="btn ghost" href="#klienci">
-            Klienci
-          </a>
-          <a className="btn" href="#plany">
+          <a className="btn ghost" href="#plany">
             Plany
           </a>
+          <button className="btn" onClick={openAddClient}>
+            + Podopieczny
+          </button>
         </div>
       </header>
 
