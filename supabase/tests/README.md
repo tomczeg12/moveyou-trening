@@ -12,6 +12,7 @@ psql -d mtest -f supabase/tests/10_dostep.sql   # każdy test wypisuje „OK …
 psql -d mtest -f supabase/tests/20_administrator.sql   # administrator, trener, podopieczny, konto spoza listy
 psql -d mtest -f supabase/tests/30_para.sql            # pakiety i sesje w parze
 psql -d mtest -f supabase/tests/40_biblioteka.sql      # wspólna biblioteka planów
+psql -d mtest -f supabase/tests/50_stale_terminy.sql   # stałe terminy i odwoływanie
 ```
 
 Testy zakładają czystą bazę (przed ponownym uruchomieniem: `dropdb mtest && createdb mtest`).

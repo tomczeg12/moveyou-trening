@@ -1,6 +1,6 @@
-import type { Availability, Client, Exercise, Id, Package, Program, Session, WorkoutLog } from "./domain/types";
+import type { Availability, Client, Exercise, Id, Package, Program, Session, SessionSeries, WorkoutLog } from "./domain/types";
 
-export type Collection = "exercises" | "clients" | "programs" | "logs" | "sessions" | "settings" | "packages";
+export type Collection = "exercises" | "clients" | "programs" | "logs" | "sessions" | "settings" | "packages" | "series";
 
 export interface Doc {
   id: Id;
@@ -15,6 +15,8 @@ export interface Snapshot {
   /** Ustawienia trenera; dziś jeden dokument: godziny pracy i zasady rezerwacji. */
   settings: Availability[];
   packages: Package[];
+  /** Stałe terminy (cotygodniowe sesje). */
+  series: SessionSeries[];
 }
 
 /** Wspólny interfejs dla trybu demo (przeglądarka) i chmury (Supabase). */
@@ -26,4 +28,4 @@ export interface Repo {
   remove(col: Collection, id: Id): Promise<void>;
 }
 
-export const emptySnapshot = (): Snapshot => ({ exercises: [], clients: [], programs: [], logs: [], sessions: [], settings: [], packages: [] });
+export const emptySnapshot = (): Snapshot => ({ exercises: [], clients: [], programs: [], logs: [], sessions: [], settings: [], packages: [], series: [] });

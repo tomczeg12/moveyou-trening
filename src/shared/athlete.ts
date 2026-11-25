@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { activeProgram, logsFor, uid } from "./domain/plan";
 import { canCancel, defaultAvailability, freeSlots } from "./domain/calendar";
 import { isMember, sessionPeople } from "./domain/packages";
-import type { Availability, Exercise, Id, Package, Program, Session, WorkoutLog } from "./domain/types";
+import type { Availability, Exercise, Id, Package, Program, Session, SessionSeries, WorkoutLog } from "./domain/types";
+import { toLocal, toMs } from "./domain/calendar";
 import { createLocalRepo } from "./local";
 
 export interface AthleteData {
@@ -17,6 +18,8 @@ export interface AthleteData {
   availability: Availability;
   /** Pakiety klienta (saldo liczy się z jego sesji). */
   packages: Package[];
+  /** Stałe terminy klienta (także w parze). */
+  series: SessionSeries[];
 }
 
 export type AthleteLoad = { kind: "ok"; data: AthleteData } | { kind: "unlinked"; email: string } | { kind: "no-clients" };
@@ -36,8 +39,15 @@ export interface AthleteBackend {
   deleteLog(id: Id): Promise<void>;
   /** Prośba o termin sesji (trener ją potwierdza). */
   requestSession(start: string, durationMin: number, note: string): Promise<void>;
-  /** Odwołanie sesji przez klienta (najpóźniej cancelHours przed). */
+  /**
+   * Odwołanie sesji przez klienta: ponad cancelHours przed za darmo, później płatne (jak nieobecność).
+   * Sesja w parze: osoba odwołuje tylko siebie.
+   */
   cancelSession(id: Id): Promise<void>;
+  /** Prośba o stały termin (co tydzień ten dzień i godzina); trener potwierdza w panelu. */
+  requestSeries(weekday: number, time: string, durationMin: number, note: string): Promise<void>;
+  /** Zakończenie własnego stałego terminu (albo wycofanie prośby). */
+  endSeries(id: Id): Promise<void>;
 }
 
 /** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
@@ -96,6 +106,7 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
           busy: s.sessions.map(({ start, durationMin, status }) => ({ start, durationMin, status })),
           availability: s.settings.find((x) => x.id === "availability") ?? defaultAvailability(),
           packages: s.packages.filter((x) => isMember(x, client.id)),
+          series: s.series.filter((x) => x.clientId === client.id || (x.partnerIds ?? []).includes(client.id)),
         },
       };
     },
@@ -124,9 +135,41 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
       const s = await repo.loadAll();
       const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
       const x = s.sessions.find((q) => q.id === id);
-      if (!x) throw new Error("Nie ma takiej sesji.");
-      if (!canCancel(x, Date.now(), av.cancelHours)) throw new Error(`Sesję można odwołać najpóźniej ${av.cancelHours} h przed. Napisz do trenera.`);
-      await repo.save("sessions", { ...x, status: "cancelled", updatedAt: Date.now() });
+      const me = picked() ?? s.clients.find((c) => c.status === "active" && activeProgram(s.programs, c.id))?.id;
+      if (!x || !me || !sessionPeople(x).includes(me)) throw new Error("Nie ma takiej sesji.");
+      if (["cancelled", "done", "no-show"].includes(x.status)) throw new Error("Tej sesji nie można już odwołać");
+      if (toMs(x.start) <= Date.now()) throw new Error("Sesja już się zaczęła. Napisz do trenera.");
+      const late = x.status !== "requested" && !canCancel(x, Date.now(), av.cancelHours);
+      const now = Date.now();
+      const people = sessionPeople(x);
+      if (people.length > 1 && x.status !== "requested") {
+        const absent = [...new Set([...(x.absentIds ?? []), me])];
+        const lateIds = late ? [...new Set([...(x.lateCancelIds ?? []), me])] : x.lateCancelIds;
+        const all = people.every((p) => absent.includes(p));
+        await repo.save("sessions", { ...x, absentIds: absent, lateCancelIds: lateIds, ...(all ? { status: "cancelled" as const, cancelledBy: "client" as const, cancelledAt: now, lateCancel: !!lateIds?.length } : {}), updatedAt: now });
+        return;
+      }
+      await repo.save("sessions", { ...x, status: "cancelled", cancelledBy: "client", cancelledAt: now, lateCancel: late, updatedAt: now });
+    },
+    async requestSeries(weekday, time, durationMin, note) {
+      const s = await repo.loadAll();
+      const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+      const me = picked() ?? s.clients.find((c) => c.status === "active" && activeProgram(s.programs, c.id))?.id;
+      if (!me) throw new Error("Brak klienta");
+      if (!av.selfBooking) throw new Error("Trener nie przyjmuje próśb o termin w aplikacji.");
+      const today = toLocal(Date.now()).slice(0, 10);
+      const sr: SessionSeries = { id: uid(), clientId: me, weekday, time, durationMin, kind: "1:1", status: "requested", startDate: today, endDate: null, note: note.trim(), createdBy: "client", createdAt: Date.now(), updatedAt: Date.now() };
+      await repo.save("series", sr);
+    },
+    async endSeries(id) {
+      const s = await repo.loadAll();
+      const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+      const sr = s.series.find((x) => x.id === id);
+      if (!sr) throw new Error("Nie znaleziono stałego terminu");
+      const now = Date.now();
+      await repo.save("series", { ...sr, status: "ended", endDate: toLocal(now).slice(0, 10), endedBy: "client", updatedAt: now });
+      for (const x of s.sessions.filter((q) => q.seriesId === id && (q.status === "confirmed" || q.status === "requested") && canCancel(q, now, av.cancelHours)))
+        await repo.save("sessions", { ...x, status: "cancelled", cancelledBy: "client", cancelledAt: now, lateCancel: false, updatedAt: now });
     },
   };
 }
@@ -144,7 +187,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const me = ((claim.data ?? []) as { id: string; name: string }[])[0];
       if (!me) return { kind: "unlinked", email };
       // sesje i pakiety: własne oraz wspólne w parze (druga osoba jest w data.partnerIds)
-      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages] = await Promise.all([
+      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries] = await Promise.all([
         sb.from("programs").select("id, data").eq("client_id", me.id),
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
@@ -154,8 +197,10 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
         sb.rpc("trainer_availability"),
         sb.from("packages").select("id, data").eq("client_id", me.id),
         sb.from("packages").select("id, data").contains("data->partnerIds", [me.id]),
+        sb.from("session_series").select("id, data").eq("client_id", me.id),
+        sb.from("session_series").select("id, data").contains("data->partnerIds", [me.id]),
       ]);
-      for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
+      for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);
       const progs = map<Program>(programs.data);
       return {
@@ -169,6 +214,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
           busy: ((busy.data ?? []) as { start: string; duration_min: number }[]).map((b) => ({ start: b.start, durationMin: b.duration_min, status: "confirmed" as const })),
           availability: (avail.data as Availability | null) ?? defaultAvailability(),
           packages: map<Package>([...(packages.data ?? []), ...(pairPackages.data ?? [])]),
+          series: map<SessionSeries>([...(series.data ?? []), ...(pairSeries.data ?? [])]),
         },
       };
     },
@@ -192,6 +238,14 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     },
     async cancelSession(id) {
       const { error } = await sb.rpc("cancel_my_session", { p_id: id });
+      if (error) throw new Error(error.message);
+    },
+    async requestSeries(weekday, time, durationMin, note) {
+      const { error } = await sb.rpc("request_series", { p_id: uid(), p_weekday: weekday, p_time: time, p_duration: durationMin, p_note: note.trim() });
+      if (error) throw new Error(error.message);
+    },
+    async endSeries(id) {
+      const { error } = await sb.rpc("end_my_series", { p_id: id });
       if (error) throw new Error(error.message);
     },
   };

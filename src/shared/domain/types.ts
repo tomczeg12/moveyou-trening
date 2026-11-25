@@ -131,6 +131,39 @@ export interface Session {
   partnerIds?: Id[];
   /** Sesja w parze: osoby, których nie było (sesja zeszła z pakietu raz, u nich widać nieobecność). */
   absentIds?: Id[];
+  /** Sesja ze stałego terminu (id serii). */
+  seriesId?: Id;
+  /** Kto odwołał i kiedy (powiadomienie dla drugiej strony). */
+  cancelledBy?: "client" | "trainer";
+  cancelledAt?: number;
+  /** Odwołanie później niż cancelHours przed: sesja schodzi z pakietu (jak nieobecność). */
+  lateCancel?: boolean;
+  /** Sesja w parze: osoby, które odwołały się później niż cancelHours przed. */
+  lateCancelIds?: Id[];
+  updatedAt: number;
+}
+
+/** Stały termin: co tydzień ten sam dzień i godzina. Sesje powstają z niego automatycznie, od razu potwierdzone. */
+export interface SessionSeries {
+  id: Id;
+  clientId: Id;
+  /** Para: druga osoba (sesje w parze). */
+  partnerIds?: Id[];
+  /** Dzień tygodnia 1 (pon) … 7 (niedz). */
+  weekday: number;
+  /** "HH:mm" */
+  time: string;
+  durationMin: number;
+  kind: SessionKind;
+  /** requested = prośba klienta, active = obowiązuje, ended = zakończony, rejected = odrzucona prośba. */
+  status: "requested" | "active" | "ended" | "rejected";
+  /** Od kiedy (YYYY-MM-DD) i do kiedy włącznie (null = bez końca). */
+  startDate: string;
+  endDate: string | null;
+  note: string;
+  createdBy: "trainer" | "client";
+  endedBy?: "trainer" | "client";
+  createdAt: number;
   updatedAt: number;
 }
 

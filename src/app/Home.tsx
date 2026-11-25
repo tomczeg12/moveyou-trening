@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { itemLabel, parseDate, variantForWeek } from "../shared/domain/plan";
 import { planWeek, useApp, weekItems } from "./AthleteApp";
 import { fmtDay, fmtKg, fmtT, notifyState, notifyStateAsync, requestNotify } from "./util";
-import { fmtSessionDate, kindLabel, statusLabel, upcoming } from "../shared/domain/calendar";
+import { fmtSessionDate, kindLabel, statusLabel, toMs, upcoming } from "../shared/domain/calendar";
+import { seriesLabel } from "../shared/domain/series";
 
 const reserveText = (rir: string) => `${rir.replace("-", "–")} powt.`;
 
@@ -107,6 +108,7 @@ export function Home() {
         </section>
       )}
 
+      <TermChanges />
       <NextSession />
 
       {lastComment && (
@@ -212,6 +214,69 @@ function NextSession() {
         <b className="num">{fmtSessionDate(next.start)}</b>
         <span className="muted small">{next.status === "confirmed" ? kindLabel(next.kind) : statusLabel(next.status)}</span>
       </button>
+    </section>
+  );
+}
+
+const SEEN_KEY = "moveyou-seen-changes";
+const loadSeen = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Zmiany od trenera (zamiast powiadomień push): odwołane przez trenera sesje i decyzje o stałym terminie
+ * z ostatnich 14 dni. Znikają po „OK, widzę”.
+ */
+function TermChanges() {
+  const app = useApp();
+  const [seen, setSeen] = useState<string[]>(loadSeen);
+  const since = Date.now() - 14 * 864e5;
+  const items = [
+    ...app.data.sessions
+      .filter((x) => x.cancelledBy === "trainer" && (x.cancelledAt ?? 0) >= since && toMs(x.start) >= Date.now() - 864e5)
+      .map((x) => ({ key: `c:${x.id}:${x.cancelledAt}`, text: `Trener odwołał sesję ${fmtSessionDate(x.start)}.` })),
+    ...app.data.series
+      .filter((r) => r.createdBy === "client" && r.updatedAt >= since && (r.status === "active" || r.status === "rejected"))
+      .map((r) => ({
+        key: `s:${r.id}:${r.status}`,
+        text: r.status === "active" ? `Trener potwierdził Twój stały termin: ${seriesLabel(r)}. Sesje są już w kalendarzu.` : `Trener nie przyjął prośby o stały termin ${seriesLabel(r)}. Napisz do niego.`,
+      })),
+    ...app.data.series
+      .filter((r) => r.status === "ended" && r.endedBy === "trainer" && r.updatedAt >= since)
+      .map((r) => ({ key: `e:${r.id}`, text: `Trener zakończył stały termin ${seriesLabel(r)}.` })),
+  ].filter((i) => !seen.includes(i.key));
+  if (!items.length) return null;
+  const ok = () => {
+    const next = [...seen, ...items.map((i) => i.key)].slice(-200);
+    setSeen(next);
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+    } catch {
+      /* bez pamięci: komunikat wróci po odświeżeniu */
+    }
+  };
+  return (
+    <section className="h-side">
+      <div className="card changes">
+        <div className="eyebrow">Zmiany w terminach</div>
+        <ul>
+          {items.map((i) => (
+            <li key={i.key}>{i.text}</li>
+          ))}
+        </ul>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="btn small primary" onClick={() => app.go("sessions")}>
+            Moje sesje
+          </button>
+          <button className="btn small ghost" onClick={ok}>
+            OK, widzę
+          </button>
+        </div>
+      </div>
     </section>
   );
 }

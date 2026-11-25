@@ -24,6 +24,7 @@ import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
 import { isMember, pairPartners, sessionPeople, withPair } from "../../shared/domain/packages";
 import { namesOf, sessionWho } from "../names";
+import { isoWeekday, SERIES_WEEKS, seriesLabel } from "../../shared/domain/series";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
@@ -51,6 +52,8 @@ export function Calendar() {
   const h0 = Math.floor(Math.min(6 * 60, ...starts) / 60);
   const h1 = Math.ceil(Math.max(22 * 60, ...ends) / 60);
   const requests = s.sessions.filter((x) => x.status === "requested").sort((a, b) => a.start.localeCompare(b.start));
+  const seriesRequests = s.series.filter((x) => x.status === "requested");
+  const activeSeries = s.series.filter((x) => x.status === "active").sort((a, b) => a.weekday - b.weekday || a.time.localeCompare(b.time));
   const today = toLocal(Date.now()).slice(0, 10);
 
   const newAt = (date: string, minute: number) =>
@@ -84,10 +87,34 @@ export function Calendar() {
         </div>
       </header>
 
-      {requests.length > 0 && (
+      {(requests.length > 0 || seriesRequests.length > 0) && (
         <section className="card requests">
           <h2>Prośby o termin</h2>
           <ul className="rows">
+            {seriesRequests.map((r) => (
+              <li key={r.id} className="row-link static">
+                <span>
+                  <b>{clientName(r.clientId)}</b> <span className="muted">· stały termin {seriesLabel(r)}</span>
+                  {r.note && <span className="muted small"> · „{r.note}”</span>}
+                </span>
+                <span className="actions">
+                  <button
+                    className="btn small"
+                    onClick={() => {
+                      const partners = r.kind === "konsultacja" ? [] : pairPartners(s.packages, r.clientId, today);
+                      void s
+                        .saveSeries({ ...r, status: "active", ...(partners.length ? { kind: "para" as const, partnerIds: partners } : {}) })
+                        .then(() => s.toast(`Potwierdzono stały termin ${seriesLabel(r)}`));
+                    }}
+                  >
+                    Potwierdź
+                  </button>
+                  <button className="btn ghost small" onClick={() => void s.saveSeries({ ...r, status: "rejected" }).then(() => s.toast("Odrzucono prośbę o stały termin"))}>
+                    Odrzuć
+                  </button>
+                </span>
+              </li>
+            ))}
             {requests.map((r) => (
               <li key={r.id} className="row-link static">
                 <span>
@@ -106,6 +133,26 @@ export function Calendar() {
             ))}
           </ul>
         </section>
+      )}
+
+      {activeSeries.length > 0 && (
+        <details className="card series-list">
+          <summary>
+            <h2>Stałe terminy</h2>
+            <span className="muted small">{activeSeries.length} · sesje tworzą się same na {SERIES_WEEKS} tygodni do przodu</span>
+          </summary>
+          <ul className="rows">
+            {activeSeries.map((r) => (
+              <li key={r.id} className="row-link static">
+                <span>
+                  <b>{sessionWho(s.clients, { clientId: r.clientId, partnerIds: r.partnerIds })}</b> <span className="muted">· {seriesLabel(r)} · {r.durationMin} min</span>
+                  {r.endDate && <span className="muted small"> · do {r.endDate}</span>}
+                </span>
+                <ConfirmButton className="btn ghost danger small" label="Zakończ" confirmLabel="Zakończ stały termin" onConfirm={() => void s.endSeries(r.id).then(() => s.toast("Zakończono stały termin"))} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {/* widok tygodnia (szeroki ekran) */}
@@ -253,10 +300,38 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
   const billingHint = x.packageId === "none" ? "Sesja nie zejdzie z żadnego pakietu" : cur && !cur.expired && cur.remaining > 0 ? `Odbyta sesja zejdzie z: ${cur.pkg.name} (zostało ${cur.remaining})` : "Klient nie ma wolnych sesji w pakiecie: sesja trafi do rozliczenia";
   const conflict = s.sessions.find((o) => o.id !== x.id && blocking(o) && blocking(x) && overlaps(toMs(o.start), o.durationMin, toMs(x.start), x.durationMin));
 
+  const [repeat, setRepeat] = useState(false);
+  const series = x.seriesId ? s.series.find((r) => r.id === x.seriesId) : undefined;
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    await s.saveSession(x);
-    s.toast(isNew ? "Dodano sesję" : "Zapisano sesję");
+    if (isNew && repeat && x.clientId) {
+      // stały termin: sesje (także ta) powstaną same, od razu potwierdzone
+      const date = dateOf(x.start);
+      await s.saveSeries({
+        id: uid(),
+        clientId: x.clientId,
+        ...(x.partnerIds?.length ? { partnerIds: x.partnerIds } : {}),
+        weekday: isoWeekday(date),
+        time: timeOf(x.start),
+        durationMin: x.durationMin,
+        kind: x.kind,
+        status: "active",
+        startDate: date,
+        endDate: null,
+        note: x.note,
+        createdBy: "trainer",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      s.toast(`Dodano stały termin ${seriesLabel({ weekday: isoWeekday(date), time: timeOf(x.start) })}`);
+      onClose();
+      return;
+    }
+    // odwołanie przez trenera: klient zobaczy powiadomienie w aplikacji
+    const cancelledNow = x.status === "cancelled" && session.status !== "cancelled";
+    await s.saveSession(cancelledNow ? { ...x, cancelledBy: "trainer", cancelledAt: Date.now(), lateCancel: false } : x);
+    s.toast(isNew ? "Dodano sesję" : cancelledNow ? "Odwołano sesję – klient zobaczy to w aplikacji" : "Zapisano sesję");
     onClose();
   }
 
@@ -346,6 +421,26 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
             {people.every((id) => (x.absentIds ?? []).includes(id)) && <span className="warn-text small">Nikogo nie było – ustaw status „nieobecność”.</span>}
           </Field>
         )}
+        {isNew && x.clientId && x.kind !== "konsultacja" && (
+          <label className="check share-toggle">
+            <input id="ses-repeat" type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+            <span>
+              <b>Stały termin – {seriesLabel({ weekday: isoWeekday(dateOf(x.start)), time: timeOf(x.start) })}</b>
+              <span className="muted small">Sesje powstaną same na {SERIES_WEEKS} tygodni do przodu i będą od razu potwierdzone. Klient tylko odwołuje terminy, w których go nie będzie.</span>
+            </span>
+          </label>
+        )}
+        {series && (
+          <div className="notice slim">
+            <span>
+              Stały termin: <b>{seriesLabel(series)}</b>
+              {series.status !== "active" ? " (zakończony)" : ""}. Zmiana tej sesji dotyczy tylko tego dnia.
+            </span>
+            {series.status === "active" && (
+              <ConfirmButton className="btn ghost danger small" label="Zakończ stały termin" confirmLabel="Tak, zakończ" onConfirm={() => void s.endSeries(series.id).then(() => (s.toast("Zakończono stały termin"), onClose()))} />
+            )}
+          </div>
+        )}
         <Field label="Status">
           <select id="ses-status" value={x.status} onChange={(e) => set("status", e.target.value as SessionStatus)}>
             {(["requested", "confirmed", "done", "no-show", "cancelled"] as SessionStatus[]).map((st) => (
@@ -379,7 +474,18 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
         <div className="form-actions">
           {!isNew && (
             <span className="grow">
-              <ConfirmButton label="Usuń" confirmLabel="Tak, usuń" onConfirm={() => s.removeSession(x.id).then(() => (s.toast("Usunięto sesję"), onClose()))} />
+              {x.seriesId ? (
+                // termin ze stałego terminu: odwołanie zamiast usunięcia (inaczej wróciłby przy kolejnym otwarciu panelu)
+                <ConfirmButton
+                  label="Odwołaj termin"
+                  confirmLabel="Tak, odwołaj"
+                  onConfirm={() =>
+                    void s.saveSession({ ...x, status: "cancelled", cancelledBy: "trainer", cancelledAt: Date.now(), lateCancel: false }).then(() => (s.toast("Odwołano termin – klient zobaczy to w aplikacji"), onClose()))
+                  }
+                />
+              ) : (
+                <ConfirmButton label="Usuń" confirmLabel="Tak, usuń" onConfirm={() => s.removeSession(x.id).then(() => (s.toast("Usunięto sesję"), onClose()))} />
+              )}
             </span>
           )}
           {!isNew && x.clientId && x.status !== "cancelled" && (
@@ -400,7 +506,7 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
               Anuluj
             </button>
           )}
-          <button className="btn">{isNew ? "Dodaj" : "Zapisz"}</button>
+          <button className="btn">{isNew ? (repeat ? "Dodaj stały termin" : "Dodaj") : "Zapisz"}</button>
         </div>
       </form>
     </Modal>

@@ -49,6 +49,7 @@ export function createLocalRepo(): Repo & { reset(): void } {
       sessions: demoSessions(),
       settings: [defaultAvailability()],
       packages: demoPackages(),
+      series: [],
     };
   }
 

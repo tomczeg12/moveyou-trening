@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Availability, Client, Exercise, Id, Package, Program, Session, WorkoutLog } from "../../shared/domain/types";
+import type { Availability, Client, Exercise, Id, Package, Program, Session, SessionSeries, WorkoutLog } from "../../shared/domain/types";
+import { futureSeriesSessions, missingSeriesSessions } from "../../shared/domain/series";
+import { toLocal } from "../../shared/domain/calendar";
 import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "../../shared/repo";
 import { DEMO_KEY } from "../../shared/local";
 
@@ -18,6 +20,9 @@ interface StoreValue extends Snapshot {
   saveAvailability(a: Availability): Promise<void>;
   savePackage(p: Package): Promise<void>;
   removePackage(id: Id): Promise<void>;
+  /** Stały termin: zapis (zmiana godziny przebudowuje przyszłe sesje) i zakończenie (przyszłe sesje znikają). */
+  saveSeries(sr: SessionSeries): Promise<void>;
+  endSeries(id: Id): Promise<void>;
   importStarter(exercises: Exercise[], programs: Program[]): Promise<void>;
   toast(text: string, kind?: "ok" | "error"): void;
   toasts: { id: number; text: string; kind: "ok" | "error" }[];
@@ -99,6 +104,29 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
     [repo, toast],
   );
 
+  // Stałe terminy: brakujące sesje na kilka tygodni do przodu (id = seria + data, więc bez duplikatów
+  // nawet przy dwóch otwartych panelach). Odwołane terminy zostają odwołane.
+  const syncing = useRef(false);
+  useEffect(() => {
+    if (!ready || syncing.current || !snap.series.length) return;
+    const missing = missingSeriesSessions(snap.series, snap.sessions, Date.now());
+    if (!missing.length) return;
+    syncing.current = true;
+    setSnap((x) => ({ ...x, sessions: [...x.sessions.filter((o) => !missing.some((m) => m.id === o.id)), ...missing] }));
+    repo
+      .saveMany("sessions", missing)
+      .catch((e: Error) => toast(`Nie udało się dodać sesji ze stałych terminów: ${e.message}`, "error"))
+      .finally(() => (syncing.current = false));
+  }, [ready, snap.series, snap.sessions, repo, toast]);
+
+  const dropFuture = useCallback(
+    async (seriesId: Id) => {
+      const fut = futureSeriesSessions(seriesId, snap.sessions, Date.now());
+      for (const f of fut) await remove("sessions", f.id);
+    },
+    [snap.sessions, remove],
+  );
+
   const value = useMemo<StoreValue>(
     () => ({
       ...snap,
@@ -118,13 +146,27 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
       saveAvailability: (a) => upsert("settings", a),
       savePackage: (p) => upsert("packages", p),
       removePackage: (id) => remove("packages", id),
+      async saveSeries(sr) {
+        const prev = snap.series.find((x) => x.id === sr.id);
+        const changed =
+          !!prev &&
+          (prev.weekday !== sr.weekday || prev.time !== sr.time || prev.durationMin !== sr.durationMin || prev.kind !== sr.kind || prev.endDate !== sr.endDate || JSON.stringify(prev.partnerIds ?? []) !== JSON.stringify(sr.partnerIds ?? []) || prev.status !== sr.status);
+        if (changed || sr.status !== "active") await dropFuture(sr.id);
+        await upsert("series", { ...sr, updatedAt: Date.now() });
+      },
+      async endSeries(id) {
+        const sr = snap.series.find((x) => x.id === id);
+        if (!sr) return;
+        await dropFuture(id);
+        await upsert("series", { ...sr, status: "ended", endDate: toLocal(Date.now()).slice(0, 10), endedBy: "trainer", updatedAt: Date.now() });
+      },
       async importStarter(exercises, programs) {
         await repo.saveMany("exercises", exercises);
         await repo.saveMany("programs", programs);
         setSnap((s) => ({ ...s, exercises: [...s.exercises, ...exercises], programs: [...s.programs, ...programs] }));
       },
     }),
-    [snap, repo, ready, loadError, toasts, toast, upsert, remove],
+    [snap, repo, ready, loadError, toasts, toast, upsert, remove, dropFuture],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

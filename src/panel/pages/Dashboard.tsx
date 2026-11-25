@@ -5,7 +5,7 @@ import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, r
 import { ProgressionRow } from "../components/Progression";
 import { usePackages } from "../components/Packages";
 import { packageAlerts } from "../../shared/domain/packages";
-import { dateOf, kindLabel, statusLabel, timeOf, toLocal } from "../../shared/domain/calendar";
+import { dateOf, fmtSessionDate, kindLabel, statusLabel, timeOf, toLocal, toMs } from "../../shared/domain/calendar";
 import { href } from "../router";
 import { Empty, Stat } from "../components/ui";
 
@@ -121,6 +121,8 @@ export function Dashboard() {
         </section>
       </div>
 
+      <ClientCancellations />
+
       <section className="card">
         <h2>Czas dołożyć ciężaru</h2>
         <p className="muted small">Wszystkie serie ostatnio na górze zakresu powtórzeń. Przycisk wpisuje nowy ciężar do planu klienta, a aplikacja zacznie od niego następny trening.</p>
@@ -195,6 +197,42 @@ function TodaySessions() {
       ) : (
         <Empty title="Dziś bez sesji">Sesje dodasz w kalendarzu. Klienci mogą też prosić o termin w aplikacji.</Empty>
       )}
+    </section>
+  );
+}
+
+/** Odwołania od klientów z ostatnich 7 dni (także jednej osoby z pary), żeby trener od razu wiedział o wolnym terminie. */
+function ClientCancellations() {
+  const s = useStore();
+  const since = Date.now() - 7 * DAY;
+  const list = s.sessions
+    .filter((x) => x.cancelledBy === "client" && (x.cancelledAt ?? 0) >= since)
+    .sort((a, b) => (b.cancelledAt ?? 0) - (a.cancelledAt ?? 0));
+  const partial = s.sessions.filter((x) => x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 && toMs(x.start) >= Date.now() - DAY);
+  if (!list.length && !partial.length) return null;
+  return (
+    <section className="card">
+      <h2>Odwołania klientów</h2>
+      <ul className="rows">
+        {list.map((x) => (
+          <li key={x.id} className="row-link static">
+            <span>
+              <b>{sessionWho(s.clients, { clientId: x.clientId, partnerIds: x.partnerIds })}</b> <span className="muted">· {fmtSessionDate(x.start)}</span>
+            </span>
+            <span className="row-meta">{x.lateCancel ? <span className="pill warn">po terminie – płatne</span> : <span className="pill ghost">bezpłatnie</span>}</span>
+          </li>
+        ))}
+        {partial.map((x) => (
+          <li key={x.id} className="row-link static">
+            <span>
+              <b>{sessionWho(s.clients, x)}</b> <span className="muted">· {fmtSessionDate(x.start)}</span>
+            </span>
+            <span className="row-meta">
+              <span className="pill ghost">jedna osoba z pary nie przyjdzie</span>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

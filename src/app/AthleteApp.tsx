@@ -42,6 +42,8 @@ interface AppCtx {
   deleteLog(id: string): void;
   requestSession(start: string, durationMin: number, note: string): Promise<void>;
   cancelSession(id: string): Promise<void>;
+  requestSeries(weekday: number, time: string, durationMin: number, note: string): Promise<void>;
+  endSeries(id: string): Promise<void>;
   email: string | null;
   onSignOut?: () => void;
   switchDemoClient?: { options: { id: string; name: string }[]; pick(id: string): void };
@@ -233,6 +235,14 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
       },
       async cancelSession(id) {
         await backend.cancelSession(id);
+        await refresh();
+      },
+      async requestSeries(weekday, time, durationMin, note) {
+        await backend.requestSeries(weekday, time, durationMin, note);
+        await refresh();
+      },
+      async endSeries(id) {
+        await backend.endSeries(id);
         await refresh();
       },
       saveEdit(log) {

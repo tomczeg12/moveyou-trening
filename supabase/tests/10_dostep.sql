@@ -104,10 +104,9 @@ select cancel_my_session('r1');
 select pg_temp.ok((select data ->> 'status' from sessions where id = 'r1') = 'cancelled', 'podopieczny wycofuje prośbę');
 select cancel_my_session('s-jutro');
 select pg_temp.ok((select data ->> 'status' from sessions where id = 's-jutro') = 'cancelled', 'odwołanie sesji ponad 24 h przed (pojutrze 10:00)');
-do $$ begin
-  begin perform cancel_my_session('s-zaraz'); raise exception 'odwołanie 3 h przed przeszło';
-  exception when raise_exception then if sqlerrm like '%najpóźniej%' then raise notice 'OK  odwołanie 3 h przed odrzucone'; else raise; end if; end;
-end $$;
+-- od migracji 13: odwołanie później niż cancelHours jest dozwolone, ale płatne (lateCancel)
+select cancel_my_session('s-zaraz');
+select pg_temp.ok((select (data ->> 'lateCancel')::boolean from sessions where id = 's-zaraz'), 'odwołanie 3 h przed: dozwolone, oznaczone jako płatne');
 select delete_my_log('l1');
 select pg_temp.ok((select count(*) from workout_logs) = 0, 'podopieczny usuwa swój trening');
 reset role;

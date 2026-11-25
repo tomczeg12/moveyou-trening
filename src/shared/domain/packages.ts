@@ -52,7 +52,8 @@ export interface Usage {
 /** Sesje, które zużywają pakiet: odbyte i (domyślnie) nieobecności; konsultacje nie. */
 export function consumes(s: Session, noShowCounts = true): boolean {
   if (!s.clientId || s.packageId === "none" || s.kind === "konsultacja") return false;
-  return s.status === "done" || (noShowCounts && s.status === "no-show");
+  // odwołanie później niż cancelHours przed liczy się jak nieobecność
+  return s.status === "done" || (noShowCounts && (s.status === "no-show" || (s.status === "cancelled" && !!s.lateCancel)));
 }
 
 const fits = (p: Package, s: Session) => (p.kind === "any" || p.kind === s.kind) && dateOf(s.start) >= p.purchasedAt && (!p.validUntil || dateOf(s.start) <= p.validUntil);
