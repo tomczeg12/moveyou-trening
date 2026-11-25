@@ -434,3 +434,5 @@ html.touch .btn.small { min-height: 36px; }
 html.touch .icon-btn { width: 40px; height: 40px; }
 .trainer-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 14px 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .trainer-row .cc-top { justify-content: flex-start; flex-wrap: wrap; }
+.template-box { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px; background: var(--surface-2); border-left: 2px solid var(--accent); }
+.template-box > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }

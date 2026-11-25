@@ -3,6 +3,7 @@ import { useStore } from "../data/store";
 import { assignTemplate, fmtKg, fmtRest, todayISO } from "../../shared/domain/plan";
 import { buildProgram, parsePlanSheet, proposeMatches, variantOf, type ImportRow, type ParsedPlan } from "../../shared/importPlan";
 import { readXlsx } from "../../shared/xlsx";
+import { downloadPlanTemplate } from "../../shared/planTemplate";
 import { go } from "../router";
 import { Field, Modal } from "../components/ui";
 
@@ -23,6 +24,7 @@ export function ImportExcel({ onClose }: { onClose: () => void }) {
   const [start, setStart] = useState(todayISO());
   const [state, setState] = useState<"pick" | "reading" | "preview" | "saving">("pick");
   const [error, setError] = useState("");
+  const [tplBusy, setTplBusy] = useState(false);
 
   const cur = parsed[sheetIdx];
   const choose = (list: Parsed[], i: number, fileName: string) => {
@@ -84,6 +86,25 @@ export function ImportExcel({ onClose }: { onClose: () => void }) {
             Wybierz plik .xlsx z planem. Rozpoznaję bloki treningów (wiersz z numerem albo nazwą treningu), wiersze typu „A1. Nazwa ćwiczenia” i kolumny Seria, Powtórzenia, Przerwa,
             Ciężar, RIR oraz linki do filmów. Pary A1/A2 rotują co tydzień, ćwiczenia bez pary są na każdym treningu.
           </p>
+          <div className="template-box">
+            <div>
+              <b>Nie masz pliku w tym układzie?</b>
+              <span className="muted small">Pobierz szablon z przykładowym planem i instrukcją, wypełnij go i wgraj poniżej.</span>
+            </div>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={tplBusy}
+              onClick={() => {
+                setTplBusy(true);
+                downloadPlanTemplate()
+                  .catch((e: Error) => s.toast(`Nie udało się przygotować szablonu: ${e.message}`, "error"))
+                  .finally(() => setTplBusy(false));
+              }}
+            >
+              {tplBusy ? "Przygotowuję…" : "Pobierz szablon Excel"}
+            </button>
+          </div>
           <label className="file-drop">
             <input id="import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void onFile(e.target.files?.[0])} />
             <span>{state === "reading" ? "Czytam plik…" : "Wybierz plik Excel (.xlsx)"}</span>
