@@ -80,3 +80,27 @@ describe("sesje wykorzystane przed wpisaniem pakietu", () => {
     expect(clientRemaining(u, "c")).toBe(4);
   });
 });
+
+describe("pakiet w parze", () => {
+  const pkg = { id: "para", clientId: "tomek", partnerIds: ["anna"], name: "Pakiet 8 sesji w parze", sessions: 8, kind: "para" as const, price: 2080, purchasedAt: "2026-11-01", validUntil: null, paid: false, paidAt: null, note: "", status: "active" as const, createdAt: 1 };
+  const ses = (id: string, clientId: string, start: string, extra: object = {}) => ({ id, clientId, start, durationMin: 60, kind: "para" as const, status: "done" as const, note: "", createdBy: "trainer" as const, updatedAt: 1, ...extra });
+  it("wspólne saldo: wspólna sesja schodzi raz, obie osoby widzą ten sam stan", () => {
+    const u = packageUsage([pkg], [ses("s1", "tomek", "2026-11-10T10:00", { partnerIds: ["anna"] }), ses("s2", "anna", "2026-11-12T10:00")], toMs("2026-11-20T10:00"));
+    expect(u.balances.get("para")!.remaining).toBe(6);
+    expect(clientRemaining(u, "tomek")).toBe(6);
+    expect(clientRemaining(u, "anna")).toBe(6);
+    expect(currentPackage(u, "anna")!.pkg.id).toBe("para");
+    expect(u.unbilled).toEqual([]);
+  });
+  it("osoba spoza pary nie korzysta z pakietu", () => {
+    const u = packageUsage([pkg], [ses("s3", "kasia", "2026-11-10T10:00")], toMs("2026-11-20T10:00"));
+    expect(u.balances.get("para")!.remaining).toBe(8);
+    expect(u.unbilled.map((x) => x.id)).toEqual(["s3"]);
+  });
+  it("alert o płatności tylko dla kupującego, o saldzie dla obojga", () => {
+    const u = packageUsage([{ ...pkg, sessions: 2 }], [], toMs("2026-11-20T10:00"));
+    const a = packageAlerts(u, ["tomek", "anna"], toMs("2026-11-20T10:00"));
+    expect(a.filter((x) => x.kind === "unpaid").map((x) => x.clientId)).toEqual(["tomek"]);
+    expect(a.filter((x) => x.kind === "low").map((x) => x.clientId)).toEqual(["tomek", "anna"]);
+  });
+});

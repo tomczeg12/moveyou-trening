@@ -18,7 +18,7 @@ insert into trainer_settings (id, client_id, data) values ('availability', null,
 insert into trainer_settings (id, client_id, data) values ('availability', null, '{"id":"availability","selfBooking":true,"slotMin":60,"bookingDays":30,"minNoticeHours":1,"cancelHours":24,"days":{"1":["07:00","21:00"],"2":["07:00","21:00"],"3":["07:00","21:00"],"4":["07:00","21:00"],"5":["07:00","21:00"],"6":["08:00","14:00"]}}')
   on conflict (trainer_id) do update set data = excluded.data;
 select pg_temp.ok((select count(*) from trainer_settings) = 1, 'trener: ponowny zapis ustawień nadpisuje jeden wiersz');
-insert into sessions (id, client_id, data) values ('s-jutro', 'c1', jsonb_build_object('id','s-jutro','clientId','c1','start', to_char((now() at time zone 'Europe/Warsaw')::date + 1, 'YYYY-MM-DD') || 'T10:00','durationMin',60,'kind','1:1','status','confirmed'));
+insert into sessions (id, client_id, data) values ('s-jutro', 'c1', jsonb_build_object('id','s-jutro','clientId','c1','start', to_char((now() at time zone 'Europe/Warsaw')::date + 2, 'YYYY-MM-DD') || 'T10:00','durationMin',60,'kind','1:1','status','confirmed'));
 insert into sessions (id, client_id, data) values ('s-zaraz', 'c1', jsonb_build_object('id','s-zaraz','clientId','c1','start', to_char((now() at time zone 'Europe/Warsaw') + interval '3 hours', 'YYYY-MM-DD"T"HH24:MI'),'durationMin',60,'kind','1:1','status','confirmed'));
 insert into packages (id, client_id, data) values ('pk1', 'c1', '{"id":"pk1","clientId":"c1","name":"Pakiet 10","sessions":10,"price":1600}');
 select pg_temp.ok((select count(*) from clients) = 1, 'trener widzi swojego klienta');
@@ -103,7 +103,7 @@ select pg_temp.ok((select data ->> 'status' from sessions where id = 'r1') = 're
 select cancel_my_session('r1');
 select pg_temp.ok((select data ->> 'status' from sessions where id = 'r1') = 'cancelled', 'podopieczny wycofuje prośbę');
 select cancel_my_session('s-jutro');
-select pg_temp.ok((select data ->> 'status' from sessions where id = 's-jutro') = 'cancelled', 'odwołanie sesji ponad 24 h przed (jutro 10:00, jeśli teraz przed 10:00) albo błąd poniżej');
+select pg_temp.ok((select data ->> 'status' from sessions where id = 's-jutro') = 'cancelled', 'odwołanie sesji ponad 24 h przed (pojutrze 10:00)');
 do $$ begin
   begin perform cancel_my_session('s-zaraz'); raise exception 'odwołanie 3 h przed przeszło';
   exception when raise_exception then if sqlerrm like '%najpóźniej%' then raise notice 'OK  odwołanie 3 h przed odrzucone'; else raise; end if; end;

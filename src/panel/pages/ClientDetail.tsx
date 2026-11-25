@@ -1,3 +1,4 @@
+import { sessionPeople } from "../../shared/domain/packages";
 import { InviteActions } from "../components/Invite";
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
@@ -390,7 +391,7 @@ function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; on
 
 function NextSessions({ clientId }: { clientId: string }) {
   const s = useStore();
-  const list = upcoming(s.sessions.filter((x) => x.clientId === clientId), Date.now()).slice(0, 3);
+  const list = upcoming(s.sessions.filter((x) => sessionPeople(x).includes(clientId)), Date.now()).slice(0, 3);
   if (!list.length) return <p className="muted small">Brak zaplanowanych sesji.</p>;
   return (
     <ul className="mini-list">

@@ -5,11 +5,14 @@ import { addDaysISO } from "../../shared/domain/packages";
 import type { Client, Id, Package, PackageOffer } from "../../shared/domain/types";
 import { Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
+import { packageMembers } from "../../shared/domain/packages";
+import { namesOf } from "../names";
 import { InviteActions } from "../components/Invite";
 import { parsePeople } from "../invite";
 import { go } from "../router";
 
 const NO = "";
+const JOIN = "dolacz:";
 const osoby = (n: number) => (n === 1 ? "osobę" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "osoby" : "osób");
 
 function packageFromOffer(o: PackageOffer, clientId: Id): Package {
@@ -46,7 +49,9 @@ const blank = (): Client => ({ id: uid(), name: "", email: "", phone: "", goal: 
  */
 export function AddClientModal({ onClose }: { onClose: () => void }) {
   const s = useStore();
-  const { offers } = usePackages();
+  const { offers, usage } = usePackages();
+  // pakiety w parze, do których można dopisać drugą osobę (bez nowego zakupu)
+  const joinable = [...usage.balances.values()].filter((b) => b.pkg.kind === "para" && b.pkg.status === "active" && !b.expired && packageMembers(b.pkg).length < 2);
   const templates = useMemo(() => s.programs.filter((p) => p.kind === "template").sort((a, b) => a.name.localeCompare(b.name, "pl")), [s.programs]);
   const [mode, setMode] = useState<"one" | "many">("one");
   const [c, setC] = useState<Client>(blank);
@@ -73,12 +78,15 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
   async function create(list: Client[]) {
     const template = templates.find((t) => t.id === tpl);
     const o = offers.find((x) => x.id === offer);
+    const join = offer.startsWith(JOIN) ? joinable.find((b) => b.pkg.id === offer.slice(JOIN.length))?.pkg : undefined;
     setBusy(true);
     try {
       for (const client of list) {
         await s.saveClient(client);
         if (template) await s.saveProgram(assignTemplate(template, client.id, start));
         if (o) await s.savePackage(packageFromOffer(o, client.id));
+        // druga osoba z pary: dopisana do istniejącego pakietu, wspólne saldo
+        if (join) await s.savePackage({ ...join, partnerIds: [...(join.partnerIds ?? []), client.id] });
       }
       s.toast(list.length === 1 ? `Dodano: ${list[0].name}` : `Dodano ${list.length} ${osoby(list.length).replace("osobę", "osoba")}`);
       setAdded(list);
@@ -168,11 +176,22 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
       <Field label="Pakiet sesji">
         <select id="add-offer" value={offer} onChange={(e) => setOffer(e.target.value)}>
           <option value={NO}>Bez pakietu</option>
-          {offers.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name} · {o.sessions} sesji · {o.price} zł
-            </option>
-          ))}
+          <optgroup label="Nowy pakiet z cennika">
+            {offers.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name} · {o.sessions} sesji · {o.price} zł
+              </option>
+            ))}
+          </optgroup>
+          {mode === "one" && joinable.length > 0 && (
+            <optgroup label="Dołącz do pakietu w parze (bez zakupu)">
+              {joinable.map((b) => (
+                <option key={b.pkg.id} value={JOIN + b.pkg.id}>
+                  {b.pkg.name} – razem z {namesOf(s.clients, packageMembers(b.pkg))} · zostało {Math.max(0, b.remaining)}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </Field>
     </div>
@@ -184,7 +203,7 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
         <button role="tab" aria-selected={mode === "one"} onClick={() => setMode("one")}>
           Jedna osoba
         </button>
-        <button role="tab" aria-selected={mode === "many"} onClick={() => setMode("many")}>
+        <button role="tab" aria-selected={mode === "many"} onClick={() => (setMode("many"), offer.startsWith(JOIN) && setOffer(NO))}>
           Kilka naraz
         </button>
       </div>
