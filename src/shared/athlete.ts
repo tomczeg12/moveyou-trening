@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { activeProgram, logsFor, uid } from "./domain/plan";
 import { canCancel, defaultAvailability, freeSlots } from "./domain/calendar";
+import { isMember, sessionPeople } from "./domain/packages";
 import type { Availability, Exercise, Id, Package, Program, Session, WorkoutLog } from "./domain/types";
 import { createLocalRepo } from "./local";
 
@@ -91,10 +92,10 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
           program: activeProgram(s.programs, client.id),
           exercises: s.exercises,
           logs: logsFor(s.logs, client.id),
-          sessions: s.sessions.filter((x) => x.clientId === client.id),
+          sessions: s.sessions.filter((x) => sessionPeople(x).includes(client.id)),
           busy: s.sessions.map(({ start, durationMin, status }) => ({ start, durationMin, status })),
           availability: s.settings.find((x) => x.id === "availability") ?? defaultAvailability(),
-          packages: s.packages.filter((x) => x.clientId === client.id),
+          packages: s.packages.filter((x) => isMember(x, client.id)),
         },
       };
     },
@@ -142,16 +143,19 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       if (claim.error) throw new Error(`Nie udało się połączyć konta: ${claim.error.message}`);
       const me = ((claim.data ?? []) as { id: string; name: string }[])[0];
       if (!me) return { kind: "unlinked", email };
-      const [programs, exercises, logs, sessions, busy, avail, packages] = await Promise.all([
+      // sesje i pakiety: własne oraz wspólne w parze (druga osoba jest w data.partnerIds)
+      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages] = await Promise.all([
         sb.from("programs").select("id, data").eq("client_id", me.id),
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
         sb.from("sessions").select("id, data").eq("client_id", me.id).limit(1000),
+        sb.from("sessions").select("id, data").contains("data->partnerIds", [me.id]).limit(1000),
         sb.rpc("trainer_busy"),
         sb.rpc("trainer_availability"),
         sb.from("packages").select("id, data").eq("client_id", me.id),
+        sb.from("packages").select("id, data").contains("data->partnerIds", [me.id]),
       ]);
-      for (const r of [programs, exercises, logs, sessions, busy, avail, packages]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
+      for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);
       const progs = map<Program>(programs.data);
       return {
@@ -161,10 +165,10 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
           program: activeProgram(progs, me.id),
           exercises: map<Exercise>(exercises.data),
           logs: logsFor(map<WorkoutLog>(logs.data), me.id),
-          sessions: map<Session>(sessions.data),
+          sessions: map<Session>([...(sessions.data ?? []), ...(pairSessions.data ?? [])]),
           busy: ((busy.data ?? []) as { start: string; duration_min: number }[]).map((b) => ({ start: b.start, durationMin: b.duration_min, status: "confirmed" as const })),
           availability: (avail.data as Availability | null) ?? defaultAvailability(),
-          packages: map<Package>(packages.data),
+          packages: map<Package>([...(packages.data ?? []), ...(pairPackages.data ?? [])]),
         },
       };
     },

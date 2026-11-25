@@ -50,7 +50,10 @@ export function Sessions() {
                   <b className="num">{fmtSessionDate(s.start)}</b>
                   <span className={`sess-st st-${s.status}`}>{s.status === "confirmed" ? kindLabel(s.kind) : statusLabel(s.status)}</span>
                 </div>
-                {canCancel(s, now, av.cancelHours) ? (
+                {s.clientId !== app.data.client.id ? (
+                  // sesja w parze zapisana na drugą osobę: odwołuje ona albo trener
+                  <span className="muted small">sesja w parze</span>
+                ) : canCancel(s, now, av.cancelHours) ? (
                   <button
                     className="btn ghost small"
                     onClick={async () => {
@@ -152,7 +155,7 @@ function PackageCard() {
   const total = clientRemaining(usage, app.data.client.id);
   return (
     <div className="card pkg-card">
-      <div className="eyebrow">Twój pakiet</div>
+      <div className="eyebrow">{(b.pkg.partnerIds?.length ?? 0) > 0 ? "Wasz pakiet w parze" : "Twój pakiet"}</div>
       <div className="pkg-big">
         <b className="num">{Math.max(0, b.remaining)}</b>
         <span>
@@ -169,6 +172,7 @@ function PackageCard() {
           <i key={i} className={i < used ? "used" : i < used + b.planned ? "planned" : ""} />
         ))}
       </div>
+      {(b.pkg.partnerIds?.length ?? 0) > 0 && <p className="muted small">Pakiet wspólny dla dwóch osób: wspólna sesja schodzi z niego raz, saldo widzicie oboje.</p>}
       {b.planned > 0 && <p className="muted small">{b.planned} z pozostałych już zaplanowane w kalendarzu.</p>}
       {total > Math.max(0, b.remaining) && <p className="muted small">W kolejnym pakiecie czeka jeszcze {total - Math.max(0, b.remaining)} sesji.</p>}
       {total <= 2 && <p className="sent wait">{total <= 0 ? "Pakiet wykorzystany. Porozmawiaj z trenerem o kolejnym." : "Pakiet się kończy. Porozmawiaj z trenerem o kolejnym."}</p>}

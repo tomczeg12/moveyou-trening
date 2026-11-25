@@ -22,7 +22,8 @@ import type { Availability, Session, SessionKind, SessionStatus } from "../../sh
 import { go } from "../router";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
-import { currentPackage } from "../../shared/domain/packages";
+import { isMember, packageMembers } from "../../shared/domain/packages";
+import { sessionWho } from "../names";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
@@ -34,6 +35,7 @@ export function Calendar() {
   const [edit, setEdit] = useState<Session | null>(null);
   const [hours, setHours] = useState(false);
   const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
+  const who = (x: Session) => sessionWho(s.clients, x);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const inWeek = s.sessions.filter((x) => {
@@ -161,9 +163,9 @@ export function Calendar() {
                       className={`cal-ev st-${x.status}`}
                       style={{ top: y(minutesOf(timeOf(x.start))), height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2) }}
                       onClick={() => setEdit(x)}
-                      title={`${timeOf(x.start)} ${clientName(x.clientId)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
+                      title={`${timeOf(x.start)} ${who(x)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
                     >
-                      <b className="num">{timeOf(x.start)}</b> {clientName(x.clientId)}
+                      <b className="num">{timeOf(x.start)}</b> {who(x)}
                       {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : kindLabel(x.kind)}</small>}
                     </button>
                   ))}
@@ -187,7 +189,7 @@ export function Calendar() {
                     <li key={x.id}>
                       <button className={`row-link agenda-ev st-${x.status}`} onClick={() => setEdit(x)}>
                         <span>
-                          <b className="num">{timeOf(x.start)}</b> {clientName(x.clientId)}
+                          <b className="num">{timeOf(x.start)}</b> {who(x)}
                         </span>
                         <span className="muted small">{x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
                       </button>
@@ -217,8 +219,23 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
   const set = <K extends keyof Session>(k: K, v: Session[K]) => setX((p) => ({ ...p, [k]: v }));
   const clients = s.clients.filter((c) => c.status !== "archived").sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const { usage } = usePackages();
-  const clientPkgs = [...usage.balances.values()].filter((b) => b.pkg.clientId === x.clientId && b.pkg.status === "active");
-  const cur = x.clientId ? currentPackage(usage, x.clientId) : undefined;
+  const clientPkgs = [...usage.balances.values()].filter((b) => isMember(b.pkg, x.clientId) && b.pkg.status === "active");
+  // sesja w parze: druga osoba domyślnie z pakietu w parze klienta
+  const pairPkg = clientPkgs.find((b) => b.pkg.kind === "para" && packageMembers(b.pkg).length > 1);
+  const pairDefault = pairPkg ? packageMembers(pairPkg.pkg).filter((id) => id !== x.clientId) : [];
+  const setKindOrClient = (patch: Partial<Session>) =>
+    setX((p) => {
+      const n = { ...p, ...patch };
+      if (n.kind !== "para" || !n.clientId) return { ...n, partnerIds: undefined };
+      if (n.partnerIds?.length && !n.partnerIds.includes(n.clientId)) return n;
+      const pp = [...usage.balances.values()].find((b) => b.pkg.kind === "para" && b.pkg.status === "active" && isMember(b.pkg, n.clientId) && packageMembers(b.pkg).length > 1);
+      return { ...n, partnerIds: pp ? packageMembers(pp.pkg).filter((id) => id !== n.clientId) : undefined };
+    });
+  // pakiet, z którego zejdzie ta sesja: najstarszy aktywny pasujący rodzajem (1:1 / w parze), ważny i z wolnym saldem
+  const cur =
+    clientPkgs
+      .filter((b) => (b.pkg.kind === "any" || b.pkg.kind === x.kind) && !b.expired && b.remaining > 0)
+      .sort((a, b) => a.pkg.purchasedAt.localeCompare(b.pkg.purchasedAt) || a.pkg.createdAt - b.pkg.createdAt)[0];
   const billingHint = x.packageId === "none" ? "Sesja nie zejdzie z żadnego pakietu" : cur && !cur.expired && cur.remaining > 0 ? `Odbyta sesja zejdzie z: ${cur.pkg.name} (zostało ${cur.remaining})` : "Klient nie ma wolnych sesji w pakiecie: sesja trafi do rozliczenia";
   const conflict = s.sessions.find((o) => o.id !== x.id && blocking(o) && blocking(x) && overlaps(toMs(o.start), o.durationMin, toMs(x.start), x.durationMin));
 
@@ -241,7 +258,7 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
           </div>
         )}
         <Field label="Klient">
-          <select id="ses-client" value={x.clientId ?? ""} onChange={(e) => set("clientId", e.target.value || null)}>
+          <select id="ses-client" value={x.clientId ?? ""} onChange={(e) => setKindOrClient({ clientId: e.target.value || null })}>
             <option value="">— bez klienta (blokada czasu)</option>
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
@@ -269,7 +286,7 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
             </select>
           </Field>
           <Field label="Rodzaj">
-            <select id="ses-kind" value={x.kind} onChange={(e) => set("kind", e.target.value as SessionKind)}>
+            <select id="ses-kind" value={x.kind} onChange={(e) => setKindOrClient({ kind: e.target.value as SessionKind })}>
               {(["1:1", "para", "konsultacja"] as SessionKind[]).map((k) => (
                 <option key={k} value={k}>
                   {kindLabel(k)}
@@ -278,6 +295,20 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
             </select>
           </Field>
         </div>
+        {x.kind === "para" && x.clientId && (
+          <Field label="Druga osoba w parze" hint={pairDefault.length ? "z pakietu w parze klienta" : "obie osoby zobaczą sesję w aplikacji"}>
+            <select id="ses-partner" value={x.partnerIds?.[0] ?? ""} onChange={(e) => set("partnerIds", e.target.value ? [e.target.value] : undefined)}>
+              <option value="">— bez drugiej osoby</option>
+              {clients
+                .filter((c) => c.id !== x.clientId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
         <Field label="Status">
           <select id="ses-status" value={x.status} onChange={(e) => set("status", e.target.value as SessionStatus)}>
             {(["requested", "confirmed", "done", "no-show", "cancelled"] as SessionStatus[]).map((st) => (

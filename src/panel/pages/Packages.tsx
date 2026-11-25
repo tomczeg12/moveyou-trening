@@ -5,6 +5,7 @@ import { clientRemaining, fmtZl, type PackageBalance } from "../../shared/domain
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Package, PackageKind, PackageOffer } from "../../shared/domain/types";
 import { href } from "../router";
+import { packageWho } from "../names";
 import { BalanceBar, EditButton, kindName, PackageForm, usePackages } from "../components/Packages";
 import { Empty, Stat } from "../components/ui";
 
@@ -86,6 +87,12 @@ export function Packages() {
                     <a href={href({ page: "klient", id: b.pkg.clientId })}>
                       <b>{name(b.pkg.clientId)}</b>
                     </a>
+                    {(b.pkg.partnerIds ?? []).map((pid) => (
+                      <div key={pid} className="small">
+                        +{" "}
+                        <a href={href({ page: "klient", id: pid })}>{name(pid)}</a>
+                      </div>
+                    ))}
                   </td>
                   <td>
                     {b.pkg.name}
@@ -110,7 +117,7 @@ export function Packages() {
                     )}
                   </td>
                   <td className="c-edit">
-                    <EditButton label={`Edytuj pakiet ${b.pkg.name}, ${name(b.pkg.clientId)}`} onClick={() => setEditing(b.pkg)} />
+                    <EditButton label={`Edytuj pakiet ${b.pkg.name}, ${packageWho(s.clients, b.pkg)}`} onClick={() => setEditing(b.pkg)} />
                   </td>
                 </tr>
               ))}

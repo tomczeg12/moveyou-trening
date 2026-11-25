@@ -10,6 +10,7 @@ psql -v ON_ERROR_STOP=1 -d mtest -f supabase/tests/00_supabase_stub.sql
 psql -v ON_ERROR_STOP=1 -d mtest -f supabase/setup.sql
 psql -d mtest -f supabase/tests/10_dostep.sql   # każdy test wypisuje „OK …”, błąd przerywa skrypt
 psql -d mtest -f supabase/tests/20_administrator.sql   # administrator, trener, podopieczny, konto spoza listy
+psql -d mtest -f supabase/tests/30_para.sql            # pakiety i sesje w parze
 ```
 
 Testy zakładają czystą bazę (przed ponownym uruchomieniem: `dropdb mtest && createdb mtest`).

@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
-import { addDaysISO, clientRemaining, daysBetweenISO, currentPackage, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
+import { addDaysISO, clientRemaining, daysBetweenISO, currentPackage, isMember, packageMembers, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Client, Package, PackageKind } from "../../shared/domain/types";
 import { ConfirmButton, Field, Modal } from "./ui";
+import { namesOf } from "../names";
 
 export const kindName = (k: PackageKind) => (k === "any" ? "dowolne sesje" : k === "1:1" ? "1:1" : k === "para" ? "w parze" : "konsultacje");
 
@@ -55,7 +56,7 @@ export function ClientPackages({ client }: { client: Client }) {
   const { usage } = usePackages();
   const [form, setForm] = useState<Package | "new" | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const mine = [...usage.balances.values()].filter((b) => b.pkg.clientId === client.id).sort((a, b) => b.pkg.purchasedAt.localeCompare(a.pkg.purchasedAt));
+  const mine = [...usage.balances.values()].filter((b) => isMember(b.pkg, client.id)).sort((a, b) => b.pkg.purchasedAt.localeCompare(a.pkg.purchasedAt));
   const cur = currentPackage(usage, client.id);
   const unbilled = usage.unbilled.filter((x) => x.clientId === client.id);
 
@@ -106,7 +107,12 @@ export function ClientPackages({ client }: { client: Client }) {
                 <button className="row-link pkg-row" onClick={() => setOpen(open === b.pkg.id ? null : b.pkg.id)} aria-expanded={open === b.pkg.id}>
                   <span>
                     <b>{b.pkg.name}</b>
-                    <span className="muted small"> · od {b.pkg.purchasedAt}{b.pkg.status === "closed" ? " · zamknięty" : ""}</span>
+                    <span className="muted small">
+                      {" "}
+                      · od {b.pkg.purchasedAt}
+                      {b.pkg.status === "closed" ? " · zamknięty" : ""}
+                      {packageMembers(b.pkg).length > 1 ? ` · wspólny z ${namesOf(s.clients, packageMembers(b.pkg).filter((id) => id !== client.id))}` : ""}
+                    </span>
                   </span>
                   <span className="row-meta num">
                     {b.pkg.sessions - b.remaining}/{b.pkg.sessions} · {fmtZl(b.pkg.price)} {b.pkg.paid ? "" : "· nieopłacony"}
@@ -183,7 +189,7 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
       <form className="form" onSubmit={save}>
         {!client && (
           <Field label="Klient">
-            <select id="pkg-client" value={p.clientId} onChange={(e) => set("clientId", e.target.value)}>
+            <select id="pkg-client" value={p.clientId} onChange={(e) => setP((x) => ({ ...x, clientId: e.target.value, partnerIds: x.partnerIds?.filter((id) => id !== e.target.value) }))}>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -229,6 +235,20 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
             </select>
           </Field>
         </div>
+        {p.kind === "para" && (
+          <Field label="Druga osoba w parze" hint="korzysta z tego samego salda bez osobnego zakupu; obie osoby widzą pakiet w aplikacji">
+            <select id="pkg-partner" value={p.partnerIds?.[0] ?? ""} onChange={(e) => set("partnerIds", e.target.value ? [e.target.value] : undefined)}>
+              <option value="">— jeszcze nie wybrano</option>
+              {clients
+                .filter((c) => c.id !== p.clientId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
         <div className="grid2">
           <Field label="Zostało sesji" hint={`odbyte w kalendarzu: ${usedCount}`}>
             <input

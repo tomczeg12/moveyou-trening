@@ -9,6 +9,12 @@ export const defaultOffers = (): PackageOffer[] => [
   { id: "oferta-para-10", name: "Pakiet 10 sesji w parze", sessions: 10, kind: "para", price: 2300, validDays: 90 },
 ];
 
+/** Osoby korzystające z pakietu: kupujący i (pakiet w parze) druga osoba. */
+export const packageMembers = (p: Pick<Package, "clientId" | "partnerIds">): Id[] => [p.clientId, ...(p.partnerIds ?? [])].filter(Boolean);
+export const isMember = (p: Pick<Package, "clientId" | "partnerIds">, clientId: Id | null | undefined) => !!clientId && packageMembers(p).includes(clientId);
+/** Osoby na sesji: klient i (sesja w parze) druga osoba. */
+export const sessionPeople = (s: Pick<Session, "clientId" | "partnerIds">): Id[] => [s.clientId, ...(s.partnerIds ?? [])].filter((x): x is Id => !!x);
+
 export interface PackageBalance {
   pkg: Package;
   used: Session[];
@@ -51,13 +57,13 @@ export function packageUsage(packages: Package[], sessions: Session[], now = Dat
   // najpierw ręcznie przypisane
   for (const s of consumed.filter((x) => x.packageId && x.packageId !== "none")) {
     const b = balances.get(s.packageId as Id);
-    if (b && b.pkg.clientId === s.clientId) take(b, s);
+    if (b && isMember(b.pkg, s.clientId)) take(b, s);
     else unbilled.push(s);
   }
   // potem automatycznie, od najstarszego pakietu
   const byAge = [...packages].sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt) || a.createdAt - b.createdAt);
   for (const s of consumed.filter((x) => !x.packageId)) {
-    const p = byAge.find((q) => q.clientId === s.clientId && q.status === "active" && fits(q, s) && balances.get(q.id)!.remaining > 0);
+    const p = byAge.find((q) => isMember(q, s.clientId) && q.status === "active" && fits(q, s) && balances.get(q.id)!.remaining > 0);
     if (p) take(balances.get(p.id)!, s);
     else unbilled.push(s);
   }
@@ -66,7 +72,7 @@ export function packageUsage(packages: Package[], sessions: Session[], now = Dat
   for (const s of sessions
     .filter((x) => x.clientId && x.status === "confirmed" && x.kind !== "konsultacja" && x.packageId !== "none" && toMs(x.start) >= now)
     .sort((a, b) => a.start.localeCompare(b.start))) {
-    const p = s.packageId ? packages.find((q) => q.id === s.packageId) : byAge.find((q) => q.clientId === s.clientId && q.status === "active" && fits(q, s) && (left.get(q.id) ?? 0) > 0);
+    const p = s.packageId ? packages.find((q) => q.id === s.packageId) : byAge.find((q) => isMember(q, s.clientId) && q.status === "active" && fits(q, s) && (left.get(q.id) ?? 0) > 0);
     if (p && (left.get(p.id) ?? 0) > 0) {
       left.set(p.id, left.get(p.id)! - 1);
       balances.get(p.id)!.planned += 1;
@@ -77,13 +83,13 @@ export function packageUsage(packages: Package[], sessions: Session[], now = Dat
 
 /** Bieżący pakiet klienta: najstarszy aktywny, ważny i z wolnymi sesjami; w przeciwnym razie ostatnio kupiony. */
 export function currentPackage(usage: Usage, clientId: Id): PackageBalance | undefined {
-  const mine = [...usage.balances.values()].filter((b) => b.pkg.clientId === clientId).sort((a, b) => a.pkg.purchasedAt.localeCompare(b.pkg.purchasedAt));
+  const mine = [...usage.balances.values()].filter((b) => isMember(b.pkg, clientId)).sort((a, b) => a.pkg.purchasedAt.localeCompare(b.pkg.purchasedAt));
   return mine.find((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0) ?? mine.at(-1);
 }
 
 /** Wolne sesje klienta we wszystkich aktywnych, ważnych pakietach. */
 export function clientRemaining(usage: Usage, clientId: Id): number {
-  return [...usage.balances.values()].filter((b) => b.pkg.clientId === clientId && b.pkg.status === "active" && !b.expired).reduce((n, b) => n + Math.max(0, b.remaining), 0);
+  return [...usage.balances.values()].filter((b) => isMember(b.pkg, clientId) && b.pkg.status === "active" && !b.expired).reduce((n, b) => n + Math.max(0, b.remaining), 0);
 }
 
 export interface PackageAlert {
@@ -96,7 +102,7 @@ export function packageAlerts(usage: Usage, activeClients: Id[], now = Date.now(
   const out: PackageAlert[] = [];
   const day = 864e5;
   for (const cid of activeClients) {
-    const bal = [...usage.balances.values()].filter((b) => b.pkg.clientId === cid && b.pkg.status === "active");
+    const bal = [...usage.balances.values()].filter((b) => isMember(b.pkg, cid) && b.pkg.status === "active");
     if (!bal.length) continue;
     const valid = bal.filter((b) => !b.expired);
     const left = valid.reduce((n, b) => n + Math.max(0, b.remaining), 0);
@@ -109,7 +115,7 @@ export function packageAlerts(usage: Usage, activeClients: Id[], now = Date.now(
         if (days <= 14) out.push({ kind: "expiring", clientId: cid, text: `${b.pkg.name} wygasa za ${days} dni, zostało ${b.remaining}` });
       }
     }
-    for (const b of bal) if (!b.pkg.paid) out.push({ kind: "unpaid", clientId: cid, text: `Nieopłacony: ${b.pkg.name} (${fmtZl(b.pkg.price)})` });
+    for (const b of bal) if (!b.pkg.paid && b.pkg.clientId === cid) out.push({ kind: "unpaid", clientId: cid, text: `Nieopłacony: ${b.pkg.name} (${fmtZl(b.pkg.price)})` });
   }
   const unbilled = new Map<Id, number>();
   for (const s of usage.unbilled) if (s.clientId) unbilled.set(s.clientId, (unbilled.get(s.clientId) ?? 0) + 1);

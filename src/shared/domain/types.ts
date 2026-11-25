@@ -123,6 +123,8 @@ export interface Session {
   logId?: Id | null;
   /** Rozliczenie: brak/null = automatycznie z pakietu, "none" = bez pakietu, id = konkretny pakiet. */
   packageId?: Id | "none" | null;
+  /** Sesja w parze: druga osoba (sesja jedna, w kalendarzu i aplikacji widzą ją obie). */
+  partnerIds?: Id[];
   updatedAt: number;
 }
 
@@ -171,6 +173,8 @@ export interface Package {
   paidAt: string | null;
   note: string;
   status: "active" | "closed";
+  /** Pakiet w parze: druga osoba korzysta z tego samego salda bez osobnego zakupu (clientId = kto kupił). */
+  partnerIds?: Id[];
   /** Sesje zużyte przed wpisaniem pakietu do aplikacji (poza kalendarzem). Zmniejszają saldo. */
   usedBefore?: number;
   createdAt: number;
