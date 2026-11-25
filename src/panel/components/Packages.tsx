@@ -17,6 +17,18 @@ export function usePackages(): { usage: Usage; offers: ReturnType<typeof default
   return { usage, offers: av.offers?.length ? av.offers : defaultOffers(), noShowCounts };
 }
 
+/** Ołówek do edycji wiersza listy. */
+export function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="icon-btn edit-btn" aria-label={label} title="Edytuj" onClick={onClick}>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+        <path d="M13.5 6.5l4 4" />
+      </svg>
+    </button>
+  );
+}
+
 export function BalanceBar({ b }: { b: PackageBalance }) {
   const used = b.pkg.sessions - b.remaining;
   const pct = Math.min(100, (used / Math.max(1, b.pkg.sessions)) * 100);
@@ -90,15 +102,18 @@ export function ClientPackages({ client }: { client: Client }) {
         <ul className="rows pkg-list">
           {mine.map((b) => (
             <li key={b.pkg.id}>
-              <button className="row-link pkg-row" onClick={() => setOpen(open === b.pkg.id ? null : b.pkg.id)} aria-expanded={open === b.pkg.id}>
-                <span>
-                  <b>{b.pkg.name}</b>
-                  <span className="muted small"> · od {b.pkg.purchasedAt}{b.pkg.status === "closed" ? " · zamknięty" : ""}</span>
-                </span>
-                <span className="row-meta num">
-                  {b.pkg.sessions - b.remaining}/{b.pkg.sessions} · {fmtZl(b.pkg.price)} {b.pkg.paid ? "" : "· nieopłacony"}
-                </span>
-              </button>
+              <div className="pkg-line">
+                <button className="row-link pkg-row" onClick={() => setOpen(open === b.pkg.id ? null : b.pkg.id)} aria-expanded={open === b.pkg.id}>
+                  <span>
+                    <b>{b.pkg.name}</b>
+                    <span className="muted small"> · od {b.pkg.purchasedAt}{b.pkg.status === "closed" ? " · zamknięty" : ""}</span>
+                  </span>
+                  <span className="row-meta num">
+                    {b.pkg.sessions - b.remaining}/{b.pkg.sessions} · {fmtZl(b.pkg.price)} {b.pkg.paid ? "" : "· nieopłacony"}
+                  </span>
+                </button>
+                <EditButton label={`Edytuj pakiet ${b.pkg.name}`} onClick={() => setForm(b.pkg)} />
+              </div>
               {open === b.pkg.id && (
                 <div className="pkg-detail">
                   {b.used.length ? (
@@ -145,6 +160,10 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
   const [offerId, setOfferId] = useState(pkg ? "" : (offers[0]?.id ?? ""));
   const set = <K extends keyof Package>(k: K, v: Package[K]) => setP((x) => ({ ...x, [k]: v }));
   const isNew = !pkg;
+  // saldo: sesje w pakiecie − wykorzystane wcześniej (wpisane ręcznie) − odbyte z kalendarza
+  const before = Math.max(0, p.usedBefore ?? 0);
+  const left = p.sessions - before - usedCount;
+  const setLeft = (n: number) => set("usedBefore", Math.max(0, Math.min(p.sessions, p.sessions - usedCount - Math.max(0, n))));
   // ważność w dniach liczona od daty zakupu; „Ważny do” wynika z niej (i odwrotnie, gdy ktoś wpisze datę)
   const validDays = p.validUntil ? daysBetweenISO(p.purchasedAt, p.validUntil) : null;
   const setValidDays = (days: number | null) => setP((x) => ({ ...x, validUntil: days && days > 0 ? addDaysISO(x.purchasedAt, days) : null }));
@@ -197,7 +216,7 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
           <input id="pkg-name" value={p.name} onChange={(e) => set("name", e.target.value)} />
         </Field>
         <div className="grid2">
-          <Field label="Liczba sesji" hint={usedCount ? `wykorzystane: ${usedCount}` : undefined}>
+          <Field label="Liczba sesji w pakiecie">
             <input id="pkg-sessions" type="number" min={1} max={200} value={p.sessions} onChange={(e) => set("sessions", Math.max(1, Number(e.target.value) || 1))} />
           </Field>
           <Field label="Rodzaj sesji">
@@ -208,6 +227,30 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
                 </option>
               ))}
             </select>
+          </Field>
+        </div>
+        <div className="grid2">
+          <Field label="Zostało sesji" hint={`odbyte w kalendarzu: ${usedCount}`}>
+            <input
+              id="pkg-left"
+              type="number"
+              min={0}
+              max={p.sessions}
+              inputMode="numeric"
+              value={left}
+              onChange={(e) => setLeft(e.target.value === "" ? p.sessions - usedCount : Number(e.target.value))}
+            />
+          </Field>
+          <Field label="Wykorzystane przed wpisaniem" hint="sesje zrobione, zanim pakiet trafił do aplikacji">
+            <input
+              id="pkg-before"
+              type="number"
+              min={0}
+              max={p.sessions}
+              inputMode="numeric"
+              value={before}
+              onChange={(e) => set("usedBefore", Math.max(0, Math.min(p.sessions, Number(e.target.value) || 0)))}
+            />
           </Field>
         </div>
         <div className="grid2">

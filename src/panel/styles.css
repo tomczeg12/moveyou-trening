@@ -478,3 +478,9 @@ html[data-layout="phone"] .row-meta { justify-content: flex-start; text-align: l
 html.touch .choice-box input { min-height: 36px; }
 html.touch .choice-list li { padding: 12px 14px; }
 .choice-list li.hint { color: var(--muted); font-size: 11.5px; cursor: default; padding-bottom: 2px; }
+.c-edit { width: 48px; text-align: right; }
+.table td.c-edit { vertical-align: middle; padding-top: 4px; padding-bottom: 4px; }
+.edit-btn { color: var(--mist); }
+.edit-btn:hover { color: var(--accent) !important; }
+.pkg-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

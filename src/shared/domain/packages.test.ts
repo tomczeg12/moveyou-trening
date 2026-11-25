@@ -70,3 +70,13 @@ describe("ważność pakietu", () => {
     for (const [d, n] of [["2026-03-20", 45], ["2026-10-20", 30], ["2026-12-31", 90]] as const) expect(daysBetweenISO(d, add(d, n))).toBe(n);
   });
 });
+
+describe("sesje wykorzystane przed wpisaniem pakietu", () => {
+  it("zmniejszają saldo razem z sesjami z kalendarza", () => {
+    const pkg = { id: "p", clientId: "c", name: "Pakiet 8", sessions: 8, kind: "1:1" as const, price: 0, purchasedAt: "2026-11-01", validUntil: null, paid: true, paidAt: null, note: "", status: "active" as const, createdAt: 1, usedBefore: 3 };
+    const done = { id: "s1", clientId: "c", start: "2026-11-10T10:00", durationMin: 60, kind: "1:1" as const, status: "done" as const, note: "", createdBy: "trainer" as const, updatedAt: 1 };
+    const u = packageUsage([pkg], [done], toMs("2026-11-20T10:00"));
+    expect(u.balances.get("p")!.remaining).toBe(4);
+    expect(clientRemaining(u, "c")).toBe(4);
+  });
+});

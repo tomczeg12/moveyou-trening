@@ -171,5 +171,7 @@ export interface Package {
   paidAt: string | null;
   note: string;
   status: "active" | "closed";
+  /** Sesje zużyte przed wpisaniem pakietu do aplikacji (poza kalendarzem). Zmniejszają saldo. */
+  usedBefore?: number;
   createdAt: number;
 }

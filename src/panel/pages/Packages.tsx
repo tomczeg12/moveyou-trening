@@ -3,9 +3,9 @@ import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
 import { clientRemaining, fmtZl, type PackageBalance } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
-import type { PackageKind, PackageOffer } from "../../shared/domain/types";
+import type { Package, PackageKind, PackageOffer } from "../../shared/domain/types";
 import { href } from "../router";
-import { BalanceBar, kindName, PackageForm, usePackages } from "../components/Packages";
+import { BalanceBar, EditButton, kindName, PackageForm, usePackages } from "../components/Packages";
 import { Empty, Stat } from "../components/ui";
 
 type Filter = "active" | "ending" | "unpaid" | "all";
@@ -15,6 +15,7 @@ export function Packages() {
   const { usage, offers } = usePackages();
   const [filter, setFilter] = useState<Filter>("active");
   const [selling, setSelling] = useState(false);
+  const [editing, setEditing] = useState<Package | null>(null);
   const name = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
   const all = [...usage.balances.values()].sort((a, b) => b.pkg.purchasedAt.localeCompare(a.pkg.purchasedAt));
   const active = all.filter((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0);
@@ -73,6 +74,9 @@ export function Packages() {
                 <th>Saldo</th>
                 <th>Ważny do</th>
                 <th>Płatność</th>
+                <th className="c-edit">
+                  <span className="sr-only">Edycja</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -105,6 +109,9 @@ export function Packages() {
                       </button>
                     )}
                   </td>
+                  <td className="c-edit">
+                    <EditButton label={`Edytuj pakiet ${b.pkg.name}, ${name(b.pkg.clientId)}`} onClick={() => setEditing(b.pkg)} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -134,6 +141,14 @@ export function Packages() {
       <PriceList offers={offers} />
 
       {selling && <PackageForm usedCount={0} onClose={() => setSelling(false)} />}
+      {editing && (
+        <PackageForm
+          client={s.clients.find((c) => c.id === editing.clientId)}
+          pkg={editing}
+          usedCount={usage.balances.get(editing.id)?.used.length ?? 0}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

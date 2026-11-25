@@ -39,7 +39,8 @@ const fits = (p: Package, s: Session) => (p.kind === "any" || p.kind === s.kind)
 export function packageUsage(packages: Package[], sessions: Session[], now = Date.now(), noShowCounts = true): Usage {
   const balances = new Map<Id, PackageBalance>();
   const today = toLocal(now).slice(0, 10);
-  for (const p of packages) balances.set(p.id, { pkg: p, used: [], remaining: p.sessions, planned: 0, expired: !!p.validUntil && p.validUntil < today });
+  for (const p of packages)
+    balances.set(p.id, { pkg: p, used: [], remaining: p.sessions - Math.max(0, p.usedBefore ?? 0), planned: 0, expired: !!p.validUntil && p.validUntil < today });
   const unbilled: Session[] = [];
   const consumed = sessions.filter((s) => consumes(s, noShowCounts)).sort((a, b) => a.start.localeCompare(b.start));
 
