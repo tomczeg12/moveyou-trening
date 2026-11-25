@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toMs } from "./calendar";
-import { clientRemaining, consumes, currentPackage, packageAlerts, packageUsage } from "./packages";
+import { addDaysISO as add, clientRemaining, consumes, currentPackage, daysBetweenISO, packageAlerts, packageUsage } from "./packages";
 import type { Package, Session } from "./types";
 
 const now = toMs("2026-11-24T10:00");
@@ -60,5 +60,13 @@ describe("pakiety sesji", () => {
     expect(kinds).toEqual(expect.arrayContaining(["low", "unpaid", "expiring"]));
     const u2 = packageUsage([], [ses("x", "2026-11-03T17:00", "done")], now);
     expect(packageAlerts(u2, ["c1"], now).map((a) => a.kind)).toEqual(["unbilled"]);
+  });
+});
+
+describe("ważność pakietu", () => {
+  it("dni między datami i z powrotem (także przez zmianę czasu)", () => {
+    expect(daysBetweenISO("2026-11-25", "2026-12-25")).toBe(30);
+    expect(daysBetweenISO("2026-03-01", "2026-04-15")).toBe(45);
+    for (const [d, n] of [["2026-03-20", 45], ["2026-10-20", 30], ["2026-12-31", 90]] as const) expect(daysBetweenISO(d, add(d, n))).toBe(n);
   });
 });

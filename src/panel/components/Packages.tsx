@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
-import { addDaysISO, clientRemaining, currentPackage, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
+import { addDaysISO, clientRemaining, daysBetweenISO, currentPackage, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Client, Package, PackageKind } from "../../shared/domain/types";
 import { ConfirmButton, Field, Modal } from "./ui";
@@ -145,6 +145,11 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
   const [offerId, setOfferId] = useState(pkg ? "" : (offers[0]?.id ?? ""));
   const set = <K extends keyof Package>(k: K, v: Package[K]) => setP((x) => ({ ...x, [k]: v }));
   const isNew = !pkg;
+  // ważność w dniach liczona od daty zakupu; „Ważny do” wynika z niej (i odwrotnie, gdy ktoś wpisze datę)
+  const validDays = p.validUntil ? daysBetweenISO(p.purchasedAt, p.validUntil) : null;
+  const setValidDays = (days: number | null) => setP((x) => ({ ...x, validUntil: days && days > 0 ? addDaysISO(x.purchasedAt, days) : null }));
+  const setPurchased = (date: string) =>
+    setP((x) => ({ ...x, purchasedAt: date, validUntil: x.validUntil ? addDaysISO(date, daysBetweenISO(x.purchasedAt, x.validUntil)) : null }));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -210,18 +215,36 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
             <input id="pkg-price" type="number" min={0} step={10} value={p.price} onChange={(e) => set("price", Math.max(0, Number(e.target.value) || 0))} />
           </Field>
           <Field label="Data zakupu" hint="sesje od tego dnia schodzą z pakietu">
-            <input id="pkg-from" type="date" value={p.purchasedAt} onChange={(e) => e.target.value && set("purchasedAt", e.target.value)} />
+            <input id="pkg-from" type="date" value={p.purchasedAt} onChange={(e) => e.target.value && setPurchased(e.target.value)} />
           </Field>
         </div>
         <div className="grid2">
-          <Field label="Ważny do" hint="puste = bez terminu">
-            <input id="pkg-until" type="date" value={p.validUntil ?? ""} onChange={(e) => set("validUntil", e.target.value || null)} />
+          <Field label="Ważność (dni)" hint="puste = bez terminu">
+            <input
+              id="pkg-days"
+              type="number"
+              min={1}
+              max={730}
+              inputMode="numeric"
+              placeholder="bez terminu"
+              value={validDays ?? ""}
+              onChange={(e) => setValidDays(e.target.value ? Math.max(1, Math.min(730, Number(e.target.value) || 0)) : null)}
+            />
           </Field>
-          <label className="check">
-            <input id="pkg-paid" type="checkbox" checked={p.paid} onChange={(e) => set("paid", e.target.checked)} />
-            Opłacony
-          </label>
+          <Field label="Ważny do" hint="liczone z daty zakupu i ważności">
+            <input
+              id="pkg-until"
+              type="date"
+              min={p.purchasedAt}
+              value={p.validUntil ?? ""}
+              onChange={(e) => set("validUntil", e.target.value && e.target.value > p.purchasedAt ? e.target.value : null)}
+            />
+          </Field>
         </div>
+        <label className="check">
+          <input id="pkg-paid" type="checkbox" checked={p.paid} onChange={(e) => set("paid", e.target.checked)} />
+          Opłacony
+        </label>
         <Field label="Notatka">
           <input id="pkg-note" value={p.note} placeholder="np. przelew, BLIK, faktura nr…" onChange={(e) => set("note", e.target.value)} />
         </Field>

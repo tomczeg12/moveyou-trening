@@ -118,6 +118,15 @@ export function packageAlerts(usage: Usage, activeClients: Id[], now = Date.now(
 
 export const fmtZl = (n: number) => `${n.toLocaleString("pl-PL", { maximumFractionDigits: 2 })} zł`;
 
+/** Liczba dni między datami (YYYY-MM-DD), np. zakup → ważny do. */
+export function daysBetweenISO(from: string, to: string): number {
+  const d = (x: string) => {
+    const [y, m, dd] = x.split("-").map(Number);
+    return Date.UTC(y, m - 1, dd);
+  };
+  return Math.round((d(to) - d(from)) / 864e5);
+}
+
 export function addDaysISO(date: string, days: number): string {
   const [y, m, d] = date.split("-").map(Number);
   const dt = new Date(y, m - 1, d + days);
