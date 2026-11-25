@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { activeProgram, logsFor, uid } from "./domain/plan";
 import { canCancel, defaultAvailability, freeSlots } from "./domain/calendar";
 import { isMember, sessionPeople } from "./domain/packages";
-import type { Availability, Exercise, Id, Package, Program, Session, SessionSeries, WaitEntry, WorkoutLog } from "./domain/types";
+import type { Availability, Exercise, Id, Package, Program, PayMethod, Session, SessionSeries, WaitEntry, WorkoutLog } from "./domain/types";
 import { toLocal, toMs } from "./domain/calendar";
 import { createLocalRepo } from "./local";
 
@@ -53,6 +53,9 @@ export interface AthleteBackend {
   /** Lista oczekujących: zapis na zajętą godzinę i wypisanie się. */
   joinWaitlist(start: string, durationMin: number): Promise<void>;
   leaveWaitlist(id: Id): Promise<void>;
+  /** Zakup pakietu z cennika trenera: zamówienie czeka na potwierdzenie wpłaty przez trenera. */
+  requestPackage(offerId: Id, method: PayMethod): Promise<void>;
+  cancelPackageRequest(id: Id): Promise<void>;
 }
 
 /** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
@@ -176,6 +179,26 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
     async leaveWaitlist(id) {
       await repo.remove("waitlist", id);
     },
+    async requestPackage(offerId, method) {
+      const s = await repo.loadAll();
+      const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+      const me = picked() ?? s.clients.find((c) => c.status === "active" && activeProgram(s.programs, c.id))?.id;
+      const o = (av.offers ?? []).find((x) => x.id === offerId);
+      if (!me) throw new Error("Brak klienta");
+      if (!o) throw new Error("Tego pakietu nie ma już w cenniku");
+      if (method === "p24") throw new Error("Ta forma płatności nie jest jeszcze dostępna");
+      const now = Date.now();
+      await repo.save("packages", {
+        id: uid(), clientId: me, name: o.name, sessions: o.sessions, kind: o.kind, price: o.price, validDays: o.validDays,
+        purchasedAt: toLocal(now).slice(0, 10), validUntil: null, paid: false, paidAt: null, note: "", status: "pending", createdAt: now,
+        purchase: { method, requestedAt: now, by: "client", offerId },
+      } satisfies Package);
+    },
+    async cancelPackageRequest(id) {
+      const s = await repo.loadAll();
+      if (s.packages.find((p) => p.id === id)?.status !== "pending") throw new Error("Nie można anulować – zamówienie zostało już potwierdzone");
+      await repo.remove("packages", id);
+    },
     async endSeries(id) {
       const s = await repo.loadAll();
       const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
@@ -278,6 +301,14 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     },
     async leaveWaitlist(id) {
       const { error } = await sb.from("waitlist").delete().eq("id", id);
+      if (error) throw new Error(error.message);
+    },
+    async requestPackage(offerId, method) {
+      const { error } = await sb.rpc("request_package", { p_id: uid(), p_offer_id: offerId, p_method: method });
+      if (error) throw new Error(error.message);
+    },
+    async cancelPackageRequest(id) {
+      const { error } = await sb.rpc("cancel_package_request", { p_id: id });
       if (error) throw new Error(error.message);
     },
   };

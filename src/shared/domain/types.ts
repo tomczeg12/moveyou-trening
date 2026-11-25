@@ -143,6 +143,17 @@ export interface Session {
   updatedAt: number;
 }
 
+/** Forma płatności: przelew, BLIK, na miejscu (potwierdza trener) albo Przelewy24 (automatycznie, docelowo). */
+export type PayMethod = "transfer" | "blik" | "onsite" | "p24";
+
+export interface PackagePurchase {
+  method: PayMethod;
+  requestedAt: number;
+  by: "client" | "trainer";
+  offerId?: Id;
+  confirmedAt?: number;
+}
+
 export interface PaymentInfo {
   /** Odbiorca przelewu (imię i nazwisko albo nazwa firmy). */
   recipient: string;
@@ -237,7 +248,12 @@ export interface Package {
   paid: boolean;
   paidAt: string | null;
   note: string;
-  status: "active" | "closed";
+  /** pending = zamówiony przez klienta w aplikacji, czeka na potwierdzenie wpłaty przez trenera. */
+  status: "active" | "closed" | "pending";
+  /** Ważność w dniach z cennika – przy zamówieniu ważność liczy się od dnia potwierdzenia. */
+  validDays?: number | null;
+  /** Zakup w aplikacji: forma płatności i daty. */
+  purchase?: PackagePurchase;
   /** Pakiet w parze: druga osoba korzysta z tego samego salda bez osobnego zakupu (clientId = kto kupił). */
   partnerIds?: Id[];
   /** Sesje zużyte przed wpisaniem pakietu do aplikacji (poza kalendarzem). Zmniejszają saldo. */

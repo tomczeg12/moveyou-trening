@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
-import { addDaysISO, clientRemaining, daysBetweenISO, currentPackage, isMember, packageMembers, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
+import { addDaysISO, clientRemaining, confirmPurchase, daysBetweenISO, currentPackage, isMember, packageMembers, payMethodLabel, defaultOffers, fmtZl, packageUsage, type PackageBalance, type Usage } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Client, Package, PackageKind } from "../../shared/domain/types";
 import { ConfirmButton, Field, Modal } from "./ui";
@@ -68,6 +68,7 @@ export function ClientPackages({ client }: { client: Client }) {
           Sprzedaj pakiet
         </button>
       </div>
+      <PendingOrders clientId={client.id} />
       {cur ? (
         <div className="pkg-current">
           <div>
@@ -333,5 +334,39 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Zamówienia pakietów z aplikacji podopiecznego: trener potwierdza po zaksięgowaniu wpłaty (przelew, BLIK, na miejscu). */
+export function PendingOrders({ clientId }: { clientId?: string }) {
+  const s = useStore();
+  const list = s.packages
+    .filter((p) => p.status === "pending" && (!clientId || p.clientId === clientId))
+    .sort((a, b) => (a.purchase?.requestedAt ?? a.createdAt) - (b.purchase?.requestedAt ?? b.createdAt));
+  if (!list.length) return null;
+  const name = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
+  return (
+    <section className="card pending-orders">
+      <h2>Zamówienia z aplikacji</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Podopieczny wybrał pakiet i formę płatności w aplikacji. Potwierdź po zaksięgowaniu wpłaty – pakiet zacznie działać, a ważność liczy się od dziś.
+      </p>
+      <ul className="rows">
+        {list.map((p) => (
+          <li key={p.id} className="row-link static">
+            <span>
+              {!clientId && <b>{name(p.clientId)} · </b>}
+              {p.name} <span className="muted small">· {fmtZl(p.price)} · {payMethodLabel(p.purchase?.method)} · zamówiony {new Date(p.purchase?.requestedAt ?? p.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}</span>
+            </span>
+            <span className="actions">
+              <button className="btn small" onClick={() => void s.savePackage(confirmPurchase(p, todayISO())).then(() => s.toast(`Potwierdzono: ${p.name} – ${name(p.clientId)}`))}>
+                Potwierdź wpłatę
+              </button>
+              <ConfirmButton className="btn ghost danger small" label="Odrzuć" confirmLabel="Odrzuć zamówienie" onConfirm={() => void s.removePackage(p.id).then(() => s.toast("Odrzucono zamówienie"))} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DEMO_KEY } from "../shared/local";
 import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
 import { currentWeek, itemsForWeek, uid } from "../shared/domain/plan";
+import type { PayMethod } from "../shared/domain/types";
 import type { Exercise, PlanItem, Training, WorkoutLog } from "../shared/domain/types";
 import { audioInit, keepAwake, loadLocal, releaseAwake, saveLocal, type ActiveWorkout, type LocalState } from "./util";
 import { Home } from "./Home";
@@ -47,6 +48,8 @@ interface AppCtx {
   endSeries(id: string): Promise<void>;
   joinWaitlist(start: string, durationMin: number): Promise<void>;
   leaveWaitlist(id: string): Promise<void>;
+  requestPackage(offerId: string, method: PayMethod): Promise<void>;
+  cancelPackageRequest(id: string): Promise<void>;
   email: string | null;
   onSignOut?: () => void;
   switchDemoClient?: { options: { id: string; name: string }[]; pick(id: string): void };
@@ -254,6 +257,14 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
       },
       async leaveWaitlist(id) {
         await backend.leaveWaitlist(id);
+        await refresh();
+      },
+      async requestPackage(offerId, method) {
+        await backend.requestPackage(offerId, method);
+        await refresh();
+      },
+      async cancelPackageRequest(id) {
+        await backend.cancelPackageRequest(id);
         await refresh();
       },
       saveEdit(log) {

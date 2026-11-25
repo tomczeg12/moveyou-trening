@@ -8,7 +8,7 @@ import { defaultPayment, fmtIban, paymentReminder } from "../../shared/domain/pa
 import { whatsappUrl } from "../invite";
 import { href } from "../router";
 import { packageWho } from "../names";
-import { BalanceBar, EditButton, kindName, PackageForm, usePackages } from "../components/Packages";
+import { BalanceBar, EditButton, kindName, PackageForm, PendingOrders, usePackages } from "../components/Packages";
 import { Empty, Field, Stat } from "../components/ui";
 
 type Filter = "active" | "ending" | "unpaid" | "all";
@@ -24,10 +24,10 @@ export function Packages() {
   const active = all.filter((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0);
   // kończy się, gdy klientowi zostały łącznie 2 sesje lub mniej (nie licząc kolejnego kupionego pakietu jako końca)
   const ending = active.filter((b) => b.remaining <= 2 && clientRemaining(usage, b.pkg.clientId) <= 2);
-  const unpaid = all.filter((b) => !b.pkg.paid);
+  const unpaid = all.filter((b) => !b.pkg.paid && b.pkg.status !== "pending");
   const month = todayISO().slice(0, 7);
-  const soldThisMonth = all.filter((b) => b.pkg.purchasedAt.startsWith(month)).reduce((n, b) => n + b.pkg.price, 0);
-  const list: PackageBalance[] = filter === "active" ? active : filter === "ending" ? ending : filter === "unpaid" ? unpaid : all;
+  const soldThisMonth = all.filter((b) => b.pkg.status !== "pending" && b.pkg.purchasedAt.startsWith(month)).reduce((n, b) => n + b.pkg.price, 0);
+  const list: PackageBalance[] = filter === "active" ? active : filter === "ending" ? ending : filter === "unpaid" ? unpaid : all.filter((b) => b.pkg.status !== "pending");
 
   return (
     <div className="page">
@@ -49,6 +49,8 @@ export function Packages() {
         <Stat label="Nieopłacone" value={fmtZl(unpaid.reduce((n, b) => n + b.pkg.price, 0))} note={`${unpaid.length} pakietów`} tone={unpaid.length ? "warn" : undefined} />
         <Stat label="Sprzedaż w tym miesiącu" value={fmtZl(soldThisMonth)} />
       </div>
+
+      <PendingOrders />
 
       <div className="toolbar">
         <div className="tabs" role="tablist">
@@ -309,3 +311,4 @@ function PaymentSettings() {
     </section>
   );
 }
+

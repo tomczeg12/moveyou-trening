@@ -1,5 +1,5 @@
 import { dateOf, toLocal, toMs } from "./calendar";
-import type { Id, Package, PackageOffer, Session } from "./types";
+import type { Id, Package, PackageOffer, PayMethod, Session } from "./types";
 
 export const defaultOffers = (): PackageOffer[] => [
   // ceny startowe z zakresu ze strony MOVEYOU (160–190 zł za 60 min, w parze 230–290 zł); do zmiany w cenniku
@@ -104,7 +104,7 @@ export function packageUsage(packages: Package[], sessions: Session[], now = Dat
 /** Bieżący pakiet klienta: najstarszy aktywny, ważny i z wolnymi sesjami; w przeciwnym razie ostatnio kupiony. */
 export function currentPackage(usage: Usage, clientId: Id): PackageBalance | undefined {
   const mine = [...usage.balances.values()].filter((b) => isMember(b.pkg, clientId)).sort((a, b) => a.pkg.purchasedAt.localeCompare(b.pkg.purchasedAt));
-  return mine.find((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0) ?? mine.at(-1);
+  return mine.find((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0) ?? mine.filter((b) => b.pkg.status !== "pending").at(-1);
 }
 
 /** Wolne sesje klienta we wszystkich aktywnych, ważnych pakietach. */
@@ -113,7 +113,7 @@ export function clientRemaining(usage: Usage, clientId: Id): number {
 }
 
 export interface PackageAlert {
-  kind: "low" | "empty" | "expiring" | "unpaid" | "unbilled";
+  kind: "low" | "empty" | "expiring" | "unpaid" | "unbilled" | "pending";
   clientId: Id;
   text: string;
 }
@@ -137,6 +137,9 @@ export function packageAlerts(usage: Usage, activeClients: Id[], now = Date.now(
     }
     for (const b of bal) if (!b.pkg.paid && b.pkg.clientId === cid) out.push({ kind: "unpaid", clientId: cid, text: `Nieopłacony: ${b.pkg.name} (${fmtZl(b.pkg.price)})` });
   }
+  for (const b of usage.balances.values())
+    if (b.pkg.status === "pending" && activeClients.includes(b.pkg.clientId))
+      out.push({ kind: "pending", clientId: b.pkg.clientId, text: `Zamówił w aplikacji: ${b.pkg.name} (${fmtZl(b.pkg.price)}, ${payMethodLabel(b.pkg.purchase?.method)}) – potwierdź po wpłacie` });
   const unbilled = new Map<Id, number>();
   for (const s of usage.unbilled) if (s.clientId) unbilled.set(s.clientId, (unbilled.get(s.clientId) ?? 0) + 1);
   for (const [cid, n] of unbilled) out.push({ kind: "unbilled", clientId: cid, text: `${n} ${n === 1 ? "odbyta sesja" : "odbyte sesje"} bez pakietu do rozliczenia` });
@@ -158,4 +161,19 @@ export function addDaysISO(date: string, days: number): string {
   const [y, m, d] = date.split("-").map(Number);
   const dt = new Date(y, m - 1, d + days);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+export const payMethodLabel = (m?: PayMethod) => (m === "blik" ? "BLIK" : m === "transfer" ? "przelew" : m === "onsite" ? "na miejscu" : m === "p24" ? "Przelewy24" : "płatność");
+
+/** Potwierdzenie zamówienia przez trenera: opłacony, aktywny, ważność liczona od dziś. */
+export function confirmPurchase(p: Package, today: string, now = Date.now()): Package {
+  return {
+    ...p,
+    status: "active",
+    paid: true,
+    paidAt: today,
+    purchasedAt: today,
+    validUntil: p.validDays ? addDaysISO(today, p.validDays) : null,
+    purchase: p.purchase ? { ...p.purchase, confirmedAt: now } : undefined,
+  };
 }

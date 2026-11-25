@@ -62,6 +62,7 @@ export function studioStats(d: StudioData, now = Date.now()): Map<string, Traine
     else if (s.status === "confirmed" && Date.parse(s.start) >= now - 864e5) x.planned++;
   }
   for (const p of d.packages) {
+    if (p.status === "pending") continue;
     const x = get(p.trainerId);
     x.sold++;
     x.revenue += p.price;

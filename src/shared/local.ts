@@ -1,4 +1,5 @@
 import { defaultAvailability } from "./domain/calendar";
+import { defaultOffers } from "./domain/packages";
 import { demoData, demoPackages, demoSessions, seedExercises, seedTemplate } from "./domain/seed";
 import type { Id } from "./domain/types";
 import { emptySnapshot, type Collection, type Doc, type Repo, type Snapshot } from "./repo";
@@ -16,8 +17,10 @@ function read(): Snapshot | null {
     // dane demo zapisane przed dodaniem pakietów: przykładowy pakiet klienta demo
     if (!("packages" in parsed) && s.clients.some((c) => c.id === "demo-klient-tomek")) s.packages = demoPackages();
     // dane demo zapisane przed dodaniem kalendarza: uzupełniamy godziny pracy i przykładowe sesje
+    // cennik w ustawieniach (klient kupuje pakiety z cennika trenera)
+    s.settings = s.settings.map((x) => (x.id === "availability" && !x.offers?.length ? { ...x, offers: defaultOffers() } : x));
     if (!s.settings.length) {
-      s.settings = [defaultAvailability()];
+      s.settings = [{ ...defaultAvailability(), offers: defaultOffers() }];
       if (!s.sessions.length && s.clients.some((c) => c.id === "demo-klient-tomek")) s.sessions = demoSessions();
     }
     return s;
@@ -47,7 +50,7 @@ export function createLocalRepo(): Repo & { reset(): void } {
       clients: demo.clients,
       logs: demo.logs,
       sessions: demoSessions(),
-      settings: [defaultAvailability()],
+      settings: [{ ...defaultAvailability(), offers: defaultOffers() }],
       packages: demoPackages(),
       series: [],
       waitlist: [],

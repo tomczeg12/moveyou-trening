@@ -437,3 +437,20 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .slot-grid button.waiting{opacity:.9;box-shadow:inset 0 0 0 1px var(--hot)}
 .slot-grid button.waiting small{color:var(--hot)}
 .free-now{color:var(--accent);font-weight:600}
+
+/* zakup pakietu */
+.card.buy{display:flex;flex-direction:column;gap:12px}
+.offer-list,.pay-methods{display:flex;flex-direction:column;gap:8px}
+.offer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;text-align:left;box-shadow:inset 0 0 0 1px var(--line);background:var(--surface)}
+.offer span{display:flex;flex-direction:column;gap:2px}
+.offer small{font-size:12px}
+.offer-price{align-items:flex-end;text-align:right}
+.offer-price b{font-family:var(--display);font-size:24px;font-style:italic;font-weight:800}
+.offer[aria-checked="true"]{box-shadow:inset 0 0 0 2px var(--accent);background:#1a1f14}
+.pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pay-methods button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;box-shadow:inset 0 0 0 1px var(--line);text-align:left}
+.pay-methods button small{font-size:11px;color:var(--muted)}
+.pay-methods button[aria-checked="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.pay-methods button[aria-checked="true"] small{color:#2c3320}
+.pay-methods button:disabled{opacity:.45}
+.card.pay-box{margin-top:0;padding-top:20px;border-top:0;box-shadow:inset 2px 0 0 var(--hot),inset 0 0 0 1px var(--line)}

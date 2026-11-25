@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { canCancel, dateOf, fmtSessionDate, freeSlots, kindLabel, statusLabel, timeOf, toMs, upcoming } from "../shared/domain/calendar";
 import { useApp } from "./AthleteApp";
-import { clientRemaining, currentPackage, fmtZl, packageUsage, sessionPeople } from "../shared/domain/packages";
-import { fmtIban, hasPayment, paymentTitle } from "../shared/domain/payment";
+import { clientRemaining, currentPackage, fmtZl, packageUsage, payMethodLabel, sessionPeople } from "../shared/domain/packages";
+import { fmtIban, paymentTitle } from "../shared/domain/payment";
 import { isoWeekday, seriesLabel } from "../shared/domain/series";
-import type { Session } from "../shared/domain/types";
+import type { PayMethod, Session } from "../shared/domain/types";
 
 /** Sesje z trenerem: najbliższe terminy, odwołanie i prośba o nowy termin. */
 export function Sessions() {
@@ -56,6 +56,8 @@ export function Sessions() {
       {msg && <p className={`sent ${msg.err ? "wait" : ""}`}>{msg.text}</p>}
 
       <PackageCard />
+      <UnpaidBox onMsg={setMsg} />
+      <BuyPackage onMsg={setMsg} />
 
       {mySeries.length > 0 && (
         <div className="card">
@@ -299,42 +301,169 @@ function PackageCard() {
       {(b.pkg.partnerIds?.length ?? 0) > 0 && <p className="muted small">Pakiet wspólny dla dwóch osób: wspólna sesja schodzi z niego raz, saldo widzicie oboje.</p>}
       {b.planned > 0 && <p className="muted small">{b.planned} z pozostałych już zaplanowane w kalendarzu.</p>}
       {total > Math.max(0, b.remaining) && <p className="muted small">W kolejnym pakiecie czeka jeszcze {total - Math.max(0, b.remaining)} sesji.</p>}
-      {total <= 2 && <p className="sent wait">{total <= 0 ? "Pakiet wykorzystany. Porozmawiaj z trenerem o kolejnym." : "Pakiet się kończy. Porozmawiaj z trenerem o kolejnym."}</p>}
-      <UnpaidBox />
+      {total <= 2 && <p className="sent wait">{total <= 0 ? "Pakiet wykorzystany. Kup kolejny poniżej albo porozmawiaj z trenerem." : "Pakiet się kończy. Kolejny kupisz poniżej."}</p>}
     </div>
   );
 }
 
-/** Nieopłacone pakiety kupującego: kwota i dane do przelewu / BLIK z przyciskami „Kopiuj”. */
-function UnpaidBox() {
+/**
+ * Do zapłaty: zamówienia z aplikacji (czekają na potwierdzenie trenera) i nieopłacone pakiety.
+ * Dane do przelewu / BLIK z przyciskami „Kopiuj”; zamówienie można anulować do potwierdzenia.
+ */
+function UnpaidBox({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => void }) {
   const app = useApp();
   const pay = app.data.availability.payment;
   const me = app.data.client;
-  const unpaid = app.data.packages.filter((p) => !p.paid && p.clientId === me.id && p.status === "active");
-  if (!unpaid.length) return null;
+  const [ask, setAsk] = useState<string | null>(null);
+  const list = app.data.packages.filter((p) => p.clientId === me.id && (p.status === "pending" || (!p.paid && p.status === "active")));
+  if (!list.length) return null;
   return (
-    <div className="pay-box">
-      {unpaid.map((p) => (
-        <div key={p.id} className="pay-item">
-          <div className="pay-head">
-            <b>Do zapłaty: {fmtZl(p.price)}</b>
-            <span className="muted small">{p.name}</span>
+    <div className="card pay-box">
+      <div className="eyebrow">Do zapłaty</div>
+      {list.map((p) => {
+        const m = p.purchase?.method;
+        const showIban = (m === "transfer" || !m) && !!pay?.iban.trim();
+        const showBlik = (m === "blik" || !m) && !!pay?.blik.trim();
+        return (
+          <div key={p.id} className="pay-item">
+            <div className="pay-head">
+              <b>{fmtZl(p.price)}</b>
+              <span className="muted small">
+                {p.name} · {p.status === "pending" ? `zamówiony ${new Date(p.purchase?.requestedAt ?? p.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} · ${payMethodLabel(m)} · czeka na potwierdzenie wpłaty przez trenera` : "nieopłacony"}
+              </span>
+            </div>
+            {m === "onsite" ? (
+              <p className="muted small">Zapłać trenerowi na najbliższej sesji (gotówka albo karta). Pakiet zacznie działać po potwierdzeniu.</p>
+            ) : showIban || showBlik ? (
+              <dl className="pay-data">
+                {showIban && pay!.recipient.trim() && <Row label="Odbiorca" value={pay!.recipient.trim()} />}
+                {showIban && <Row label="Numer konta" value={fmtIban(pay!.iban)} copy={pay!.iban.replace(/\s+/g, "")} />}
+                {showBlik && <Row label="BLIK na telefon" value={pay!.blik.trim()} copy={pay!.blik.replace(/\s+/g, "")} />}
+                <Row label="Tytuł" value={paymentTitle(pay, p, me.name)} copy={paymentTitle(pay, p, me.name)} />
+                <Row label="Kwota" value={fmtZl(p.price)} copy={String(p.price)} />
+              </dl>
+            ) : (
+              <p className="muted small">Zapytaj trenera o dane do płatności.</p>
+            )}
+            {pay?.note.trim() && <p className="muted small">{pay.note.trim()}</p>}
+            {p.status === "pending" &&
+              (ask === p.id ? (
+                <span className="row-actions" style={{ justifyContent: "flex-start" }}>
+                  <button
+                    className="btn ghost small"
+                    onClick={() =>
+                      void app
+                        .cancelPackageRequest(p.id)
+                        .then(() => onMsg({ text: "Anulowano zamówienie." }))
+                        .catch((e: Error) => onMsg({ text: e.message, err: true }))
+                        .finally(() => setAsk(null))
+                    }
+                  >
+                    Tak, anuluj
+                  </button>
+                  <button className="btn ghost small" onClick={() => setAsk(null)}>
+                    Nie
+                  </button>
+                </span>
+              ) : (
+                <button className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={() => setAsk(p.id)}>
+                  Anuluj zamówienie
+                </button>
+              ))}
           </div>
-          {hasPayment(pay) ? (
-            <dl className="pay-data">
-              {pay!.recipient.trim() && <Row label="Odbiorca" value={pay!.recipient.trim()} />}
-              {pay!.iban.trim() && <Row label="Numer konta" value={fmtIban(pay!.iban)} copy={pay!.iban.replace(/\s+/g, "")} />}
-              {pay!.blik.trim() && <Row label="BLIK na telefon" value={pay!.blik.trim()} copy={pay!.blik.replace(/\s+/g, "")} />}
-              <Row label="Tytuł" value={paymentTitle(pay, p, me.name)} copy={paymentTitle(pay, p, me.name)} />
-              <Row label="Kwota" value={fmtZl(p.price)} copy={String(p.price)} />
-            </dl>
-          ) : (
-            <p className="muted small">Zapytaj trenera o formę płatności.</p>
+        );
+      })}
+      <p className="muted small">Po zaksięgowaniu wpłaty trener potwierdzi pakiet – sesje zaczną z niego schodzić od razu.</p>
+    </div>
+  );
+}
+
+/** Zakup pakietu z cennika trenera: wybór pakietu i formy płatności. Przelewy24 – wkrótce (automatyczne potwierdzenie). */
+function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => void }) {
+  const app = useApp();
+  const offers = app.data.availability.offers ?? [];
+  const pay = app.data.availability.payment;
+  const [open, setOpen] = useState(false);
+  const [offer, setOffer] = useState<string | null>(null);
+  const [method, setMethod] = useState<PayMethod | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!offers.length) return null;
+  const methods: { v: PayMethod; label: string; sub: string; ok: boolean }[] = [
+    { v: "transfer", label: "Przelew", sub: "na konto trenera", ok: !!pay?.iban.trim() },
+    { v: "blik", label: "BLIK", sub: "przelew na telefon", ok: !!pay?.blik.trim() },
+    { v: "onsite", label: "Na miejscu", sub: "gotówka / karta u trenera", ok: true },
+    { v: "p24", label: "Przelewy24", sub: "wkrótce – automatycznie", ok: false },
+  ];
+  const o = offers.find((x) => x.id === offer);
+  const kind = (k: string) => (k === "para" ? "w parze" : k === "any" ? "dowolne sesje" : "1:1");
+  return (
+    <div className="card buy">
+      <div className="eyebrow">Kup pakiet</div>
+      {!open ? (
+        <button className="btn primary block" onClick={() => setOpen(true)}>
+          Wybierz pakiet
+        </button>
+      ) : (
+        <>
+          <div className="offer-list" role="radiogroup" aria-label="Pakiet">
+            {offers.map((x) => (
+              <button key={x.id} role="radio" aria-checked={offer === x.id} className="offer" onClick={() => setOffer(x.id)}>
+                <span>
+                  <b>{x.name}</b>
+                  <small className="muted">
+                    {x.sessions} {x.sessions === 1 ? "sesja" : x.sessions < 5 ? "sesje" : "sesji"} · {kind(x.kind)}
+                    {x.validDays ? ` · ważny ${x.validDays} dni` : ""}
+                  </small>
+                </span>
+                <span className="offer-price">
+                  <b className="num">{fmtZl(x.price)}</b>
+                  {x.sessions > 1 && <small className="muted num">{fmtZl(Math.round(x.price / x.sessions))} / sesja</small>}
+                </span>
+              </button>
+            ))}
+          </div>
+          {o && (
+            <>
+              <div className="eyebrow">Płatność</div>
+              <div className="pay-methods" role="radiogroup" aria-label="Forma płatności">
+                {methods
+                  .filter((m) => m.ok || m.v === "p24")
+                  .map((m) => (
+                    <button key={m.v} role="radio" aria-checked={method === m.v} disabled={!m.ok} onClick={() => setMethod(m.v)}>
+                      <b>{m.label}</b>
+                      <small>{m.sub}</small>
+                    </button>
+                  ))}
+              </div>
+              <p className="muted small">Pakiet zacznie działać, gdy trener potwierdzi wpłatę. Przy płatności Przelewy24 (wkrótce) potwierdzenie będzie automatyczne.</p>
+              <button
+                className="btn primary block"
+                disabled={!method || busy}
+                onClick={() => {
+                  if (!method) return;
+                  setBusy(true);
+                  app
+                    .requestPackage(o.id, method)
+                    .then(() => {
+                      onMsg({ text: `Zamówiono ${o.name} (${fmtZl(o.price)}). ${method === "onsite" ? "Zapłać trenerowi na najbliższej sesji." : "Dane do płatności są poniżej w „Do zapłaty”."}` });
+                      setOpen(false);
+                      setOffer(null);
+                      setMethod(null);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    })
+                    .catch((e: Error) => onMsg({ text: e.message, err: true }))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {busy ? "Zamawiam…" : `Zamawiam za ${fmtZl(o.price)}`}
+              </button>
+            </>
           )}
-          {pay?.note.trim() && <p className="muted small">{pay.note.trim()}</p>}
-        </div>
-      ))}
-      <p className="muted small">Trener oznaczy pakiet jako opłacony po zaksięgowaniu wpłaty.</p>
+          <button className="linkbtn" onClick={() => setOpen(false)}>
+            Anuluj
+          </button>
+        </>
+      )}
     </div>
   );
 }

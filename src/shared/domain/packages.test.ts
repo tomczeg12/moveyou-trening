@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toMs } from "./calendar";
-import { addDaysISO as add, clientRemaining, consumes, currentPackage, daysBetweenISO, packageAlerts, packageUsage, pairPartners, presentPeople, withPair } from "./packages";
+import { addDaysISO as add, clientRemaining, confirmPurchase, consumes, currentPackage, daysBetweenISO, packageAlerts, packageUsage, pairPartners, presentPeople, withPair } from "./packages";
 import type { Package, Session } from "./types";
 
 const now = toMs("2026-11-24T10:00");
@@ -118,5 +118,21 @@ describe("sesja z parą od razu", () => {
   });
   it("nieobecna osoba nie jest na liście obecnych", () => {
     expect(presentPeople({ clientId: "tomek", partnerIds: ["anna"], absentIds: ["anna"] })).toEqual(["tomek"]);
+  });
+});
+
+describe("zakup pakietu w aplikacji", () => {
+  const pending = { id: "z", clientId: "tomek", name: "Pakiet 4 sesji", sessions: 4, kind: "1:1" as const, price: 760, purchasedAt: "2026-11-20", validUntil: null, validDays: 45, paid: false, paidAt: null, note: "", status: "pending" as const, createdAt: 1, purchase: { method: "blik" as const, requestedAt: 1, by: "client" as const } };
+  const done = { id: "s", clientId: "tomek", start: "2026-11-24T10:00", durationMin: 60, kind: "1:1" as const, status: "done" as const, note: "", createdBy: "trainer" as const, updatedAt: 1 };
+  it("niepotwierdzony pakiet nie zużywa się na sesje i nie liczy do salda", () => {
+    const u = packageUsage([pending], [done], toMs("2026-11-25T10:00"));
+    expect(u.balances.get("z")!.remaining).toBe(4);
+    expect(u.unbilled.map((x) => x.id)).toEqual(["s"]);
+    expect(clientRemaining(u, "tomek")).toBe(0);
+    expect(currentPackage(u, "tomek")).toBeUndefined();
+    expect(packageAlerts(u, ["tomek"], toMs("2026-11-25T10:00")).map((a) => a.kind)).toEqual(["pending", "unbilled"]);
+  });
+  it("potwierdzenie: opłacony, aktywny, ważność od dnia potwierdzenia", () => {
+    expect(confirmPurchase(pending, "2026-11-26", 5)).toMatchObject({ status: "active", paid: true, paidAt: "2026-11-26", purchasedAt: "2026-11-26", validUntil: "2027-01-10", purchase: { confirmedAt: 5 } });
   });
 });
