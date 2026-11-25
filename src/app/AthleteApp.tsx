@@ -358,7 +358,8 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
               ))}
             </nav>
           )}
-          <div className={`sync ${demo ? "" : sync === "ok" && !queue ? "ok" : sync === "busy" ? "busy" : "err"}`} role="status">
+          {/* stan wysyłki tylko wtedy, gdy jest o czym mówić: wysyłanie albo treningi czekające na zasięg */}
+          <div className={`sync ${demo ? "" : sync === "busy" ? "busy" : "err"}`} role="status" hidden={!demo && sync === "ok" && !queue}>
             <i />
             <span>{label}</span>
           </div>
