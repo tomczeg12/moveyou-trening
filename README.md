@@ -67,7 +67,11 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
    - Google Cloud Console → APIs & Services → OAuth consent screen: typ External, nazwa „MOVEYOU”, e-mail kontaktowy.
    - Credentials → Create credentials → OAuth client ID → Web application. W „Authorized redirect URIs” wklej adres callback, który pokazuje Supabase w Authentication → Sign In / Providers → Google (ma postać `https://<projekt>.supabase.co/auth/v1/callback`).
    - Client ID i Client Secret wklej w Supabase w ustawieniach providera Google i włącz go.
-5. **Kod z e-maila:** na darmowym planie z wbudowaną wysyłką Supabase nie pozwala zmieniać szablonów, więc mail zawiera tylko link logowania (aplikacja to obsługuje). Po podłączeniu własnego SMTP: Authentication → Emails → Templates → „Magic Link” i „Confirm signup”: dopisz `Twój kod logowania: {{ .Token }}`. Domyślna wysyłka maili w Supabase ma bardzo niski limit i może wysyłać tylko do członków zespołu projektu (sprawdź aktualne zasady). Do testu wystarczy logowanie przez Google; na produkcję podłącz własny SMTP (np. Resend).
+5. **Maile logowania (Resend + polskie szablony):**
+   - resend.com → Domains → Add domain `moveyou.pl` → rekordy DNS dodaj w Cloudflare (Resend potrafi zrobić to sam przyciskiem „Auto configure” / „Sign in to Cloudflare”). Poczekaj na status *Verified*.
+   - Najprościej: Resend → Settings → Integrations → **Supabase** → wybierz projekt. Resend sam wpisze SMTP w Supabase. Ręcznie: Supabase → Authentication → Emails → SMTP Settings: host `smtp.resend.com`, port `465`, użytkownik `resend`, hasło = klucz API Resend (*Sending access*), nadawca `trening@moveyou.pl`, nazwa `MOVEYOU`.
+   - Szablony: `npm run emails` generuje `supabase/templates/*.html` (podgląd) i `supabase/templates/auth-config.json`. Wgrywa się je przez Management API (`PATCH /v1/projects/<ref>/config/auth` z zawartością pliku) albo ręcznie w Authentication → Emails → Templates. Supabase pozwala zmieniać szablony dopiero po podpięciu własnego SMTP.
+   - Mail zawiera 6-cyfrowy kod i link. Na iPhonie podopieczny wpisuje kod (link otworzyłby Safari, nie aplikację).
 6. **Adresy powrotu:** Authentication → URL Configuration:
    - Site URL: `https://trening.moveyou.pl/`
    - Redirect URLs: `https://trening.moveyou.pl/**`, adres testowy Workera `https://moveyou-trening.<twoja-subdomena>.workers.dev/**` i `http://localhost:5173/**`.
@@ -98,10 +102,37 @@ npm run build      # dist/ = aplikacja podopiecznego + dist/panel
 
 Cloudflare Workers (static assets) podpięty do tego repo. `wrangler.jsonc` uruchamia `npm run build` i publikuje katalog `dist/` pod `trening.moveyou.pl` oraz pod adresem testowym `moveyou-trening.<subdomena>.workers.dev` (działa, nawet gdy domena jeszcze nie jest podpięta). Każdy push na `main` publikuje nową wersję.
 
+## Aplikacja na iPhone'a (Capacitor)
+
+Ten sam kod co aplikacja podopiecznego, zapakowany w natywny projekt Xcode w `ios/` (Swift Package Manager, bez CocoaPods). Panel trenera zostaje w przeglądarce.
+
+Co działa inaczej niż w przeglądarce:
+- **Logowanie kodem z e-maila** (bez Google: Google blokuje logowanie w widoku aplikacji, a Apple przy przycisku Google wymaga też „Zaloguj się przez Apple”). Sesja jest zapisana w natywnych Preferences, więc iOS jej nie wyczyści.
+- **Koniec przerwy:** powiadomienie planowane w systemie przychodzi także przy zablokowanym ekranie, do tego wibracja (Haptics).
+- Bez service workera; ikona i ekran startowy z `resources/`.
+
+Budowa (wymaga Maca z Xcode 16+):
+
+```bash
+npm ci
+npm run ios:sync   # build + kopiowanie do ios/App/App/public + wtyczki
+npm run ios:open   # otwiera projekt w Xcode
+```
+
+W Xcode: target **App** → Signing & Capabilities → wybierz swój Team (konto Apple; do instalacji na własnym telefonie wystarczy darmowe Apple ID, do TestFlight i App Store potrzebne Apple Developer Program, 99 USD/rok). Podłącz iPhone'a → Run. Wydanie: Product → Archive → Distribute App → App Store Connect → TestFlight.
+
+Identyfikator aplikacji: `pl.moveyou.trening`, tylko iPhone, tylko pion.
+
+Przed wysłaniem do App Store (TestFlight dla testerów wewnętrznych tego nie wymaga):
+- **Usuwanie konta w aplikacji** (wymóg Apple 5.1.1(v)) – do zrobienia.
+- Adres polityki prywatności i opis danych w App Store Connect (e-mail, dane treningowe; bez śledzenia).
+- Zrzuty ekranu 6,9" i 6,5".
+- Jeśli wróci logowanie Google na iPhonie, trzeba dodać „Zaloguj się przez Apple”.
+
 ## Ograniczenia
 
 - Timer w tle: przeglądarka na telefonie może wstrzymać odliczanie przy zablokowanym ekranie (szczególnie iPhone). Po powrocie do aplikacji przerwa pokazuje właściwy czas. Pewne powiadomienia przy zablokowanym ekranie wymagają push z serwera albo aplikacji natywnej.
-- Na iPhonie powiadomienia działają tylko po dodaniu strony do ekranu głównego (iOS 16.4+).
+- Na iPhonie w przeglądarce powiadomienia działają tylko po dodaniu strony do ekranu głównego (iOS 16.4+). W aplikacji natywnej działają zawsze.
 - Logowanie linkiem tworzy konto każdemu adresowi. Konto podopiecznego wejdzie do `/panel/`, ale zobaczy pusty panel (bez cudzych danych).
 
 ## Następne kroki

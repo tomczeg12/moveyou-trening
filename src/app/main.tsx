@@ -6,6 +6,7 @@ import { supabase } from "../shared/supabase";
 import { AthleteApp } from "./AthleteApp";
 import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "../shared/auth";
 import { registerServiceWorker } from "./util";
+import { initNative, isNative } from "./native";
 import "./app.css";
 
 function Root() {
@@ -30,13 +31,15 @@ function Root() {
   return <AthleteApp key={session?.user.id ?? "demo"} backend={backend} email={session?.user.email ?? null} onSignOut={sb ? () => void sb.auth.signOut() : undefined} demoSwitch={demoSwitch} />;
 }
 
-/** Logowanie podopiecznego: Google albo 6-cyfrowy kod z e-maila podanego trenerowi. */
+/** Logowanie podopiecznego: Google (w przeglądarce) albo 6-cyfrowy kod z e-maila podanego trenerowi. */
 function Login() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Na iPhonie bez Google: Google nie pozwala logować się w widoku aplikacji, a Apple wymaga wtedy także „Zaloguj się przez Apple”.
+  const native = isNative();
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setErr("");
@@ -54,13 +57,19 @@ function Login() {
         <div className="brand big">
           Move<b>you</b>
         </div>
-        <p className="muted">Zaloguj się kontem Google albo adresem e-mail, który podałeś trenerowi.</p>
-        <button className="btn primary block" disabled={busy} onClick={() => run(signInWithGoogle)}>
-          Zaloguj przez Google
-        </button>
-        <div className="or">
-          <span>albo przez e-mail</span>
-        </div>
+        {native ? (
+          <p className="muted">Podaj adres e-mail, który podałeś trenerowi. Wyślemy na niego 6-cyfrowy kod.</p>
+        ) : (
+          <>
+            <p className="muted">Zaloguj się kontem Google albo adresem e-mail, który podałeś trenerowi.</p>
+            <button className="btn primary block" disabled={busy} onClick={() => run(signInWithGoogle)}>
+              Zaloguj przez Google
+            </button>
+            <div className="or">
+              <span>albo kodem z e-maila</span>
+            </div>
+          </>
+        )}
         {step === "email" ? (
           <form
             className="stack"
@@ -73,14 +82,14 @@ function Login() {
             }}
           >
             <input id="login-email" className="input" type="email" required autoComplete="email" placeholder="adres e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button className="btn ghost block" disabled={busy}>
-              {busy ? "Wysyłam…" : "Wyślij link logowania"}
+            <button className={`btn block ${native ? "primary" : "ghost"}`} disabled={busy}>
+              {busy ? "Wysyłam…" : "Wyślij kod"}
             </button>
           </form>
         ) : (
           <form className="stack" onSubmit={(e) => (e.preventDefault(), void run(() => verifyEmailCode(email, code)))}>
             <p className="muted small">
-              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym telefonie. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
+              Wysłaliśmy 6-cyfrowy kod na <b>{email}</b>. Wpisz go poniżej{native ? "" : " albo kliknij link w wiadomości na tym urządzeniu"}. Nie widzisz maila? Sprawdź spam.
             </p>
             <input id="login-code" className="input code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn primary block" disabled={busy}>
@@ -97,7 +106,8 @@ function Login() {
   );
 }
 
-registerServiceWorker();
+if (isNative()) void initNative();
+else registerServiceWorker();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />

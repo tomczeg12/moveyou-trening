@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="supported-color-schemes" content="dark light">
+<title>Nowy adres e-mail</title>
+</head>
+<body style="margin:0;padding:0;background:#0A0A0B;color:#F3F1EC;font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Potwierdź zmianę adresu e-mail w MOVEYOU.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0A0A0B" style="background:#0A0A0B;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+<tr><td style="padding:0 4px 24px;font-family:'Barlow Condensed','Arial Narrow',Impact,sans-serif;font-size:26px;line-height:1;letter-spacing:2px;text-transform:uppercase;color:#F3F1EC;">
+MOVE<span style="color:#C8F27C;font-style:italic;text-transform:none;letter-spacing:0;">you</span>
+</td></tr>
+<tr><td bgcolor="#141416" style="background:#141416;border:1px solid #26262A;padding:32px 28px;">
+<h1 style="margin:0 0 16px;font-family:'Barlow Condensed','Arial Narrow',Impact,sans-serif;font-size:30px;line-height:1.05;font-weight:700;font-style:italic;text-transform:uppercase;letter-spacing:.5px;color:#F3F1EC;">Nowy adres e-mail</h1>
+<p style="margin:0 0 16px;font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#C9C8C4;">Potwierdź, że od teraz chcesz logować się adresem <b style="color:#F3F1EC;">{{ .NewEmail }}</b>:</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;"><tr>
+<td bgcolor="#C8F27C" style="background:#C8F27C;"><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:15px 26px;font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:#0A0A0B;text-decoration:none;">Potwierdź adres &rarr;</a></td>
+</tr></table>
+<p style="margin:0;font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;font-size:12px;line-height:1.6;color:#8D8D92;">Jeśli to nie Ty zmieniasz adres, zignoruj tę wiadomość &mdash; nic się nie zmieni.</p>
+</td></tr>
+<tr><td style="padding:20px 4px 0;font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;font-size:12px;line-height:1.6;color:#8D8D92;">
+Ten e-mail wysłała aplikacja treningowa MOVEYOU na adres {{ .Email }}. Jeśli to nie Ty, zignoruj go &mdash; bez kodu nikt nie zaloguje się na Twoje konto.
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
