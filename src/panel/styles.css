@@ -190,7 +190,7 @@ a.row-link:hover b { color: var(--accent); }
 .training-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .training-name { flex: 1 1 260px; font-family: var(--display); font-weight: 700; font-size: 24px; text-transform: uppercase; background: none; border: 0; border-bottom: 1px solid transparent; padding: 2px 0; }
 .training-name:focus { border-bottom-color: var(--accent); }
-.grid-edit { min-width: 1100px; table-layout: fixed; }
+.grid-edit { min-width: 1000px; table-layout: fixed; }
 .grid-edit td { padding: 4px 4px; vertical-align: middle; }
 .grid-edit th { padding: 8px 4px; }
 .grid-edit input, .grid-edit select { padding: 7px 8px; background: transparent; border-color: transparent; }
@@ -198,8 +198,9 @@ a.row-link:hover b { color: var(--accent); }
 .grid-edit input:focus, .grid-edit select:focus { border-color: var(--accent); background: var(--surface-2); }
 .grid-edit select { background: var(--surface); }
 .grid-edit tr.dim td { opacity: 0.28; }
-.c-lbl { width: 40px; } .c-grp { width: 56px; } .c-var { width: 136px; } .c-ex { width: auto; }
-.c-num { width: 76px; } .c-txt { width: 72px; } .c-note { width: 150px; } .c-act { width: 108px; }
+.c-lbl { width: 40px; } .c-grp { width: 52px; } .c-var { width: 124px; } .c-ex { width: auto; }
+.c-num { width: 72px; } .c-txt { width: 60px; } .c-note { width: 140px; } .c-act { width: 124px; }
+.grid-edit th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.1em; }
 .grid-edit td > input, .grid-edit td > select { width: 100%; }
 .c-grp-in { text-align: center; text-transform: uppercase; }
 .ex-input.new { border-color: var(--warn) !important; }
@@ -484,3 +485,11 @@ html.touch .choice-list li { padding: 12px 14px; }
 .edit-btn:hover { color: var(--accent) !important; }
 .pkg-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* wybór ćwiczenia w kreatorze planu (lista nad stroną, nie ucina jej przewijana tabela) */
+.choice-list.floating { z-index: 80; margin: 0; }
+.choice-list.floating li { display: flex; flex-direction: column; gap: 1px; }
+.ex-opt { color: var(--fg); }
+.choice-list li.chosen .ex-opt { color: var(--accent); }
+.ex-sub { color: var(--muted); font-size: 11.5px; }
+.ex-input { text-overflow: ellipsis; }

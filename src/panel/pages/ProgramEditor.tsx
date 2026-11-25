@@ -164,8 +164,8 @@ export function ProgramEditor({ id }: { id: string }) {
                   <th className="c-num">Serie</th>
                   <th className="c-txt">Powt.</th>
                   <th className="c-txt">RIR</th>
-                  <th className="c-num" title="Ciężar od trenera. Aplikacja klienta zacznie od niego kolejny trening.">Ciężar (kg)</th>
-                  <th className="c-num">Przerwa (s)</th>
+                  <th className="c-num" title="Ciężar od trenera w kg. Aplikacja klienta zacznie od niego kolejny trening.">Kg</th>
+                  <th className="c-num" title="Przerwa w sekundach">Przerwa</th>
                   <th className="c-note">Uwagi</th>
                   <th className="c-act"></th>
                 </tr>

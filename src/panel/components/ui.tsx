@@ -1,4 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { norm } from "../../shared/importPlan";
+import { filterChoices } from "../../shared/domain/catalog";
 import type { Exercise, Id } from "../../shared/domain/types";
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -73,48 +75,165 @@ export function Stat({ label, value, unit, note, tone }: { label: string; value:
  * Pole wyboru ćwiczenia z podpowiedziami. Wpisanie nazwy spoza bazy i wyjście z pola
  * tworzy nowe ćwiczenie (onCreate), żeby trener nie musiał przerywać układania planu.
  */
+/**
+ * Wybór ćwiczenia z bazy z wyszukiwaniem (nazwa i inne nazwy, bez polskich znaków, podpowiedź przy literówce).
+ * Wpisany tekst tylko filtruje; nowe ćwiczenie powstaje wyłącznie po „+ Dodaj ćwiczenie”.
+ * Lista otwiera się w warstwie nad stroną (position: fixed), więc przewijana tabela jej nie ucina.
+ */
 export function ExerciseField({ exercises, value, onChange, onCreate, id }: { exercises: Exercise[]; value: Id; onChange: (id: Id) => void; onCreate: (name: string) => Id; id?: string }) {
   const listId = useId();
-  const current = exercises.find((e) => e.id === value)?.name ?? "";
-  const [text, setText] = useState(current);
-  useEffect(() => setText(current), [current]);
-  const match = (t: string) => {
-    const q = t.trim().toLowerCase();
-    return exercises.find((e) => e.name.toLowerCase() === q || e.aliases.some((a) => a.toLowerCase() === q));
+  const input = useRef<HTMLInputElement>(null);
+  const current = exercises.find((e) => e.id === value);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const moved = useRef(false);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
+
+  const items = useMemo(() => {
+    const q = norm(query);
+    const sorted = [...exercises].sort((x, y) => x.name.localeCompare(y.name, "pl"));
+    let list: Exercise[];
+    let similar = false;
+    if (!q) list = sorted;
+    else {
+      const hay = (e: Exercise) => [e.name, ...e.aliases].map(norm);
+      const starts = sorted.filter((e) => hay(e).some((h) => h.startsWith(q)));
+      const contains = sorted.filter((e) => !starts.includes(e) && hay(e).some((h) => h.includes(q)));
+      // każde wpisane słowo pasuje do początku któregoś słowa nazwy („sztanga wyciskanie”)
+      const words = q.split(" ").filter((w) => w.length > 1);
+      const byWords =
+        words.length > 1
+          ? sorted.filter((e) => !starts.includes(e) && !contains.includes(e) && [e.name, ...e.aliases].some((n) => words.every((w) => norm(n).split(" ").some((x) => x.startsWith(w.slice(0, Math.max(3, w.length - 2)))))))
+          : [];
+      list = [...starts, ...contains, ...byWords];
+      if (!list.length) {
+        const near = filterChoices(sorted.map((e) => e.name), query);
+        list = near.matches.map((n) => sorted.find((e) => e.name === n)!).filter(Boolean);
+        similar = near.similar;
+      }
+    }
+    const exact = q && exercises.some((e) => norm(e.name) === q || e.aliases.some((a) => norm(a) === q));
+    const add = query.trim().length > 2 && !exact ? query.trim().replace(/\s+/g, " ") : "";
+    return { list: list.slice(0, 80), similar, add };
+  }, [exercises, query]);
+  const count = items.list.length + (items.add ? 1 : 0);
+
+  const place = () => {
+    const r = input.current?.getBoundingClientRect();
+    if (!r) return;
+    const width = Math.max(r.width, 320);
+    const left = Math.min(r.left, window.innerWidth - width - 8);
+    const up = window.innerHeight - r.bottom < 280 && r.top > window.innerHeight - r.bottom;
+    setPos({ left: Math.max(8, left), top: up ? r.top - 4 : r.bottom + 4, width, up });
   };
-  const commit = () => {
-    const t = text.trim();
-    if (!t) return setText(current);
-    const m = match(t);
-    if (m) {
-      if (m.id !== value) onChange(m.id);
-      setText(m.name);
-    } else onChange(onCreate(t));
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    const on = () => place();
+    window.addEventListener("resize", on);
+    window.addEventListener("scroll", on, true);
+    return () => {
+      window.removeEventListener("resize", on);
+      window.removeEventListener("scroll", on, true);
+    };
+  }, [open]);
+
+  const pick = (i: number) => {
+    if (i < items.list.length) onChange(items.list[i].id);
+    else if (items.add) onChange(onCreate(items.add));
+    setOpen(false);
+    setQuery("");
+    input.current?.blur();
   };
+
   return (
     <>
       <input
+        ref={input}
         id={id}
-        className={`ex-input ${text && !match(text) ? "new" : ""}`}
-        list={listId}
-        value={text}
-        title={text}
-        placeholder="Wpisz lub wybierz ćwiczenie"
-        onChange={(e) => {
-          setText(e.target.value);
-          const m = match(e.target.value);
-          if (m && m.id !== value) onChange(m.id);
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-label="Ćwiczenie"
+        autoComplete="off"
+        className="ex-input"
+        value={open ? query : (current?.name ?? "")}
+        title={current?.name}
+        placeholder={open && current ? current.name : "Wybierz ćwiczenie"}
+        onFocus={() => {
+          setOpen(true);
+          setQuery("");
+          setActive(Math.max(0, items.list.findIndex((e) => e.id === value)));
+          moved.current = false;
         }}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+        onBlur={() => {
+          setOpen(false);
+          setQuery("");
+        }}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+          moved.current = false;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            moved.current = true;
+            setActive((a) => Math.min(count - 1, a + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            moved.current = true;
+            setActive((a) => Math.max(0, a - 1));
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            // Enter wybiera istniejące ćwiczenie; nowe tylko po świadomym zaznaczeniu „+ Dodaj”
+            if (active < items.list.length || moved.current) pick(active);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            input.current?.blur();
+          }
+        }}
       />
-      <datalist id={listId}>
-        {exercises.map((e) => (
-          <option key={e.id} value={e.name}>
-            {e.muscles.join(", ")}
-          </option>
-        ))}
-      </datalist>
+      {open && pos && (
+        <ul
+          className={`choice-list floating ${pos.up ? "up" : ""}`}
+          id={listId}
+          role="listbox"
+          style={{ position: "fixed", left: pos.left, right: "auto", width: pos.width, ...(pos.up ? { top: "auto", bottom: window.innerHeight - pos.top } : { top: pos.top, bottom: "auto" }) }}
+        >
+          {items.similar && <li className="hint">Nie ma takiego ćwiczenia. Czy chodziło o:</li>}
+          {items.list.map((e, i) => (
+            <li
+              key={e.id}
+              role="option"
+              aria-selected={i === active}
+              className={`${i === active ? "active" : ""} ${e.id === value ? "chosen" : ""}`}
+              onMouseDown={(ev) => ev.preventDefault()}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(i)}
+            >
+              <span className="ex-opt">{e.name}</span>
+              {e.muscles.length > 0 && <small className="ex-sub">{e.muscles.join(", ")}</small>}
+            </li>
+          ))}
+          {items.add && (
+            <li
+              role="option"
+              aria-selected={active === items.list.length}
+              className={`add ${active === items.list.length ? "active" : ""}`}
+              onMouseDown={(ev) => ev.preventDefault()}
+              onMouseEnter={() => setActive(items.list.length)}
+              onClick={() => pick(items.list.length)}
+            >
+              + Dodaj ćwiczenie „{items.add}”
+            </li>
+          )}
+          {!count && <li className="empty">Wpisz co najmniej 3 litery, żeby dodać nowe ćwiczenie</li>}
+        </ul>
+      )}
     </>
   );
 }
