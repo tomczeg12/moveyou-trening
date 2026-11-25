@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MOVEYOU</string>
+    <string name="title_activity_main">MOVEYOU</string>
+    <string name="package_name">pl.moveyou.trening</string>
+    <string name="custom_url_scheme">pl.moveyou.trening</string>
+</resources>

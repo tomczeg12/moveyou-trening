@@ -1,3 +1,4 @@
+import { isNative, nativeNotifyState, nativeRequestNotify } from "./native";
 import type { Id, LoggedSet, WorkoutLog } from "../shared/domain/types";
 
 /** Trening w toku – trzymany na telefonie do czasu zakończenia. */
@@ -106,11 +107,15 @@ export function releaseAwake() {
   wakeLock = null;
 }
 
-/** Powiadomienia o końcu przerwy, gdy aplikacja jest w tle. */
+/** Powiadomienia o końcu przerwy, gdy aplikacja jest w tle (przeglądarka: service worker, iPhone: powiadomienia systemowe). */
+export type NotifyState = NotificationPermission | "unsupported";
 export const notifySupported = () => typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator;
-export const notifyState = (): NotificationPermission | "unsupported" => (notifySupported() ? Notification.permission : "unsupported");
+export const notifyState = (): NotifyState => (isNative() ? "unsupported" : notifySupported() ? Notification.permission : "unsupported");
+/** Pełny stan, także w aplikacji na iPhone'a (tam sprawdzenie jest asynchroniczne). */
+export const notifyStateAsync = async (): Promise<NotifyState> => (isNative() ? nativeNotifyState() : notifyState());
 
-export async function requestNotify(): Promise<NotificationPermission | "unsupported"> {
+export async function requestNotify(): Promise<NotifyState> {
+  if (isNative()) return nativeRequestNotify();
   if (!notifySupported()) return "unsupported";
   try {
     return await Notification.requestPermission();

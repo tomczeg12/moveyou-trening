@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { itemLabel, parseDate, variantForWeek } from "../shared/domain/plan";
 import { planWeek, useApp, weekItems } from "./AthleteApp";
-import { fmtDay, fmtKg, fmtT, notifyState, requestNotify } from "./util";
+import { fmtDay, fmtKg, fmtT, notifyState, notifyStateAsync, requestNotify } from "./util";
 import { fmtSessionDate, kindLabel, statusLabel, upcoming } from "../shared/domain/calendar";
 
 const reserveText = (rir: string) => `${rir.replace("-", "–")} powt.`;
@@ -12,6 +12,9 @@ export function Home() {
   const program = data.program;
   const [pick, setPick] = useState<string | null>(null);
   const [notif, setNotif] = useState(notifyState());
+  useEffect(() => {
+    void notifyStateAsync().then(setNotif);
+  }, []);
 
   if (!program)
     return (

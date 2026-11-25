@@ -4,7 +4,8 @@ import type { Session } from "@supabase/supabase-js";
 import { createCloudAthlete, createDemoAthlete } from "../shared/athlete";
 import { supabase } from "../shared/supabase";
 import { AthleteApp } from "./AthleteApp";
-import { saveRole, savedRole, sendEmailCode, signInWithGoogle, verifyEmailCode, type LoginRole } from "../shared/auth";
+import { googleAvailable, saveRole, savedRole, sendEmailCode, signInWithGoogle, verifyEmailCode, type LoginRole } from "../shared/auth";
+import { isNativeApp, startNativeShell } from "../shared/nativeShell";
 import { registerServiceWorker } from "./util";
 import { startDeviceDetection } from "../shared/device";
 import "./app.css";
@@ -40,8 +41,8 @@ const invitedEmail = () => {
   }
 };
 
-/** Panel trenera leży pod /panel/ obok aplikacji. */
-const panelUrl = () => new URL("./panel/", location.href.split("#")[0].split("?")[0]).href;
+/** Panel trenera leży pod /panel/ obok aplikacji (w aplikacji na telefon jako plik index.html). */
+const panelUrl = () => new URL("./panel/index.html", location.href.split("#")[0].split("?")[0]).href;
 
 /**
  * Wspólne wejście: najpierw wybór „Podopieczny” albo „Trener”.
@@ -100,12 +101,16 @@ function Login() {
         ) : (
           <p className="muted">Zaloguj się kontem Google albo adresem e-mail, który podałeś trenerowi.</p>
         )}
-        <button className="btn primary block" disabled={busy} onClick={() => run(() => signInWithGoogle(target()))}>
-          Zaloguj przez Google
-        </button>
-        <div className="or">
-          <span>albo przez e-mail</span>
-        </div>
+        {googleAvailable() && (
+          <>
+            <button className="btn primary block" disabled={busy} onClick={() => run(() => signInWithGoogle(target()))}>
+              Zaloguj przez Google
+            </button>
+            <div className="or">
+              <span>albo przez e-mail</span>
+            </div>
+          </>
+        )}
         {step === "email" ? (
           <form
             className="stack"
@@ -134,7 +139,7 @@ function Login() {
             }}
           >
             <p className="muted small">
-              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym urządzeniu. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
+              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym {isNativeApp() ? "telefonie – otworzy się aplikacja" : "urządzeniu"}. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
             </p>
             <input id="login-code" className="input code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn primary block" disabled={busy}>
@@ -152,7 +157,10 @@ function Login() {
 }
 
 startDeviceDetection();
-registerServiceWorker();
+if (isNativeApp())
+  // po zalogowaniu w karcie Chrome: trener trafia do panelu, podopieczny zostaje w aplikacji
+  void startNativeShell({ afterLogin: () => savedRole() === "trainer" && location.assign(panelUrl()) });
+else registerServiceWorker();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />

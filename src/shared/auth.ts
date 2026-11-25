@@ -1,12 +1,26 @@
+import { Capacitor } from "@capacitor/core";
 import { supabase } from "./supabase";
+import { NATIVE_REDIRECT } from "./nativeShell";
 
-/** Adres powrotu po logowaniu: bieżąca strona bez hasha (panel albo aplikacja). */
-const back = () => location.href.split("#")[0];
+const native = () => Capacitor.isNativePlatform();
+/** Adres powrotu po logowaniu: bieżąca strona bez hasha (panel albo aplikacja); w aplikacji na telefon jej własny adres. */
+const back = () => (native() ? NATIVE_REDIRECT : location.href.split("#")[0]);
+
+/** Logowanie przez Google w aplikacji: na iPhonie Apple wymagałoby wtedy także „Zaloguj się przez Apple”, więc tylko Android. */
+export const googleAvailable = () => Capacitor.getPlatform() !== "ios";
 
 /** Logowanie przez Google (Supabase OAuth). Przeglądarka wraca z sesją na podany adres (domyślnie tę samą stronę). */
 export async function signInWithGoogle(redirectTo: string = back()): Promise<void> {
   const sb = supabase();
   if (!sb) throw new Error("Brak konfiguracji Supabase");
+  if (native()) {
+    // Google nie pozwala logować się w widoku aplikacji: otwieramy kartę Chrome, a Supabase wraca do aplikacji (nativeShell.ts)
+    const { data, error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true } });
+    if (error || !data.url) throw new Error(error?.message ?? "Nie udało się otworzyć logowania Google");
+    const { Browser } = await import("@capacitor/browser");
+    await Browser.open({ url: data.url, presentationStyle: "popover" });
+    return;
+  }
   const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
   if (error) throw new Error(error.message);
 }
@@ -15,7 +29,7 @@ export async function signInWithGoogle(redirectTo: string = back()): Promise<voi
 export async function sendEmailCode(email: string, redirectTo: string = back()): Promise<void> {
   const sb = supabase();
   if (!sb) throw new Error("Brak konfiguracji Supabase");
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: redirectTo, shouldCreateUser: true } });
+  const { error } = await sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: native() ? NATIVE_REDIRECT : redirectTo, shouldCreateUser: true } });
   if (error) throw new Error(error.message);
 }
 

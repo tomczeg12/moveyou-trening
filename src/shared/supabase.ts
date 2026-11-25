@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient, type SupportedStorage } from "@supabase/supabase-js";
+import { Capacitor } from "@capacitor/core";
 import type { Id } from "./domain/types";
 import type { Collection, Doc, Repo, Snapshot } from "./repo";
 
@@ -16,10 +17,33 @@ export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefin
 /** Klucz publiczny projektu: nowy „publishable” (sb_publishable_…) albo starszy „anon”. Dane chronią reguły RLS. */
 export const supabaseKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
 
+/**
+ * W aplikacji na telefon sesję trzymamy w natywnych Preferences: system potrafi wyczyścić localStorage aplikacji
+ * przy braku miejsca, a wtedy podopieczny musiałby logować się od nowa.
+ */
+const nativeStorage: SupportedStorage = {
+  async getItem(key) {
+    const { Preferences } = await import("@capacitor/preferences");
+    return (await Preferences.get({ key })).value;
+  },
+  async setItem(key, value) {
+    const { Preferences } = await import("@capacitor/preferences");
+    await Preferences.set({ key, value });
+  },
+  async removeItem(key) {
+    const { Preferences } = await import("@capacitor/preferences");
+    await Preferences.remove({ key });
+  },
+};
+
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient | null {
   if (!supabaseUrl || !supabaseKey) return null;
-  client ??= createClient(supabaseUrl, supabaseKey, { auth: { persistSession: true, detectSessionInUrl: true } });
+  const native = Capacitor.isNativePlatform();
+  client ??= createClient(supabaseUrl, supabaseKey, {
+    // aplikacja na telefon: PKCE – do aplikacji wraca jednorazowy kod, a nie tokeny, więc nikt ich nie przechwyci
+    auth: { persistSession: true, detectSessionInUrl: !native, ...(native ? { storage: nativeStorage, flowType: "pkce" as const } : {}) },
+  });
   return client;
 }
 
