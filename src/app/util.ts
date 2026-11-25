@@ -59,6 +59,9 @@ export function audioInit() {
   try {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
+    // iPhone (Safari 16.4+): dźwięk jak z odtwarzacza – słychać sygnał końca przerwy także przy wyciszonym telefonie
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== "playback") session.type = "playback";
     ac ??= new Ctor();
     if (ac.state === "suspended") void ac.resume();
   } catch {

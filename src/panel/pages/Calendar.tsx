@@ -136,45 +136,6 @@ export function Calendar() {
         </section>
       )}
 
-      {activeSeries.length > 0 && (
-        <details className="card series-list">
-          <summary>
-            <h2>Stałe terminy</h2>
-            <span className="muted small">{activeSeries.length} · sesje tworzą się same na {SERIES_WEEKS} tygodni do przodu</span>
-          </summary>
-          <ul className="rows">
-            {activeSeries.map((r) => (
-              <li key={r.id} className="row-link static">
-                <span>
-                  <b>{sessionWho(s.clients, { clientId: r.clientId, partnerIds: r.partnerIds })}</b> <span className="muted">· {seriesLabel(r)} · {r.durationMin} min</span>
-                  {r.endDate && <span className="muted small"> · do {r.endDate}</span>}
-                </span>
-                <ConfirmButton className="btn ghost danger small" label="Zakończ" confirmLabel="Zakończ stały termin" onConfirm={() => void s.endSeries(r.id).then(() => s.toast("Zakończono stały termin"))} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {waiting.length > 0 && (
-        <details className="card series-list">
-          <summary>
-            <h2>Lista oczekujących</h2>
-            <span className="muted small">{waiting.length} · klienci czekają na zajęte godziny; po odwołaniu widzą wolny termin w aplikacji</span>
-          </summary>
-          <ul className="rows">
-            {waiting.map((w) => (
-              <li key={w.id} className="row-link static">
-                <span>
-                  <b>{clientName(w.clientId)}</b> <span className="muted">· {fmtSessionDate(w.start)}</span>
-                </span>
-                <span className="row-meta small">zapis {new Date(w.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
       {/* widok tygodnia (szeroki ekran) */}
       <div className="cal-wrap">
         <div className="cal" style={{ gridTemplateColumns: `48px repeat(${visible.length}, minmax(110px, 1fr))` }}>
@@ -270,6 +231,45 @@ export function Calendar() {
           );
         })}
       </div>
+
+      {activeSeries.length > 0 && (
+        <details className="card series-list">
+          <summary>
+            <h2>Stałe terminy</h2>
+            <span className="muted small">{activeSeries.length} · sesje tworzą się same na {SERIES_WEEKS} tygodni do przodu</span>
+          </summary>
+          <ul className="rows">
+            {activeSeries.map((r) => (
+              <li key={r.id} className="row-link static">
+                <span>
+                  <b>{sessionWho(s.clients, { clientId: r.clientId, partnerIds: r.partnerIds })}</b> <span className="muted">· {seriesLabel(r)} · {r.durationMin} min</span>
+                  {r.endDate && <span className="muted small"> · do {r.endDate}</span>}
+                </span>
+                <ConfirmButton className="btn ghost danger small" label="Zakończ" confirmLabel="Zakończ stały termin" onConfirm={() => void s.endSeries(r.id).then(() => s.toast("Zakończono stały termin"))} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {waiting.length > 0 && (
+        <details className="card series-list">
+          <summary>
+            <h2>Lista oczekujących</h2>
+            <span className="muted small">{waiting.length} · klienci czekają na zajęte godziny; po odwołaniu widzą wolny termin w aplikacji</span>
+          </summary>
+          <ul className="rows">
+            {waiting.map((w) => (
+              <li key={w.id} className="row-link static">
+                <span>
+                  <b>{clientName(w.clientId)}</b> <span className="muted">· {fmtSessionDate(w.start)}</span>
+                </span>
+                <span className="row-meta small">zapis {new Date(w.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {!s.sessions.length && <Empty title="Pusty kalendarz">Kliknij w siatce albo użyj „Dodaj sesję”.</Empty>}
 

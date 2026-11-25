@@ -4,7 +4,8 @@ import { planWeek, useApp, weekItems } from "./AthleteApp";
 import { fmtDay, fmtKg, fmtT, notifyState, notifyStateAsync, requestNotify } from "./util";
 import { fmtSessionDate, freeSlots, kindLabel, statusLabel, toMs, upcoming } from "../shared/domain/calendar";
 import { seriesLabel } from "../shared/domain/series";
-import { InstallBanner } from "./Install";
+import { InstallBanner, isIOS } from "./Install";
+import { isNative } from "./native";
 
 const reserveText = (rir: string) => `${rir.replace("-", "–")} powt.`;
 
@@ -172,15 +173,20 @@ export function Home() {
             Zaczynamy {training.name.split("·")[0].trim()}
           </button>
         )}
-        {notif === "default" && (
-          <button
-            className="btn ghost block"
-            onClick={async () => {
-              setNotif(await requestNotify());
-            }}
-          >
-            Włącz powiadomienie o końcu przerwy
-          </button>
+        {isIOS() && !isNative() ? (
+          // iPhone (Safari / ekran główny): iOS zatrzymuje stronę w tle, więc powiadomienie z telefonu nie przyjdzie.
+          <p className="muted small ios-hint">Na iPhonie zostaw ekran włączony podczas treningu – aplikacja nie wygasi go sama i da sygnał dźwiękowy na koniec przerwy (także przy wyciszonym telefonie).</p>
+        ) : (
+          notif === "default" && (
+            <button
+              className="btn ghost block"
+              onClick={async () => {
+                setNotif(await requestNotify());
+              }}
+            >
+              Włącz powiadomienie o końcu przerwy
+            </button>
+          )
         )}
       </section>
 
