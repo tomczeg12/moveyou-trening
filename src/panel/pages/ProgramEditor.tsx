@@ -119,6 +119,17 @@ export function ProgramEditor({ id }: { id: string }) {
         </Field>
       </div>
 
+      {isTemplate && (
+        <label className="check share-toggle">
+          <input id="plan-shared" type="checkbox" checked={!!draft.shared} onChange={(e) => set({ shared: e.target.checked })} />
+          <span>
+            <b>Udostępnij w bibliotece MOVEYOU</b>
+            <span className="muted small">Inni trenerzy zobaczą ten szablon (z Twoim imieniem) i mogą skopiować go do siebie. Nie mogą go zmienić. Dane klientów nigdy nie są udostępniane.</span>
+          </span>
+        </label>
+      )}
+      {draft.libraryAuthor && <p className="muted small">Skopiowany z biblioteki MOVEYOU · autor: {draft.libraryAuthor}</p>}
+
       {!isTemplate && <p className="notice slim">Zmiany dotyczą kolejnych treningów klienta. Zapisane treningi zostają bez zmian.</p>}
 
       <div className="toolbar">

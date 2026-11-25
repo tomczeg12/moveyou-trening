@@ -504,3 +504,20 @@ html[data-layout="phone"] .sm-people { top: env(safe-area-inset-top, 0px); }
 .sm-people button[aria-selected="true"] small { color: #2c3320; }
 .sm-who { color: var(--fg); }
 .sm-finish-person { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+/* plany: biblioteka, ulubione, udostępnianie */
+.plan-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.plan-link.as-button { text-align: left; padding: 0; }
+.plan-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.plan-badges:empty { display: none; }
+.plan-desc { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.plan-card { justify-content: flex-start; }
+.plan-card .actions { margin-top: auto; }
+.fav-btn { width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.fav-btn:hover { color: var(--fg); }
+.fav-btn.on { color: var(--accent); }
+.share-toggle { align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.share-toggle input { margin-top: 3px; }
+.share-toggle > span { display: flex; flex-direction: column; gap: 2px; }
+.lib-training h3 { font-size: 20px; margin-bottom: 4px; }
+.table td.c-del { vertical-align: middle; text-align: right; white-space: nowrap; width: 1%; }

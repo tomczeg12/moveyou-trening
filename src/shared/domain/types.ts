@@ -56,6 +56,10 @@ export interface Program {
   /** Data startu planu klienta (YYYY-MM-DD). */
   startDate: string | null;
   sourceId: Id | null;
+  /** Szablon udostępniony we wspólnej bibliotece MOVEYOU (inni trenerzy mogą go podejrzeć i skopiować). */
+  shared?: boolean;
+  /** Skąd pochodzi kopia z biblioteki: autor oryginału. */
+  libraryAuthor?: string;
   updatedAt: number;
 }
 
@@ -142,6 +146,8 @@ export interface Availability {
   offers?: PackageOffer[];
   /** Czy nieobecność (lub odwołanie po terminie) zużywa sesję z pakietu. Domyślnie tak. */
   noShowCounts?: boolean;
+  /** Ulubione szablony (własne i z biblioteki), wyświetlane na górze listy planów. */
+  favoritePlans?: Id[];
 }
 
 export type PackageKind = SessionKind | "any";
