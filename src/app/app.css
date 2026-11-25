@@ -474,3 +474,12 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .acc-eyebrow{padding:12px 2px 4px}
 .acc-row[aria-checked=true]{color:var(--accent);cursor:default}
 .acc-row[aria-checked=true] span[aria-hidden]{color:var(--accent)}
+/* zgoda RODO */
+.consent{display:flex;flex-direction:column;gap:14px;padding:28px 0 40px}
+.consent h2{font-size:44px;font-style:italic;font-weight:800;line-height:.95}
+.consent p{margin:0}
+.consent-facts{margin:0;padding:14px 16px 14px 34px;background:var(--surface);box-shadow:inset 2px 0 0 var(--accent);display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--mist)}
+.consent-facts b{color:var(--fg)}
+.consent .check-line span{display:block;font-size:14px;color:var(--mist)}
+.consent .check-line{padding:6px 0}
+.acc-del{align-self:center;color:var(--muted);border-bottom-color:transparent}

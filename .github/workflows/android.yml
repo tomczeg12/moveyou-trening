@@ -38,8 +38,27 @@ jobs:
       - name: Budowa aplikacji i kopiowanie do projektu Androida
         run: npm run build && npx cap sync android
 
+      # Klucz produkcyjny z sekretów repozytorium (Settings → Secrets → Actions):
+      #   MOVEYOU_KEYSTORE_BASE64 (plik .jks zakodowany base64), MOVEYOU_KEYSTORE_PASSWORD, opcjonalnie MOVEYOU_KEY_ALIAS i MOVEYOU_KEY_PASSWORD.
+      # Bez sekretów APK jest podpisany kluczem testowym z repozytorium.
+      - name: Klucz podpisu
+        env:
+          KEYSTORE_B64: ${{ secrets.MOVEYOU_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/moveyou.jks"
+            echo "MOVEYOU_KEYSTORE_FILE=$RUNNER_TEMP/moveyou.jks" >> "$GITHUB_ENV"
+            echo "Podpis: klucz produkcyjny"
+          else
+            echo "::warning::Brak sekretu MOVEYOU_KEYSTORE_BASE64 – APK podpisany kluczem testowym"
+          fi
+
       - name: Budowa APK
         working-directory: android
+        env:
+          MOVEYOU_KEYSTORE_PASSWORD: ${{ secrets.MOVEYOU_KEYSTORE_PASSWORD }}
+          MOVEYOU_KEY_ALIAS: ${{ secrets.MOVEYOU_KEY_ALIAS }}
+          MOVEYOU_KEY_PASSWORD: ${{ secrets.MOVEYOU_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Publikacja APK

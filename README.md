@@ -106,7 +106,15 @@ npm run dev        # panel na http://localhost:5173
 npm test           # testy logiki (plan, kalendarz, pakiety, import z Excela, poprawki treningów)
 npm run db:bundle  # łączy supabase/migrations w supabase/setup.sql
 npm run build      # dist/ = aplikacja podopiecznego + dist/panel
+npm run e2e        # testy end-to-end na prawdziwej bazie (opis niżej)
 ```
+
+**Testy end-to-end** (`e2e/`): lokalny Postgres ze wszystkimi migracjami, mały serwer udający API Supabase
+(`e2e/server.mjs`, tylko do testów: kod logowania 123456) i Playwright. Scenariusze w `e2e/scenariusze/` przechodzą
+jako administrator, 2 trenerów i 8 klientów: dodawanie klientów (też w parze), rezerwacje, stałe terminy, lista
+oczekujących, zakup pakietu, odwołania (też płatne), trening i komentarz, biblioteka planów, widok studia, RODO,
+telefon i komputer. Wymaga `PGHOST`/`PGUSER`/`PGPASSWORD` do Postgresa z prawem tworzenia baz. Zrzuty: `e2e/zrzuty/`.
+Na GitHubie wszystko (typy, testy jednostkowe, SQL, e2e) uruchamia `.github/workflows/testy.yml` przy każdym pushu.
 
 ## Wdrożenie
 
@@ -124,7 +132,14 @@ Co działa inaczej niż w przeglądarce:
 - **Wstecz:** zamyka okno, wraca do zakładki „Trening”, na niej minimalizuje aplikację.
 - Sesja logowania w natywnych Preferences, tylko pion, ikona i ekran startowy z `resources/`.
 
-**Podpis:** klucz testowy `android/keystores/moveyou-testowy.jks` (hasło jawne w `android/app/build.gradle`) – wystarcza do instalacji z pliku. Przed Google Play: wygeneruj własny klucz, zapisz go w sekretach GitHuba i podmień `signingConfigs` (klucz testowy jest publiczny, więc nie nadaje się do sklepu).
+**Podpis:** bez sekretów APK jest podpisany kluczem testowym `android/keystores/moveyou-testowy.jks` (hasło jawne – klucz jest publiczny, więc ktoś mógłby podpisać nim podróbkę, którą telefon przyjmie jako aktualizację). **Przed przekazaniem klientom** ustaw własny klucz:
+
+```bash
+keytool -genkeypair -v -keystore moveyou.jks -alias moveyou -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 moveyou.jks > moveyou.jks.b64
+```
+
+i dodaj w GitHubie (Settings → Secrets and variables → Actions) sekrety `MOVEYOU_KEYSTORE_BASE64` (zawartość `moveyou.jks.b64`) i `MOVEYOU_KEYSTORE_PASSWORD`. Kolejne budowy podpisze klucz produkcyjny. Plik `.jks` i hasło przechowuj bezpiecznie poza repozytorium (bez nich nie wydasz aktualizacji). Zmiana klucza oznacza jednorazowe odinstalowanie starej wersji na telefonach testowych.
 
 Lokalnie (z Android Studio): `npm run android:sync`, potem `npm run android:open`.
 
@@ -134,8 +149,16 @@ Lokalnie (z Android Studio): `npm run android:sync`, potem `npm run android:open
 - Na iPhonie powiadomienia działają tylko po dodaniu strony do ekranu głównego (iOS 16.4+).
 - Logowanie linkiem tworzy konto każdemu adresowi. Konto podopiecznego wejdzie do `/panel/`, ale zobaczy pusty panel (bez cudzych danych).
 
+## RODO
+
+- Przy pierwszym wejściu do aplikacji podopieczny wyraża zgodę na przetwarzanie danych o zdrowiu (migracja 0017, tabela `consents`). Trener widzi ją w profilu klienta. Zmiana treści zgody: podbij `CONSENT_VERSION` w `src/shared/athlete.ts`, aplikacja poprosi o zgodę ponownie.
+- Polityka prywatności: `static/prywatnosc.html` (projekt – **uzupełnij dane firmy studia w nawiasach i zweryfikuj z prawnikiem**).
+- Podopieczny usuwa konto w aplikacji (kółko z inicjałami → „Usuń konto”); trener dostaje prośbę na pulpicie i w profilu, a dane usuwa „Usuń na stałe” (po archiwizacji).
+- Kopia danych: Historia → „Kopiuj dane”.
+
 ## Następne kroki
 
-1. Gotowe odpowiedzi przy przeglądzie treningów i formularz wywiadu dla nowego klienta.
-2. Płatności online za pakiety (BLIK, Przelewy24) i faktury, check-iny tygodniowe i pomiary.
-3. Przypomnienia push o treningu (wymaga serwera wysyłającego powiadomienia).
+1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.
+2. Formularz wywiadu dla nowego klienta, check-iny tygodniowe i pomiary.
+3. Przypomnienia push o treningu i zmianach terminów (Web Push, wymaga serwera wysyłającego powiadomienia).
+4. Płatności online za pakiety (Przelewy24) i faktury.

@@ -1,6 +1,7 @@
 import { sessionPeople } from "../../shared/domain/packages";
 import { InviteActions } from "../components/Invite";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { loadClientConsents, type ConsentInfo } from "../../shared/consents";
 import { useStore } from "../data/store";
 import {
   activeProgram,
@@ -197,7 +198,25 @@ export function ClientDetail({ id }: { id: string }) {
           className="btn ghost small"
           onConfirm={() => s.saveClient({ ...client, status: client.status === "archived" ? "active" : "archived" }).then(() => go({ page: "klienci" }))}
         />
+        {client.status === "archived" && (
+          <ConfirmButton
+            label="Usuń na stałe"
+            confirmLabel="Usuń klienta i wszystkie jego dane"
+            className="btn ghost danger small"
+            onConfirm={() =>
+              void s
+                .deleteClientForever(client.id)
+                .then(() => (s.toast(`Usunięto ${client.name} i wszystkie dane`), go({ page: "klienci" })))
+                .catch((e: Error) => s.toast(e.message, "error"))
+            }
+          />
+        )}
       </div>
+      {client.status === "archived" && (
+        <p className="muted small" style={{ textAlign: "right", margin: 0 }}>
+          „Usuń na stałe” kasuje profil, plany, treningi, sesje i pakiety (RODO: na prośbę klienta). Tego nie da się cofnąć.
+        </p>
+      )}
 
       {editing && <ClientForm client={client} onClose={() => setEditing(false)} />}
       {assigning && <AssignModal client={client} onClose={() => setAssigning(false)} />}
@@ -286,6 +305,13 @@ function LogCard({ log, program, allLogs }: { log: WorkoutLog; program?: Program
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
+          <div className="quick-replies" role="group" aria-label="Gotowe odpowiedzi">
+            {QUICK.map((q) => (
+              <button key={q} type="button" className="chip" onClick={() => setComment((c) => (c.trim() ? `${c.trim()} ${q}` : q))}>
+                {q}
+              </button>
+            ))}
+          </div>
           <div className="actions">
             {log.reviewed ? (
               <button className="btn ghost small" onClick={() => save(true)} disabled={comment.trim() === log.trainerComment}>
@@ -364,9 +390,16 @@ function AppAccess({ client, demo, onEdit }: { client: Client; demo: boolean; on
             Otwórz aplikację →
           </a>
         </p>
+      ) : client.deletionRequestedAt ? (
+        <div className="notice error">
+          <span>
+            <b>Klient usunął konto w aplikacji</b> ({new Date(client.deletionRequestedAt).toLocaleDateString("pl-PL")}) i prosi o usunięcie danych. Przenieś go do archiwum i użyj „Usuń na stałe” na dole strony.
+          </span>
+        </div>
       ) : client.appLinked ? (
         <p>
-          <span className="pill accent">połączona</span> <span className="muted small">Klient loguje się adresem {client.email}.</span>
+          <span className="pill accent">połączona</span> <span className="muted small">Klient loguje się adresem {client.email}.</span>{" "}
+          <ConsentPill clientId={client.id} />
         </p>
       ) : client.email ? (
         <div className="stack">
@@ -403,3 +436,20 @@ function NextSessions({ clientId }: { clientId: string }) {
     </ul>
   );
 }
+
+/** Zgoda RODO klienta (udzielona w aplikacji przy pierwszym wejściu). */
+function ConsentPill({ clientId }: { clientId: string }) {
+  const [c, setC] = useState<ConsentInfo | null | undefined>(undefined);
+  useEffect(() => {
+    void loadClientConsents().then((m) => setC(m.get(clientId) ?? null));
+  }, [clientId]);
+  if (c === undefined) return null;
+  return c ? (
+    <span className="muted small">· zgoda RODO: {new Date(c.givenAt).toLocaleDateString("pl-PL")}</span>
+  ) : (
+    <span className="pill warn">brak zgody RODO</span>
+  );
+}
+
+/** Gotowe odpowiedzi przy przeglądzie treningu: jedno dotknięcie zamiast pisania od zera. */
+const QUICK = ["Super trening! 💪", "Tak trzymaj.", "Następnym razem +2,5 kg.", "Zostań przy tym ciężarze, popraw technikę.", "Za ciężko – zejdź o 2,5 kg.", "Pamiętaj o pełnym zakresie ruchu.", "Jak samopoczucie po treningu? Daj znać."];

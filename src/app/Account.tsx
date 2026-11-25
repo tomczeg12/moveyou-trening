@@ -31,6 +31,8 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const [guide, setGuide] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [del, setDel] = useState<"no" | "ask" | "busy">("no");
+  const [delErr, setDelErr] = useState("");
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", on);
@@ -110,6 +112,9 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
             </button>
           )}
           <FeedbackButton className="acc-row" label="Zgłoś problem / pomysł" />
+          <a className="acc-row" href="./prywatnosc.html" target="_blank" rel="noreferrer">
+            Polityka prywatności <span aria-hidden>↗</span>
+          </a>
         </div>
 
         {app.onSignOut &&
@@ -137,6 +142,38 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
             <button className="btn ghost block" onClick={() => setConfirmOut(true)}>
               Wyloguj się
             </button>
+          ))}
+
+        {app.backend.deleteAccount &&
+          (del === "no" ? (
+            <button className="linkbtn acc-del" onClick={() => setDel("ask")}>
+              Usuń konto
+            </button>
+          ) : (
+            <div className="acc-out">
+              <p className="small">
+                <b>Usunąć konto?</b> Nie zalogujesz się już tym adresem, a trener dostanie prośbę o usunięcie Twoich danych (plan, treningi, sesje). Jeśli chcesz tylko przerwę, wystarczy się wylogować.
+              </p>
+              {delErr && <p className="error-text small">{delErr}</p>}
+              <div className="row-actions">
+                <button className="btn ghost small" disabled={del === "busy"} onClick={() => setDel("no")}>
+                  Anuluj
+                </button>
+                <button
+                  className="btn small danger"
+                  disabled={del === "busy"}
+                  onClick={() => {
+                    setDel("busy");
+                    app.backend
+                      .deleteAccount!()
+                      .then(() => (resetLocal(), location.reload()))
+                      .catch((e: Error) => (setDelErr(e.message), setDel("ask")));
+                  }}
+                >
+                  {del === "busy" ? "Usuwam…" : "Usuń konto"}
+                </button>
+              </div>
+            </div>
           ))}
       </div>
     </div>

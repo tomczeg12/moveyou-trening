@@ -5,7 +5,8 @@ import { BACK_EVENT } from "../shared/nativeShell";
 import { FeedbackButton } from "./Feedback";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEMO_KEY } from "../shared/local";
-import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
+import { applyClientEdit, CONSENT_VERSION, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
+import { ConsentScreen } from "./Consent";
 import { currentWeek, itemsForWeek, uid } from "../shared/domain/plan";
 import type { PayMethod } from "../shared/domain/types";
 import type { Exercise, PlanItem, Training, WorkoutLog } from "../shared/domain/types";
@@ -343,6 +344,20 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
             Otwórz panel trenera
           </a>
         </div>
+      </Shell>
+    );
+  // RODO: pierwsze wejście (albo nowa treść zgody) – najpierw zgoda, potem plan
+  if (load.kind === "ok" && backend.giveConsent && load.data.consentVersion !== undefined && load.data.consentVersion !== CONSENT_VERSION)
+    return (
+      <Shell sync="ok">
+        <ConsentScreen
+          name={load.data.client.name}
+          onAccept={async () => {
+            await backend.giveConsent!(CONSENT_VERSION);
+            await refresh();
+          }}
+          onDecline={onSignOut}
+        />
       </Shell>
     );
   if (!ctx) return null;

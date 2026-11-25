@@ -1,0 +1,15 @@
+import { person, loginPanel, close, problems, SHOTS, noHScroll } from "../lib.mjs";
+const tp = await person("Anna-tel", { phone: true });
+await loginPanel(tp, "anna@studio.test");
+await tp.page.goto("http://localhost:4173/panel/#pakiety");
+await tp.page.waitForTimeout(800);
+await noHScroll(tp, "pakiety");
+await tp.page.screenshot({ path: `${SHOTS}80-pakiety.png`, fullPage: true });
+const a = await person("Anna");
+await loginPanel(a, "anna@studio.test");
+await a.page.goto("http://localhost:4173/panel/#pakiety");
+await a.page.waitForTimeout(800);
+await a.page.screenshot({ path: `${SHOTS}81-pakiety-pc.png` });
+await close();
+console.log("PROBLEMY", problems.length, problems.join("\n"));
+process.exitCode = problems.length ? 1 : 0;

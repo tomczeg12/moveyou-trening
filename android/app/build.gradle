@@ -26,13 +26,23 @@ android {
             keyAlias "moveyou"
             keyPassword "moveyou-test"
         }
+        // Klucz produkcyjny: tylko z sekretów GitHuba (MOVEYOU_KEYSTORE_* w android.yml), nigdy w repozytorium.
+        // Bez nich wersja jest podpisana kluczem testowym (do prób, nie do przekazania klientom).
+        if (System.getenv("MOVEYOU_KEYSTORE_FILE")) {
+            produkcyjny {
+                storeFile file(System.getenv("MOVEYOU_KEYSTORE_FILE"))
+                storePassword System.getenv("MOVEYOU_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("MOVEYOU_KEY_ALIAS") ?: "moveyou"
+                keyPassword System.getenv("MOVEYOU_KEY_PASSWORD") ?: System.getenv("MOVEYOU_KEYSTORE_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.testowy
         }
         release {
-            signingConfig signingConfigs.testowy
+            signingConfig System.getenv("MOVEYOU_KEYSTORE_FILE") ? signingConfigs.produkcyjny : signingConfigs.testowy
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

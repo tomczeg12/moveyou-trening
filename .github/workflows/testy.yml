@@ -1,0 +1,62 @@
+# Testy przy każdej zmianie: jednostkowe, reguły dostępu w bazie (SQL) i end-to-end w przeglądarce
+# (administrator, 2 trenerów, 8 klientów na lokalnym Postgresie ze wszystkimi migracjami).
+name: Testy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: testy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: testy-ci
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: testy-ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Zależności
+        run: npm ci
+
+      - name: Typy i testy jednostkowe
+        run: npm run typecheck && npm test
+
+      - name: Reguły dostępu (SQL)
+        run: |
+          createdb mtest
+          psql -q -v ON_ERROR_STOP=1 -d mtest -f supabase/tests/00_supabase_stub.sql
+          psql -q -v ON_ERROR_STOP=1 -d mtest -f supabase/setup.sql
+          for f in supabase/tests/[1-9]*.sql; do echo "== $f"; psql -q -v ON_ERROR_STOP=1 -d mtest -f "$f"; done
+
+      - name: Przeglądarka do testów e2e
+        run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+
+      - name: Testy end-to-end
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zrzuty-e2e
+          path: e2e/zrzuty/
+          retention-days: 7

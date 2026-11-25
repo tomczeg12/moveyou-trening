@@ -24,7 +24,12 @@ export interface AthleteData {
   waitlist: WaitEntry[];
   /** Konto połączone z kilkoma profilami (np. u dwóch trenerów): lista do przełączania. */
   profiles?: Profile[];
+  /** Wersja zgody RODO udzielonej na tym koncie (null = brak); w trybie demo pole nie występuje. */
+  consentVersion?: string | null;
 }
+
+/** Aktualna wersja treści zgody. Zmiana treści = nowa wersja, a aplikacja poprosi o zgodę ponownie. */
+export const CONSENT_VERSION = "2026-11";
 
 export interface Profile {
   id: Id;
@@ -67,6 +72,9 @@ export interface AthleteBackend {
   cancelPackageRequest(id: Id): Promise<void>;
   /** Przełączenie na inny profil tego samego konta (inny trener). */
   chooseProfile?(id: Id): Promise<void>;
+  /** RODO: zgoda na przetwarzanie danych i usunięcie własnego konta. */
+  giveConsent?(version: string): Promise<void>;
+  deleteAccount?(): Promise<void>;
 }
 
 /** Wspólna reguła poprawki: podopieczny nie zmienia komentarza trenera, a poprawiony trening trener widzi jako nowy. */
@@ -248,7 +256,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const me = profiles.find((x) => x.current) ?? profiles[0];
       if (!me) return { kind: "unlinked", email };
       // sesje i pakiety: własne oraz wspólne w parze (druga osoba jest w data.partnerIds)
-      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist] = await Promise.all([
+      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist, consent] = await Promise.all([
         sb.from("programs").select("id, data").eq("client_id", me.id),
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
@@ -261,6 +269,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
         sb.from("session_series").select("id, data").eq("client_id", me.id),
         sb.from("session_series").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)),
         sb.from("waitlist").select("id, data").eq("client_id", me.id),
+        sb.from("consents").select("version").maybeSingle(),
       ]);
       for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);
@@ -279,6 +288,8 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
           packages: map<Package>([...(packages.data ?? []), ...(pairPackages.data ?? [])]),
           series: map<SessionSeries>([...(series.data ?? []), ...(pairSeries.data ?? [])]),
           waitlist: map<WaitEntry>(waitlist.data),
+          // brak tabeli zgód (migracja 0017 jeszcze nie weszła) nie blokuje aplikacji
+          consentVersion: consent.error ? CONSENT_VERSION : ((consent.data as { version?: string } | null)?.version ?? null),
         },
       };
     },
@@ -331,6 +342,15 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     async chooseProfile(id) {
       const { error } = await sb.rpc("choose_profile", { p_client: id });
       if (error) throw new Error(error.message);
+    },
+    async giveConsent(version) {
+      const { error } = await sb.rpc("give_consent", { p_version: version });
+      if (error) throw new Error(error.message);
+    },
+    async deleteAccount() {
+      const { error } = await sb.rpc("delete_my_account");
+      if (error) throw new Error(error.message);
+      await sb.auth.signOut({ scope: "local" });
     },
   };
 }

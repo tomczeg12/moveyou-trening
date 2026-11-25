@@ -77,6 +77,8 @@ export interface Client {
   createdAt: number;
   /** Tylko do odczytu: klient zalogował się w aplikacji (konto połączone). Nie jest zapisywane. */
   appLinked?: boolean;
+  /** Klient usunął konto w aplikacji i prosi o usunięcie danych (RODO). */
+  deletionRequestedAt?: number;
 }
 
 export interface LoggedSet {

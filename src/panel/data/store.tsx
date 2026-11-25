@@ -24,6 +24,11 @@ interface StoreValue extends Snapshot {
   saveSeries(sr: SessionSeries): Promise<void>;
   endSeries(id: Id): Promise<void>;
   importStarter(exercises: Exercise[], programs: Program[]): Promise<void>;
+  /**
+   * Usunięcie klienta na stałe (RODO: prawo do usunięcia danych): profil, plany, treningi, sesje, pakiety,
+   * stałe terminy i lista oczekujących. Z pakietów i sesji w parze klient znika jako druga osoba.
+   */
+  deleteClientForever(id: Id): Promise<void>;
   toast(text: string, kind?: "ok" | "error"): void;
   toasts: { id: number; text: string; kind: "ok" | "error" }[];
 }
@@ -159,6 +164,36 @@ export function StoreProvider({ repo, children }: { repo: Repo; children: ReactN
         if (!sr) return;
         await dropFuture(id);
         await upsert("series", { ...sr, status: "ended", endDate: toLocal(Date.now()).slice(0, 10), endedBy: "trainer", updatedAt: Date.now() });
+      },
+      async deleteClientForever(id) {
+        const strip = <T extends { partnerIds?: Id[]; absentIds?: Id[]; lateCancelIds?: Id[] }>(x: T): T => ({
+          ...x,
+          partnerIds: (x.partnerIds ?? []).filter((p) => p !== id),
+          ...(x.absentIds ? { absentIds: x.absentIds.filter((p) => p !== id) } : {}),
+          ...(x.lateCancelIds ? { lateCancelIds: x.lateCancelIds.filter((p) => p !== id) } : {}),
+        });
+        const withPartner = <T extends { clientId?: Id | null; partnerIds?: Id[] }>(list: T[]) => list.filter((x) => x.clientId !== id && (x.partnerIds ?? []).includes(id));
+        // najpierw pary u innych klientów (inaczej baza nie pozwoli wskazać nieistniejącej osoby)
+        for (const x of withPartner(snap.packages)) await upsert("packages", strip(x));
+        for (const x of withPartner(snap.sessions)) await upsert("sessions", strip(x));
+        for (const x of withPartner(snap.series)) await upsert("series", strip(x));
+        const own = <T extends { id: Id; clientId?: Id | null }>(list: T[]) => list.filter((x) => x.clientId === id).map((x) => x.id);
+        const related: [Collection, Id[]][] = [
+          ["programs", own(snap.programs)],
+          ["logs", own(snap.logs)],
+          ["sessions", own(snap.sessions)],
+          ["packages", own(snap.packages)],
+          ["series", own(snap.series)],
+          ["waitlist", own(snap.waitlist)],
+        ];
+        // w chmurze resztę usuwa baza (powiązania „on delete cascade”), w trybie demo usuwamy po kolei
+        if (repo.mode !== "cloud") for (const [col, ids] of related) for (const x of ids) await repo.remove(col, x);
+        await repo.remove("clients", id);
+        setSnap((s) => {
+          const n = { ...s, clients: s.clients.filter((c) => c.id !== id) } as Snapshot;
+          for (const [col, ids] of related) (n as unknown as Record<string, Doc[]>)[col] = (s[col] as unknown as Doc[]).filter((d) => !ids.includes(d.id));
+          return n;
+        });
       },
       async importStarter(exercises, programs) {
         await repo.saveMany("exercises", exercises);

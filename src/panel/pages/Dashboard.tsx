@@ -33,6 +33,8 @@ export function Dashboard() {
     .flatMap((l) => prsInLog(l, logsFor(s.logs, l.clientId)).map((ex) => ({ log: l, ex })));
   const { usage } = usePackages();
   const warn = [
+    // RODO: klient usunął konto w aplikacji – trener usuwa jego dane
+    ...s.clients.filter((c) => c.deletionRequestedAt).map((c) => ({ clientId: c.id, kind: "unpaid", text: "Usunął konto – usuń dane (RODO)" })),
     ...alerts(s.clients, s.programs, s.logs, now),
     ...packageAlerts(
       usage,
