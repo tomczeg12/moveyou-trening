@@ -1,0 +1,65 @@
+# Budowa aplikacji MOVEYOU na Androida (APK) i publikacja pod stałym linkiem:
+# https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk
+name: Android APK
+
+on:
+  push:
+    branches: [main, android]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Zależności
+        run: npm ci
+
+      - name: Budowa aplikacji i kopiowanie do projektu Androida
+        run: npm run build && npx cap sync android
+
+      - name: Budowa APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Publikacja APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 1.0.${{ github.run_number }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk moveyou.apk
+          NOTES="MOVEYOU $VERSION (gałąź ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}).
+          Instalacja: pobierz moveyou.apk na telefonie z Androidem i otwórz plik (zezwól na instalację z tego źródła).
+          Kolejne wersje instalują się jako aktualizacja, bez utraty danych."
+          if gh release view android >/dev/null 2>&1; then
+            gh release edit android --title "MOVEYOU na Androida $VERSION" --notes "$NOTES"
+          else
+            gh release create android --target "$GITHUB_SHA" --title "MOVEYOU na Androida $VERSION" --notes "$NOTES" --prerelease
+          fi
+          gh release upload android moveyou.apk --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moveyou-${{ github.run_number }}.apk
+          path: moveyou.apk
+          retention-days: 14

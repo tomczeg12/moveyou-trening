@@ -1,6 +1,7 @@
 import { isTrainer, saveRole } from "../shared/auth";
 import { useDevice } from "../shared/device";
 import { useNewVersion } from "../shared/update";
+import { BACK_EVENT } from "../shared/nativeShell";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEMO_KEY } from "../shared/local";
 import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
@@ -146,6 +147,20 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
     setView(v);
     window.scrollTo(0, 0);
   }, []);
+
+  // przycisk Wstecz na Androidzie: zamknij poprawianie treningu, wróć do „Trening”, dopiero na nim zminimalizuj aplikację
+  useEffect(() => {
+    const onBack = (e: Event) => {
+      if (editing) setEditing(null);
+      else if (local.rest) {
+        /* przerwa trwa: Wstecz jej nie przerywa */
+      } else if (view !== "home") go("home");
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener(BACK_EVENT, onBack);
+    return () => window.removeEventListener(BACK_EVENT, onBack);
+  }, [editing, local.rest, view, go]);
 
   const ctx = useMemo<AppCtx | null>(() => {
     if (!data) return null;
@@ -318,7 +333,7 @@ function TrainerHint() {
   return (
     <p className="muted" style={{ marginTop: 16 }}>
       To konto trenera.{" "}
-      <a href="./panel/" onClick={() => saveRole("trainer")}>
+      <a href="./panel/index.html" onClick={() => saveRole("trainer")}>
         Przejdź do panelu trenera →
       </a>
     </p>

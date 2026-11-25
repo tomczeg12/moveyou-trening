@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "./AthleteApp";
 import { audioInit, beep, fmtT, notify, vibrate } from "./util";
+import { cancelRestEnd, hapticRestEnd, hapticTick, scheduleRestEnd } from "./native";
 
 const C = 565.5; // obwód okręgu r=90
 
@@ -15,6 +16,12 @@ export function RestOverlay() {
     fired.current = {};
   }, [rest.endAt]);
 
+  // iPhone: system pokaże powiadomienie o końcu przerwy, nawet gdy aplikacja jest w tle
+  useEffect(() => {
+    void scheduleRestEnd(rest.endAt, "Czas na serię", `${title}${body ? ` · ${body}` : ""}`);
+  }, [rest.endAt, title, body]);
+  useEffect(() => () => void cancelRestEnd(), []);
+
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(t);
@@ -28,6 +35,7 @@ export function RestOverlay() {
     if (!go && left <= 3 && left > 0 && !fired.current[left]) {
       fired.current[left] = true;
       if (local.sound) beep(660, 0.12);
+      void hapticTick();
     }
     if (go && !fired.current.end) {
       fired.current.end = true;
@@ -36,6 +44,7 @@ export function RestOverlay() {
         setTimeout(() => beep(990, 0.5), 600);
       }
       vibrate([250, 120, 250]);
+      void hapticRestEnd();
       if (document.visibilityState === "hidden") void notify("Czas na serię", `${title}${body ? ` · ${body}` : ""}`);
     }
   }, [go, left, local.sound, title, body]);

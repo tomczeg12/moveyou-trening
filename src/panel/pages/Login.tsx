@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { saveRole, sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
+import { googleAvailable, saveRole, sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
 
 /** Logowanie trenera: Google albo kod z e-maila. Wybór „Podopieczny” przenosi do aplikacji. */
 export function Login() {
@@ -33,7 +33,7 @@ export function Login() {
             aria-pressed={false}
             onClick={() => {
               saveRole("client");
-              location.assign("../");
+              location.assign("../index.html");
             }}
           >
             Podopieczny
@@ -41,7 +41,7 @@ export function Login() {
           <button aria-pressed>Trener</button>
         </div>
         <p className="muted small">Panel jest tylko dla trenerów dodanych przez administratora studia.</p>
-        <button className="btn block google" disabled={busy} onClick={() => (saveRole("trainer"), run(() => signInWithGoogle()))}>
+        <button className="btn block google" hidden={!googleAvailable()} disabled={busy} onClick={() => (saveRole("trainer"), run(() => signInWithGoogle()))}>
           Zaloguj przez Google
         </button>
         <div className="or">

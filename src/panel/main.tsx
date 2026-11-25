@@ -8,6 +8,8 @@ import { createSupabaseRepo, supabase } from "../shared/supabase";
 import { Login, NotTrainer } from "./pages/Login";
 import { isAdmin, isTrainer } from "../shared/auth";
 import { startDeviceDetection } from "../shared/device";
+import { startNativeShell } from "../shared/nativeShell";
+import { savedRole } from "../shared/auth";
 import "./styles.css";
 
 function Root() {
@@ -55,6 +57,7 @@ function Root() {
 }
 
 startDeviceDetection();
+void startNativeShell({ afterLogin: () => savedRole() === "client" && location.assign("../index.html") });
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Root />
