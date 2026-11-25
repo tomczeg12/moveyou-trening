@@ -343,9 +343,7 @@ function UnpaidBox({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => v
                 <Row label="Kwota" value={fmtZl(p.price)} copy={String(p.price)} />
               </dl>
             ) : (
-              <p className="muted small">
-                {m === "blik" ? "Trener prześle Ci numer telefonu do przelewu BLIK." : "Trener prześle Ci numer konta do przelewu."} Tytuł: <b>{paymentTitle(pay, p, me.name)}</b>
-              </p>
+              <p className="muted small">Zapytaj trenera o dane do płatności.</p>
             )}
             {pay?.note.trim() && <p className="muted small">{pay.note.trim()}</p>}
             {p.status === "pending" &&
@@ -390,10 +388,9 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
   const [method, setMethod] = useState<PayMethod | null>(null);
   const [busy, setBusy] = useState(false);
   if (!offers.length) return null;
-  // przelew i BLIK zawsze do wyboru; gdy trener nie uzupełnił danych, prześle je klientowi sam
   const methods: { v: PayMethod; label: string; sub: string; ok: boolean }[] = [
-    { v: "transfer", label: "Przelew tradycyjny", sub: pay?.iban.trim() ? "na konto trenera" : "numer konta poda trener", ok: true },
-    { v: "blik", label: "BLIK", sub: pay?.blik.trim() ? "przelew na telefon trenera" : "numer telefonu poda trener", ok: true },
+    { v: "transfer", label: "Przelew", sub: "na konto trenera", ok: !!pay?.iban.trim() },
+    { v: "blik", label: "BLIK", sub: "przelew na telefon", ok: !!pay?.blik.trim() },
     { v: "onsite", label: "Na miejscu", sub: "gotówka / karta u trenera", ok: true },
     { v: "p24", label: "Przelewy24", sub: "wkrótce – automatycznie", ok: false },
   ];
@@ -429,12 +426,14 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
             <>
               <div className="eyebrow">Płatność</div>
               <div className="pay-methods" role="radiogroup" aria-label="Forma płatności">
-                {methods.map((m) => (
-                  <button key={m.v} role="radio" aria-checked={method === m.v} disabled={!m.ok} onClick={() => setMethod(m.v)}>
-                    <b>{m.label}</b>
-                    <small>{m.sub}</small>
-                  </button>
-                ))}
+                {methods
+                  .filter((m) => m.ok || m.v === "p24")
+                  .map((m) => (
+                    <button key={m.v} role="radio" aria-checked={method === m.v} disabled={!m.ok} onClick={() => setMethod(m.v)}>
+                      <b>{m.label}</b>
+                      <small>{m.sub}</small>
+                    </button>
+                  ))}
               </div>
               <p className="muted small">Pakiet zacznie działać, gdy trener potwierdzi wpłatę. Przy płatności Przelewy24 (wkrótce) potwierdzenie będzie automatyczne.</p>
               <button
@@ -446,10 +445,7 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
                   app
                     .requestPackage(o.id, method)
                     .then(() => {
-                      const known = (method === "transfer" && !!pay?.iban.trim()) || (method === "blik" && !!pay?.blik.trim());
-                      onMsg({
-                        text: `Zamówiono ${o.name} (${fmtZl(o.price)}). ${method === "onsite" ? "Zapłać trenerowi na najbliższej sesji." : known ? "Dane do płatności są poniżej w „Do zapłaty”." : "Trener prześle Ci dane do płatności."}`,
-                      });
+                      onMsg({ text: `Zamówiono ${o.name} (${fmtZl(o.price)}). ${method === "onsite" ? "Zapłać trenerowi na najbliższej sesji." : "Dane do płatności są poniżej w „Do zapłaty”."}` });
                       setOpen(false);
                       setOffer(null);
                       setMethod(null);

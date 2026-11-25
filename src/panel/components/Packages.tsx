@@ -345,21 +345,12 @@ export function PendingOrders({ clientId }: { clientId?: string }) {
     .sort((a, b) => (a.purchase?.requestedAt ?? a.createdAt) - (b.purchase?.requestedAt ?? b.createdAt));
   if (!list.length) return null;
   const name = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
-  const pay = (s.settings.find((x) => x.id === "availability") ?? defaultAvailability()).payment;
   return (
     <section className="card pending-orders">
       <h2>Zamówienia z aplikacji</h2>
       <p className="muted small" style={{ margin: 0 }}>
         Podopieczny wybrał pakiet i formę płatności w aplikacji. Potwierdź po zaksięgowaniu wpłaty – pakiet zacznie działać, a ważność liczy się od dziś.
       </p>
-      {list.some((p) => (p.purchase?.method === "transfer" && !pay?.iban.trim()) || (p.purchase?.method === "blik" && !pay?.blik.trim())) && (
-        <div className="notice slim warn-line">
-          <span>
-            Klient wybrał przelew albo BLIK, a Ty nie masz uzupełnionych danych do płatności – klient ich nie widzi. Uzupełnij je w{" "}
-            <a href="#pakiety">Pakiety → Dane do płatności</a> albo wyślij mu je sam.
-          </span>
-        </div>
-      )}
       <ul className="rows">
         {list.map((p) => (
           <li key={p.id} className="row-link static">
