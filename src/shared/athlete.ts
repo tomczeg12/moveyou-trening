@@ -175,6 +175,13 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
 }
 
 /**
+ * Filtr „druga osoba z pary”: data.partnerIds zawiera id klienta. Kolumna jest jsonb, więc wartość musi być
+ * JSON-em (["id"]). Uwaga: .contains(kolumna, [id]) w supabase-js zapisuje tablicę jako {id} (tablica Postgresa)
+ * i baza odrzuca zapytanie błędem „invalid input syntax for type json”.
+ */
+export const partnerFilter = (clientId: string) => JSON.stringify([clientId]);
+
+/**
  * Tryb chmury. Po zalogowaniu funkcja claim_client łączy konto z profilem klienta,
  * który trener założył z tym samym adresem e-mail. Reguły RLS ograniczają odczyt do własnych danych.
  */
@@ -192,13 +199,13 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
         sb.from("sessions").select("id, data").eq("client_id", me.id).limit(1000),
-        sb.from("sessions").select("id, data").contains("data->partnerIds", [me.id]).limit(1000),
+        sb.from("sessions").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)).limit(1000),
         sb.rpc("trainer_busy"),
         sb.rpc("trainer_availability"),
         sb.from("packages").select("id, data").eq("client_id", me.id),
-        sb.from("packages").select("id, data").contains("data->partnerIds", [me.id]),
+        sb.from("packages").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)),
         sb.from("session_series").select("id, data").eq("client_id", me.id),
-        sb.from("session_series").select("id, data").contains("data->partnerIds", [me.id]),
+        sb.from("session_series").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)),
       ]);
       for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);

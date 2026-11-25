@@ -54,3 +54,11 @@ describe("kopiowanie planu z biblioteki", () => {
     expect(p.trainings[0].id).not.toBe("t1");
   });
 });
+
+import { partnerFilter } from "./athlete";
+describe("filtr pary w zapytaniach do bazy", () => {
+  it("wartość dla kolumny jsonb jest JSON-em, nie tablicą Postgresa", () => {
+    expect(partnerFilter("c1")).toBe('["c1"]');
+    expect(() => JSON.parse(partnerFilter("abc"))).not.toThrow();
+  });
+});
