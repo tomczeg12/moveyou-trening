@@ -22,7 +22,22 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+/**
+ * Pole formularza z etykietą. group: dla złożonych pól z przyciskami w środku (np. wybór z listy) –
+ * zamiast <label>, które przekazywałoby kliknięcie do pierwszego przycisku, grupa z aria-labelledby.
+ */
+export function Field({ label, children, hint, group }: { label: string; children: ReactNode; hint?: string; group?: boolean }) {
+  const id = useId();
+  if (group)
+    return (
+      <div className="field" role="group" aria-labelledby={id}>
+        <span className="field-label" id={id}>
+          {label}
+        </span>
+        {children}
+        {hint && <span className="field-hint">{hint}</span>}
+      </div>
+    );
   return (
     <label className="field">
       <span className="field-label">{label}</span>

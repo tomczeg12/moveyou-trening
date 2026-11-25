@@ -25,7 +25,7 @@ const EX: ExSeed[] = [
   ["uginanie-hantli-skos", "Uginanie hantli siedząc na skosie", "biceps", "uginanie łokcia", "hantle", false, "", "incline curl"],
   ["skull-crusher", "Skull crusher", "triceps", "prostowanie łokcia", "sztanga łamana", false, "", "francuskie wyciskanie leżąc"],
   ["przysiad-sztanga", "Przysiad ze sztangą", "czworogłowe, pośladki", "przysiad", "sztanga", false, "", "back squat"],
-  ["przysiad-goblet", "Przysiad goblet", "czworogłowe, pośladki", "przysiad", "hantla / kettlebell"],
+  ["przysiad-goblet", "Przysiad goblet", "czworogłowe, pośladki", "przysiad", "hantle / kettlebell"],
   ["martwy-ciag", "Martwy ciąg klasyczny", "prostowniki, pośladki, dwugłowe uda", "zawias biodrowy", "sztanga", false, "", "deadlift"],
   ["hip-thrust", "Hip thrust", "pośladki", "wyprost biodra", "sztanga"],
   ["bulgarski-przysiad", "Bułgarski przysiad wykroczny", "czworogłowe, pośladki", "wykrok", "hantle", true, "", "split squat"],

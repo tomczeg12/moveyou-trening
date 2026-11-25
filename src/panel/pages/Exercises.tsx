@@ -3,6 +3,8 @@ import { useStore } from "../data/store";
 import { uid } from "../../shared/domain/plan";
 import type { Exercise } from "../../shared/domain/types";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
+import { ChoiceField } from "../components/Choice";
+import { canonical, exerciseVocab } from "../../shared/domain/catalog";
 
 const blank = (): Exercise => ({ id: uid(), name: "", aliases: [], muscles: [], pattern: "", equipment: "", unilateral: false, videoUrl: "", cues: "" });
 
@@ -100,7 +102,7 @@ function ExerciseForm({ exercise, isNew, used, onClose }: { exercise: Exercise; 
   const s = useStore();
   const [e, setE] = useState(exercise);
   const [aliases, setAliases] = useState(exercise.aliases.join(", "));
-  const [muscles, setMuscles] = useState(exercise.muscles.join(", "));
+  const vocab = useMemo(() => exerciseVocab(s.exercises), [s.exercises]);
   const set = <K extends keyof Exercise>(k: K, v: Exercise[K]) => setE((x) => ({ ...x, [k]: v }));
   const split = (v: string) =>
     v
@@ -112,7 +114,15 @@ function ExerciseForm({ exercise, isNew, used, onClose }: { exercise: Exercise; 
   async function save(ev: React.FormEvent) {
     ev.preventDefault();
     if (!e.name.trim() || badUrl) return;
-    await s.saveExercise({ ...e, name: e.name.trim(), aliases: split(aliases), muscles: split(muscles), videoUrl: e.videoUrl.trim() });
+    await s.saveExercise({
+      ...e,
+      name: e.name.trim(),
+      aliases: split(aliases),
+      muscles: e.muscles.map(canonical),
+      equipment: canonical(e.equipment),
+      pattern: canonical(e.pattern),
+      videoUrl: e.videoUrl.trim(),
+    });
     s.toast(isNew ? "Dodano ćwiczenie" : "Zapisano ćwiczenie");
     onClose();
   }
@@ -126,23 +136,21 @@ function ExerciseForm({ exercise, isNew, used, onClose }: { exercise: Exercise; 
         <Field label="Inne nazwy" hint="Po przecinku, np. RDL, romanian deadlift">
           <input id="exf-aliases" value={aliases} onChange={(x) => setAliases(x.target.value)} />
         </Field>
+        <Field group label="Partie mięśniowe" hint="Wybierz z listy (najpierw główną) albo dodaj nową">
+          <ChoiceField id="exf-muscles" label="Partie mięśniowe" multiple options={vocab.muscles} value={e.muscles} onChange={(v) => set("muscles", v)} noun="partię" placeholder="Szukaj partii, np. pośladki" />
+        </Field>
         <div className="grid2">
-          <Field label="Partie mięśniowe" hint="Po przecinku, najpierw główna">
-            <input id="exf-muscles" value={muscles} onChange={(x) => setMuscles(x.target.value)} />
+          <Field group label="Sprzęt">
+            <ChoiceField id="exf-equipment" label="Sprzęt" options={vocab.equipment} value={e.equipment ? [e.equipment] : []} onChange={(v) => set("equipment", v[0] ?? "")} noun="sprzęt" placeholder="Wybierz sprzęt" />
           </Field>
-          <Field label="Sprzęt">
-            <input id="exf-equipment" value={e.equipment} onChange={(x) => set("equipment", x.target.value)} />
+          <Field group label="Wzorzec ruchu">
+            <ChoiceField id="exf-pattern" label="Wzorzec ruchu" options={vocab.patterns} value={e.pattern ? [e.pattern] : []} onChange={(v) => set("pattern", v[0] ?? "")} noun="wzorzec" placeholder="np. zawias biodrowy" />
           </Field>
         </div>
-        <div className="grid2">
-          <Field label="Wzorzec ruchu">
-            <input id="exf-pattern" value={e.pattern} placeholder="np. zawias biodrowy" onChange={(x) => set("pattern", x.target.value)} />
-          </Field>
-          <label className="check">
-            <input id="exf-uni" type="checkbox" checked={e.unilateral} onChange={(x) => set("unilateral", x.target.checked)} />
-            Jednostronne (zapis na rękę lub nogę)
-          </label>
-        </div>
+        <label className="check">
+          <input id="exf-uni" type="checkbox" checked={e.unilateral} onChange={(x) => set("unilateral", x.target.checked)} />
+          Jednostronne (zapis na rękę lub nogę)
+        </label>
         <Field label="Film z techniką" hint={badUrl ? "Link musi zaczynać się od https://" : "Link do YouTube albo nagrania studia"}>
           <input id="exf-video" type="url" value={e.videoUrl} placeholder="https://" onChange={(x) => set("videoUrl", x.target.value)} />
         </Field>

@@ -458,3 +458,23 @@ html[data-layout="phone"] .prog-actions { justify-content: flex-start; }
 .row-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 html[data-layout="phone"] .row-link { grid-template-columns: minmax(0, 1fr); }
 html[data-layout="phone"] .row-meta { justify-content: flex-start; text-align: left; }
+
+/* ---- wybór z listy z wyszukiwaniem (components/Choice.tsx) ---- */
+.choice { position: relative; }
+.choice-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 6px; background: var(--surface-2); border: 1px solid var(--line); cursor: text; }
+.choice.open .choice-box { border-color: var(--accent); }
+.choice-box input { flex: 1 1 120px; min-width: 80px; border: 0; background: transparent; padding: 4px; min-height: 0; }
+.choice-box input:focus { outline: none; }
+.chip-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; background: var(--steel); font-size: 12.5px; }
+.chip-tag button { width: 20px; height: 20px; display: grid; place-items: center; color: var(--mist); }
+.chip-tag button:hover { color: var(--fg); }
+.choice-clear { width: 28px; height: 28px; display: grid; place-items: center; color: var(--mist); flex: none; }
+.choice-list { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 2px); max-height: 240px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), 0 16px 40px rgba(0, 0, 0, 0.55); }
+.choice-list li { padding: 8px 12px; font-size: 13.5px; cursor: pointer; }
+.choice-list li.active { background: var(--surface-2); }
+.choice-list li.chosen { color: var(--accent); }
+.choice-list li.add { color: var(--accent); border-top: 1px solid var(--line); }
+.choice-list li.empty { color: var(--muted); cursor: default; font-size: 12.5px; }
+html.touch .choice-box input { min-height: 36px; }
+html.touch .choice-list li { padding: 12px 14px; }
+.choice-list li.hint { color: var(--muted); font-size: 11.5px; cursor: default; padding-bottom: 2px; }
