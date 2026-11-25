@@ -128,7 +128,7 @@ a.row-link:hover b { color: var(--accent); }
 .toolbar select { width: auto; }
 
 /* tables */
-.table-wrap { overflow-x: auto; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.table-wrap { position: relative; overflow-x: auto; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .card .table-wrap { background: none; box-shadow: none; margin: 0 -4px; }
 .table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .table th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -493,3 +493,14 @@ html.touch .choice-list li { padding: 12px 14px; }
 .choice-list li.chosen .ex-opt { color: var(--accent); }
 .ex-sub { color: var(--muted); font-size: 11.5px; }
 .ex-input { text-overflow: ellipsis; }
+
+/* tryb sesji w parze: przełącznik osób */
+.sm-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0; }
+html[data-layout="phone"] .sm-people { top: env(safe-area-inset-top, 0px); }
+.sm-people button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; }
+.sm-people button b { font-size: 15px; }
+.sm-people button small { color: var(--muted); font-size: 11.5px; }
+.sm-people button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.sm-people button[aria-selected="true"] small { color: #2c3320; }
+.sm-who { color: var(--fg); }
+.sm-finish-person { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }

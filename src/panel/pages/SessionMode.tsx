@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "../data/store";
 import { activeProgram, currentWeek, exerciseName, fmtKg, fmtRest, itemLabel, itemsForWeek, logsFor, prsInLog, suggestSet, uid, variantForWeek } from "../../shared/domain/plan";
 import { fmtSessionDate, kindLabel } from "../../shared/domain/calendar";
-import type { LoggedSet, PlanItem, WorkoutLog } from "../../shared/domain/types";
+import type { Client, LoggedSet, PlanItem, WorkoutLog } from "../../shared/domain/types";
+import { sessionPeople } from "../../shared/domain/packages";
 import { go, href } from "../router";
 import { Empty } from "../components/ui";
 
@@ -11,42 +12,64 @@ interface Row {
   reps: string;
   done: boolean;
 }
-interface Draft {
-  startedAt: number;
+/** Szkic jednej osoby: plan, tydzień, bieżące ćwiczenie, serie i komentarz. */
+interface PersonDraft {
   trainingId: string;
   week: number;
   idx: number;
   rows: Record<string, Row[]>;
   comment: string;
 }
+interface Draft {
+  startedAt: number;
+  /** Osoba, której serie są teraz na ekranie (sesja w parze: przełącznik). */
+  active: string;
+  people: Record<string, PersonDraft>;
+}
+/** Szkic sprzed sesji w parze (jedna osoba) – wczytujemy go bez utraty danych. */
+type OldDraft = PersonDraft & { startedAt: number };
 
 const draftKey = (id: string) => `moveyou-session-draft-${id}`;
 const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;
 
 /**
- * Tryb sesji: trener prowadzi trening klienta na telefonie. Wszystkie serie ćwiczenia na jednym ekranie,
+ * Tryb sesji: trener prowadzi trening na telefonie. Wszystkie serie ćwiczenia na jednym ekranie,
  * pola wypełnione podpowiedzią, odhaczenie serii uruchamia przerwę. Szkic zapisuje się na bieżąco w telefonie.
+ * Sesja w parze: przełącznik osób u góry, każda ma swój plan i serie; zapis tworzy trening dla każdej osoby.
  */
 export function SessionMode({ id }: { id: string }) {
   const s = useStore();
   const session = id.startsWith("klient-") ? undefined : s.sessions.find((x) => x.id === id);
-  const clientId = session?.clientId ?? (id.startsWith("klient-") ? id.slice(7) : null);
-  const client = s.clients.find((c) => c.id === clientId);
-  const program = client ? activeProgram(s.programs, client.id) : undefined;
-  const logs = useMemo(() => (client ? logsFor(s.logs, client.id) : []), [s.logs, client]);
+  const ids = session ? sessionPeople(session) : id.startsWith("klient-") ? [id.slice(7)] : [];
+  const people = ids
+    .map((cid) => s.clients.find((c) => c.id === cid))
+    .filter((c): c is Client => !!c)
+    .map((client) => ({ client, program: activeProgram(s.programs, client.id), logs: logsFor(s.logs, client.id) }));
+
+  const fresh = (cid: string): PersonDraft | null => {
+    const p = people.find((x) => x.client.id === cid);
+    if (!p?.program) return null;
+    const week = Math.max(1, currentWeek(p.program));
+    const done = new Set(p.logs.filter((l) => l.programId === p.program!.id && l.week === week).map((l) => l.trainingId));
+    const trainingId = p.program.trainings.find((t) => !done.has(t.id))?.id ?? p.program.trainings[0]?.id ?? "";
+    return { trainingId, week, idx: 0, rows: {}, comment: "" };
+  };
 
   const initial = (): Draft | null => {
+    const first = people.find((p) => p.program)?.client.id ?? people[0]?.client.id;
+    if (!first) return null;
     try {
       const raw = localStorage.getItem(draftKey(id));
-      if (raw) return JSON.parse(raw) as Draft;
+      if (raw) {
+        const d = JSON.parse(raw) as Draft | OldDraft;
+        if ("people" in d) return d;
+        return { startedAt: d.startedAt, active: first, people: { [first]: { trainingId: d.trainingId, week: d.week, idx: d.idx, rows: d.rows, comment: d.comment } } };
+      }
     } catch {
       /* brak pamięci: zaczynamy od nowa */
     }
-    if (!program) return null;
-    const week = Math.max(1, currentWeek(program));
-    const done = new Set(logs.filter((l) => l.programId === program.id && l.week === week).map((l) => l.trainingId));
-    const trainingId = program.trainings.find((t) => !done.has(t.id))?.id ?? program.trainings[0]?.id ?? "";
-    return { startedAt: Date.now(), trainingId, week, idx: 0, rows: {}, comment: "" };
+    const fp = fresh(first);
+    return fp ? { startedAt: Date.now(), active: first, people: { [first]: fp } } : null;
   };
   const [draft, setDraft] = useState<Draft | null>(initial);
   const [restEnd, setRestEnd] = useState<number | null>(null);
@@ -67,7 +90,7 @@ export function SessionMode({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [restEnd]);
 
-  if (!client)
+  if (!people.length)
     return (
       <div className="page">
         <Empty title="Brak klienta przy tej sesji">
@@ -78,9 +101,32 @@ export function SessionMode({ id }: { id: string }) {
         </Empty>
       </div>
     );
-  if (!program || !draft)
+  const cur = people.find((p) => p.client.id === draft?.active) ?? people[0];
+  const { client, program, logs } = cur;
+  const pd = draft ? (draft.people[client.id] ?? fresh(client.id)) : null;
+  const pair = people.length > 1;
+
+  const switcher = pair && draft && (
+    <div className="sm-people" role="tablist" aria-label="Osoba">
+      {people.map((p) => {
+        const d = draft.people[p.client.id] ?? fresh(p.client.id);
+        const its = p.program && d ? itemsForWeek(p.program.trainings.find((t) => t.id === d.trainingId) ?? p.program.trainings[0], d.week) : [];
+        const done = d ? its.reduce((n, it) => n + (d.rows[it.id] ?? []).filter((r) => r.done).length, 0) : 0;
+        const total = its.reduce((n, it) => n + it.sets, 0);
+        return (
+          <button key={p.client.id} role="tab" aria-selected={p.client.id === client.id} onClick={() => setDraft((x) => (x ? { ...x, active: p.client.id } : x))}>
+            <b>{p.client.name}</b>
+            <small className="num">{p.program ? `${done}/${total || "–"} serii` : "brak planu"}</small>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (!program || !draft || !pd)
     return (
-      <div className="page">
+      <div className="page session">
+        {switcher}
         <Empty title={`${client.name} nie ma planu`}>
           <a className="btn" href={href({ page: "klient", id: client.id })}>
             Przypisz plan
@@ -89,56 +135,74 @@ export function SessionMode({ id }: { id: string }) {
       </div>
     );
 
-  const training = program.trainings.find((t) => t.id === draft.trainingId) ?? program.trainings[0];
-  const items = training ? itemsForWeek(training, draft.week) : [];
-  const idx = Math.min(draft.idx, Math.max(0, items.length - 1));
+  const training = program.trainings.find((t) => t.id === pd.trainingId) ?? program.trainings[0];
+  const items = training ? itemsForWeek(training, pd.week) : [];
+  const idx = Math.min(pd.idx, Math.max(0, items.length - 1));
   const item = items[idx];
-  const upd = (fn: (d: Draft) => Draft) => setDraft((d) => (d ? fn(d) : d));
+  const upd = (fn: (d: PersonDraft) => PersonDraft) =>
+    setDraft((d) => (d ? { ...d, people: { ...d.people, [client.id]: fn(d.people[client.id] ?? pd) } } : d));
 
   const rowsFor = (it: PlanItem): Row[] =>
-    draft.rows[it.id] ??
+    pd.rows[it.id] ??
     Array.from({ length: it.sets }, (_, n) => {
       const sg = suggestSet(it, logs, n + 1);
       return { kg: fmtKg(sg.kg), reps: String(sg.reps), done: false };
     });
   const setRows = (it: PlanItem, rows: Row[]) => upd((d) => ({ ...d, rows: { ...d.rows, [it.id]: rows } }));
-  const doneCount = (it: PlanItem) => (draft.rows[it.id] ?? []).filter((r) => r.done).length;
-  const totalDone = items.reduce((n, it) => n + doneCount(it), 0);
+  const doneCount = (it: PlanItem) => (pd.rows[it.id] ?? []).filter((r) => r.done).length;
+
+  /** Podsumowanie każdej osoby do zapisu. */
+  const summary = people.map((p) => {
+    const d = draft.people[p.client.id] ?? fresh(p.client.id) ?? undefined;
+    const tr = p.program && d ? (p.program.trainings.find((t) => t.id === d.trainingId) ?? p.program.trainings[0]) : undefined;
+    const its = tr && d ? itemsForWeek(tr, d.week) : [];
+    const sets: LoggedSet[] = d
+      ? its.flatMap((it) =>
+          (d.rows[it.id] ?? [])
+            .filter((r) => r.done && num(r.reps) > 0)
+            .map((r, i) => ({ itemId: it.id, exerciseId: it.exerciseId, n: i + 1, kg: Math.max(0, num(r.kg)), reps: Math.round(num(r.reps)), rir: null })),
+        )
+      : [];
+    return { ...p, d, training: tr, planned: its.reduce((n, it) => n + it.sets, 0), sets };
+  });
 
   async function finish() {
-    if (!client || !program || !training || !draft) return;
-    const sets: LoggedSet[] = items.flatMap((it) =>
-      (draft.rows[it.id] ?? [])
-        .filter((r) => r.done && num(r.reps) > 0)
-        .map((r, i) => ({ itemId: it.id, exerciseId: it.exerciseId, n: i + 1, kg: Math.max(0, num(r.kg)), reps: Math.round(num(r.reps)), rir: null })),
-    );
-    if (!sets.length) return s.toast("Odhacz co najmniej jedną serię", "error");
-    const log: WorkoutLog = {
-      id: uid(),
-      clientId: client.id,
-      programId: program.id,
-      trainingId: training.id,
-      week: draft.week,
-      startedAt: draft.startedAt,
-      endedAt: Date.now(),
-      sets,
-      reviewed: true,
-      trainerComment: draft.comment.trim(),
-      source: "trainer",
-    };
-    await s.saveLog(log);
-    if (session) await s.saveSession({ ...session, status: "done", logId: log.id });
+    if (!draft) return;
+    const toSave = summary.filter((x) => x.program && x.training && x.d && x.sets.length);
+    if (!toSave.length) return s.toast("Odhacz co najmniej jedną serię", "error");
+    const saved: WorkoutLog[] = [];
+    let prCount = 0;
+    for (const x of toSave) {
+      const log: WorkoutLog = {
+        id: uid(),
+        clientId: x.client.id,
+        programId: x.program!.id,
+        trainingId: x.training!.id,
+        week: x.d!.week,
+        startedAt: draft.startedAt,
+        endedAt: Date.now(),
+        sets: x.sets,
+        reviewed: true,
+        trainerComment: x.d!.comment.trim(),
+        source: "trainer",
+      };
+      await s.saveLog(log);
+      saved.push(log);
+      prCount += prsInLog(log, [...x.logs, log]).length;
+    }
+    if (session) await s.saveSession({ ...session, status: "done", logId: saved[0].id });
     try {
       localStorage.removeItem(draftKey(id));
     } catch {
       /* ignoruj */
     }
-    const prs = prsInLog(log, [...logs, log]);
-    s.toast(prs.length ? `Zapisano trening · ${prs.length} nowe rekordy` : "Zapisano trening");
-    go({ page: "klient", id: client.id });
+    const who = saved.length > 1 ? ` (${saved.length} osoby)` : "";
+    s.toast(prCount ? `Zapisano trening${who} · ${prCount} nowe rekordy` : `Zapisano trening${who}`);
+    go({ page: "klient", id: saved[0].clientId });
   }
 
   const restLeft = restEnd ? Math.ceil((restEnd - now) / 1000) : 0;
+  const title = people.map((p) => p.client.name).join(" + ");
 
   return (
     <div className="page session">
@@ -148,13 +212,18 @@ export function SessionMode({ id }: { id: string }) {
       <header className="page-head">
         <div>
           <span className="eyebrow">{session ? `${fmtSessionDate(session.start)} · ${kindLabel(session.kind)}` : "Trening z trenerem"}</span>
-          <h1>{client.name}</h1>
+          <h1>{title}</h1>
         </div>
         <button className="btn" onClick={() => setFinishing(true)}>
           Zakończ
         </button>
       </header>
-      {client.injuries && <div className="notice slim warn-line">Kontuzje: {client.injuries}</div>}
+      {switcher}
+      {client.injuries && (
+        <div className="notice slim warn-line">
+          Kontuzje{pair ? ` (${client.name})` : ""}: {client.injuries}
+        </div>
+      )}
 
       <div className="sm-pick">
         <div className="tabs" role="tablist">
@@ -166,8 +235,8 @@ export function SessionMode({ id }: { id: string }) {
         </div>
         <label className="sm-week">
           Tydzień
-          <input id="sm-week" type="number" min={1} max={program.weeks} value={draft.week} onChange={(e) => upd((d) => ({ ...d, week: Math.min(program.weeks, Math.max(1, Number(e.target.value) || 1)) }))} />
-          <span className="muted small">wariant {variantForWeek(draft.week)}</span>
+          <input id="sm-week" type="number" min={1} max={program.weeks} value={pd.week} onChange={(e) => upd((d) => ({ ...d, week: Math.min(program.weeks, Math.max(1, Number(e.target.value) || 1)) }))} />
+          <span className="muted small">wariant {variantForWeek(pd.week)}</span>
         </label>
       </div>
 
@@ -189,6 +258,7 @@ export function SessionMode({ id }: { id: string }) {
             <h2>{exerciseName(s.exercises, item.exerciseId)}</h2>
           </div>
           <p className="muted small">
+            {pair && <b className="sm-who">{client.name} · </b>}
             Plan: {item.sets} × {item.reps} · RIR {item.rir} · przerwa {fmtRest(item.restSec)}
             {item.targetKg != null && ` · ciężar od trenera ${fmtKg(item.targetKg)} kg`}
             {item.note && ` · ${item.note}`}
@@ -265,10 +335,34 @@ export function SessionMode({ id }: { id: string }) {
       {finishing && (
         <section className="card sm-finish">
           <h2>Zapis treningu</h2>
-          <p className="muted small">
-            Odhaczone serie: <b className="num">{totalDone}</b> z {items.reduce((n, it) => n + it.sets, 0)} w planie. Zapisane będą tylko odhaczone serie.
-          </p>
-          <textarea id="sm-comment" rows={3} placeholder="Komentarz dla klienta (zobaczy go w aplikacji)" value={draft.comment} onChange={(e) => upd((d) => ({ ...d, comment: e.target.value }))} />
+          {summary.map((x) => (
+            <div key={x.client.id} className="sm-finish-person">
+              <p className="muted small">
+                {pair && <b className="sm-who">{x.client.name}: </b>}
+                {x.program ? (
+                  <>
+                    odhaczone serie <b className="num">{x.sets.length}</b> z {x.planned} w planie
+                    {x.sets.length === 0 && pair ? " – bez zapisu dla tej osoby" : ""}.
+                  </>
+                ) : (
+                  "brak planu – bez zapisu."
+                )}
+              </p>
+              {x.program && x.d && (
+                <textarea
+                  id={`sm-comment-${x.client.id}`}
+                  rows={pair ? 2 : 3}
+                  placeholder={pair ? `Komentarz – ${x.client.name} (zobaczy go w aplikacji)` : "Komentarz dla klienta (zobaczy go w aplikacji)"}
+                  value={x.d.comment}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setDraft((d) => (d ? { ...d, people: { ...d.people, [x.client.id]: { ...(d.people[x.client.id] ?? x.d!), comment: v } } } : d));
+                  }}
+                />
+              )}
+            </div>
+          ))}
+          <p className="muted small">Zapisane będą tylko odhaczone serie.</p>
           <div className="actions">
             <button className="btn" onClick={finish}>
               Zapisz trening{session ? " i zamknij sesję" : ""}
