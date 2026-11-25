@@ -22,8 +22,8 @@ import type { Availability, Session, SessionKind, SessionStatus } from "../../sh
 import { go } from "../router";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
-import { isMember, packageMembers } from "../../shared/domain/packages";
-import { sessionWho } from "../names";
+import { isMember, pairPartners, sessionPeople, withPair } from "../../shared/domain/packages";
+import { namesOf, sessionWho } from "../names";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
@@ -95,7 +95,7 @@ export function Calendar() {
                   {r.note && <span className="muted small"> · „{r.note}”</span>}
                 </span>
                 <span className="actions">
-                  <button className="btn small" onClick={() => s.saveSession({ ...r, status: "confirmed" }).then(() => s.toast("Potwierdzono termin"))}>
+                  <button className="btn small" onClick={() => s.saveSession(withPair({ ...r, status: "confirmed" }, s.packages, toLocal(Date.now()).slice(0, 10))).then(() => s.toast("Potwierdzono termin"))}>
                     Potwierdź
                   </button>
                   <button className="btn ghost small" onClick={() => s.saveSession({ ...r, status: "cancelled", note: r.note }).then(() => s.toast("Odrzucono prośbę"))}>
@@ -215,21 +215,35 @@ export function Calendar() {
 export function SessionForm({ session, onClose }: { session: Session; onClose: () => void }) {
   const s = useStore();
   const isNew = !s.sessions.some((x) => x.id === session.id);
-  const [x, setX] = useState(session);
+  const today = toLocal(Date.now()).slice(0, 10);
+  // nowa sesja albo prośba klienta z pakietem w parze: od razu obie osoby
+  const [x, setX] = useState(() => (isNew || session.status === "requested" ? withPair(session, s.packages, today) : session));
   const set = <K extends keyof Session>(k: K, v: Session[K]) => setX((p) => ({ ...p, [k]: v }));
   const clients = s.clients.filter((c) => c.status !== "archived").sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const { usage } = usePackages();
   const clientPkgs = [...usage.balances.values()].filter((b) => isMember(b.pkg, x.clientId) && b.pkg.status === "active");
   // sesja w parze: druga osoba domyślnie z pakietu w parze klienta
-  const pairPkg = clientPkgs.find((b) => b.pkg.kind === "para" && packageMembers(b.pkg).length > 1);
-  const pairDefault = pairPkg ? packageMembers(pairPkg.pkg).filter((id) => id !== x.clientId) : [];
+  const pairDefault = pairPartners(s.packages, x.clientId, today);
   const setKindOrClient = (patch: Partial<Session>) =>
     setX((p) => {
-      const n = { ...p, ...patch };
-      if (n.kind !== "para" || !n.clientId) return { ...n, partnerIds: undefined };
-      if (n.partnerIds?.length && !n.partnerIds.includes(n.clientId)) return n;
-      const pp = [...usage.balances.values()].find((b) => b.pkg.kind === "para" && b.pkg.status === "active" && isMember(b.pkg, n.clientId) && packageMembers(b.pkg).length > 1);
-      return { ...n, partnerIds: pp ? packageMembers(pp.pkg).filter((id) => id !== n.clientId) : undefined };
+      let n: Session = { ...p, ...patch };
+      // inny klient: para z jego pakietu w parze (o ile to nie konsultacja)
+      if ("clientId" in patch) n = withPair({ ...n, partnerIds: undefined, absentIds: undefined, kind: n.kind === "para" ? "1:1" : n.kind }, s.packages, today);
+      if (n.kind !== "para" || !n.clientId) return { ...n, partnerIds: undefined, absentIds: undefined };
+      if (!n.partnerIds?.length) {
+        const partners = pairPartners(s.packages, n.clientId, today);
+        n = { ...n, partnerIds: partners.length ? partners : undefined };
+      }
+      return n;
+    });
+  const suggestPair = x.kind === "1:1" && !x.partnerIds?.length ? pairPartners(s.packages, x.clientId, today) : [];
+  const people = x.kind === "para" ? sessionPeople(x) : [];
+  const toggleAbsent = (id: string, present: boolean) =>
+    setX((p) => {
+      const a = new Set(p.absentIds ?? []);
+      if (present) a.delete(id);
+      else a.add(id);
+      return { ...p, absentIds: a.size ? [...a] : undefined };
     });
   // pakiet, z którego zejdzie ta sesja: najstarszy aktywny pasujący rodzajem (1:1 / w parze), ważny i z wolnym saldem
   const cur =
@@ -307,6 +321,29 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
                   </option>
                 ))}
             </select>
+          </Field>
+        )}
+        {suggestPair.length > 0 && (
+          <div className="notice slim">
+            <span>
+              {namesOf(s.clients, [x.clientId ?? ""])} ma pakiet w parze z: <b>{namesOf(s.clients, suggestPair)}</b>.
+            </span>
+            <button type="button" className="btn small" onClick={() => setX((p) => ({ ...p, kind: "para", partnerIds: suggestPair }))}>
+              Zamień na sesję w parze
+            </button>
+          </div>
+        )}
+        {people.length > 1 && (
+          <Field group label="Obecni na sesji" hint="Odznacz osobę, której nie było: sesja zejdzie z pakietu raz, a u tej osoby będzie widać nieobecność.">
+            <div className="presence">
+              {people.map((id) => (
+                <label key={id} className="check">
+                  <input id={`ses-present-${id}`} type="checkbox" checked={!(x.absentIds ?? []).includes(id)} onChange={(e) => toggleAbsent(id, e.target.checked)} />
+                  {namesOf(s.clients, [id])}
+                </label>
+              ))}
+            </div>
+            {people.every((id) => (x.absentIds ?? []).includes(id)) && <span className="warn-text small">Nikogo nie było – ustaw status „nieobecność”.</span>}
           </Field>
         )}
         <Field label="Status">

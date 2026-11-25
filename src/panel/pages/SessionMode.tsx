@@ -3,7 +3,7 @@ import { useStore } from "../data/store";
 import { activeProgram, currentWeek, exerciseName, fmtKg, fmtRest, itemLabel, itemsForWeek, logsFor, prsInLog, suggestSet, uid, variantForWeek } from "../../shared/domain/plan";
 import { fmtSessionDate, kindLabel } from "../../shared/domain/calendar";
 import type { Client, LoggedSet, PlanItem, WorkoutLog } from "../../shared/domain/types";
-import { sessionPeople } from "../../shared/domain/packages";
+import { presentPeople } from "../../shared/domain/packages";
 import { go, href } from "../router";
 import { Empty } from "../components/ui";
 
@@ -40,7 +40,8 @@ const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;
 export function SessionMode({ id }: { id: string }) {
   const s = useStore();
   const session = id.startsWith("klient-") ? undefined : s.sessions.find((x) => x.id === id);
-  const ids = session ? sessionPeople(session) : id.startsWith("klient-") ? [id.slice(7)] : [];
+  // sesja w parze: tylko obecne osoby (nieobecne zaznacza się w oknie sesji)
+  const ids = session ? presentPeople(session) : id.startsWith("klient-") ? [id.slice(7)] : [];
   const people = ids
     .map((cid) => s.clients.find((c) => c.id === cid))
     .filter((c): c is Client => !!c)

@@ -48,7 +48,7 @@ export function Sessions() {
               <li key={s.id}>
                 <div>
                   <b className="num">{fmtSessionDate(s.start)}</b>
-                  <span className={`sess-st st-${s.status}`}>{s.status === "confirmed" ? kindLabel(s.kind) : statusLabel(s.status)}</span>
+                  <span className={`sess-st st-${s.status}`}>{(s.absentIds ?? []).includes(app.data.client.id) ? "nieobecność" : s.status === "confirmed" ? kindLabel(s.kind) : statusLabel(s.status)}</span>
                 </div>
                 {s.clientId !== app.data.client.id ? (
                   // sesja w parze zapisana na drugą osobę: odwołuje ona albo trener
@@ -133,7 +133,7 @@ export function Sessions() {
             {past.map((s) => (
               <li key={s.id}>
                 <span className="num">{fmtSessionDate(s.start)}</span>
-                <span className="muted small">{statusLabel(s.status)}</span>
+                <span className="muted small">{(s.absentIds ?? []).includes(app.data.client.id) ? "nieobecność" : statusLabel(s.status)}</span>
               </li>
             ))}
           </ul>

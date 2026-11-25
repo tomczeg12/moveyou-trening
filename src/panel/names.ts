@@ -7,7 +7,12 @@ export function namesOf(clients: Client[], ids: Id[]): string {
 }
 
 /** Kto jest na sesji: klient, druga osoba z pary albo „Blokada”. */
-export const sessionWho = (clients: Client[], x: Pick<Session, "clientId" | "partnerIds">) => (x.clientId ? namesOf(clients, sessionPeople(x)) : "Blokada");
+export const sessionWho = (clients: Client[], x: Pick<Session, "clientId" | "partnerIds" | "absentIds">) =>
+  x.clientId
+    ? sessionPeople(x)
+        .map((id) => `${namesOf(clients, [id])}${(x.absentIds ?? []).includes(id) ? " (nieob.)" : ""}`)
+        .join(" + ")
+    : "Blokada";
 
 /** Kto korzysta z pakietu (kupujący + druga osoba). */
 export const packageWho = (clients: Client[], p: Pick<Package, "clientId" | "partnerIds">) => namesOf(clients, packageMembers(p));

@@ -521,3 +521,5 @@ html[data-layout="phone"] .sm-people { top: env(safe-area-inset-top, 0px); }
 .share-toggle > span { display: flex; flex-direction: column; gap: 2px; }
 .lib-training h3 { font-size: 20px; margin-bottom: 4px; }
 .table td.c-del { vertical-align: middle; text-align: right; white-space: nowrap; width: 1%; }
+.presence { display: flex; gap: 8px 20px; flex-wrap: wrap; padding: 4px 0; }
+.presence .check { padding: 0; }

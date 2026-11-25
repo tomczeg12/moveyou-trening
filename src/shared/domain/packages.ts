@@ -15,6 +15,25 @@ export const isMember = (p: Pick<Package, "clientId" | "partnerIds">, clientId: 
 /** Osoby na sesji: klient i (sesja w parze) druga osoba. */
 export const sessionPeople = (s: Pick<Session, "clientId" | "partnerIds">): Id[] => [s.clientId, ...(s.partnerIds ?? [])].filter((x): x is Id => !!x);
 
+/** Druga osoba z aktywnego pakietu w parze klienta – sesja z tym klientem od razu jest sesją w parze. */
+export function pairPartners(packages: Package[], clientId: Id | null | undefined, today: string): Id[] {
+  if (!clientId) return [];
+  const p = packages
+    .filter((x) => x.kind === "para" && x.status === "active" && (!x.validUntil || x.validUntil >= today) && packageMembers(x).length > 1 && isMember(x, clientId))
+    .sort((a, b) => a.purchasedAt.localeCompare(b.purchasedAt))[0];
+  return p ? packageMembers(p).filter((id) => id !== clientId) : [];
+}
+
+/** Uzupełnia sesję klienta z pakietem w parze o drugą osobę (rodzaj „w parze”). Konsultacje i ustawione pary bez zmian. */
+export function withPair(s: Session, packages: Package[], today: string): Session {
+  if (!s.clientId || s.kind === "konsultacja" || s.partnerIds?.length) return s;
+  const partners = pairPartners(packages, s.clientId, today);
+  return partners.length ? { ...s, kind: "para", partnerIds: partners } : s;
+}
+
+/** Osoby faktycznie obecne na sesji (bez zaznaczonych jako nieobecne). */
+export const presentPeople = (s: Pick<Session, "clientId" | "partnerIds" | "absentIds">): Id[] => sessionPeople(s).filter((id) => !(s.absentIds ?? []).includes(id));
+
 export interface PackageBalance {
   pkg: Package;
   used: Session[];

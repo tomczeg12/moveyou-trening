@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toMs } from "./calendar";
-import { addDaysISO as add, clientRemaining, consumes, currentPackage, daysBetweenISO, packageAlerts, packageUsage } from "./packages";
+import { addDaysISO as add, clientRemaining, consumes, currentPackage, daysBetweenISO, packageAlerts, packageUsage, pairPartners, presentPeople, withPair } from "./packages";
 import type { Package, Session } from "./types";
 
 const now = toMs("2026-11-24T10:00");
@@ -102,5 +102,21 @@ describe("pakiet w parze", () => {
     const a = packageAlerts(u, ["tomek", "anna"], toMs("2026-11-20T10:00"));
     expect(a.filter((x) => x.kind === "unpaid").map((x) => x.clientId)).toEqual(["tomek"]);
     expect(a.filter((x) => x.kind === "low").map((x) => x.clientId)).toEqual(["tomek", "anna"]);
+  });
+});
+
+describe("sesja z parą od razu", () => {
+  const pair = { id: "para", clientId: "tomek", partnerIds: ["anna"], name: "Para", sessions: 8, kind: "para" as const, price: 0, purchasedAt: "2026-11-01", validUntil: "2027-01-31", paid: true, paidAt: null, note: "", status: "active" as const, createdAt: 1 };
+  const ses = { id: "s", clientId: "anna", start: "2026-11-27T10:00", durationMin: 60, kind: "1:1" as const, status: "requested" as const, note: "", createdBy: "client" as const, updatedAt: 1 };
+  it("prośba osoby z pary staje się sesją w parze z drugą osobą", () => {
+    expect(withPair(ses, [pair], "2026-11-25")).toMatchObject({ kind: "para", partnerIds: ["tomek"] });
+  });
+  it("konsultacja, osoba bez pary i wygasły pakiet bez zmian", () => {
+    expect(withPair({ ...ses, kind: "konsultacja" }, [pair], "2026-11-25").kind).toBe("konsultacja");
+    expect(withPair({ ...ses, clientId: "kasia" }, [pair], "2026-11-25").partnerIds).toBeUndefined();
+    expect(pairPartners([pair], "anna", "2027-02-01")).toEqual([]);
+  });
+  it("nieobecna osoba nie jest na liście obecnych", () => {
+    expect(presentPeople({ clientId: "tomek", partnerIds: ["anna"], absentIds: ["anna"] })).toEqual(["tomek"]);
   });
 });

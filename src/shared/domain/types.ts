@@ -129,6 +129,8 @@ export interface Session {
   packageId?: Id | "none" | null;
   /** Sesja w parze: druga osoba (sesja jedna, w kalendarzu i aplikacji widzą ją obie). */
   partnerIds?: Id[];
+  /** Sesja w parze: osoby, których nie było (sesja zeszła z pakietu raz, u nich widać nieobecność). */
+  absentIds?: Id[];
   updatedAt: number;
 }
 
