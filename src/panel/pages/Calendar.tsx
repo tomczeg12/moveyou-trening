@@ -327,6 +327,11 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
               Prowadź sesję
             </button>
           )}
+          {isNew && (
+            <button type="button" className="btn ghost" onClick={onClose}>
+              Anuluj
+            </button>
+          )}
           <button className="btn">{isNew ? "Dodaj" : "Zapisz"}</button>
         </div>
       </form>

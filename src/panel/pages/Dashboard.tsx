@@ -53,7 +53,7 @@ export function Dashboard() {
           <a className="btn ghost" href="#plany">
             Plany
           </a>
-          <button className="btn" onClick={openAddClient}>
+          <button className="btn hide-phone" onClick={openAddClient}>
             + Podopieczny
           </button>
         </div>
@@ -106,10 +106,10 @@ export function Dashboard() {
               {warn.map((a, i) => (
                 <li key={i}>
                   <a className="row-link" href={href({ page: "klient", id: a.clientId })}>
-                    <span>
+                    <span className="row-stack">
                       <b>{clientName(a.clientId)}</b>
+                      <span className={`pill ${["inactive", "low", "empty", "unpaid", "unbilled"].includes(a.kind) ? "warn" : ""}`}>{a.text}</span>
                     </span>
-                    <span className={`pill ${["inactive", "low", "empty", "unpaid", "unbilled"].includes(a.kind) ? "warn" : ""}`}>{a.text}</span>
                   </a>
                 </li>
               ))}

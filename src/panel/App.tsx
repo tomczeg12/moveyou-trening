@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "./data/store";
 import { useDevice } from "../shared/device";
+import { useNewVersion } from "../shared/update";
 import { AddClientModal, onOpenAddClient, openAddClient } from "./pages/AddClient";
 import { seedExercises, seedTemplate } from "../shared/domain/seed";
 import { defaultAvailability } from "../shared/domain/calendar";
@@ -37,6 +38,7 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
   const { layout } = useDevice();
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
+  const newVersion = useNewVersion();
   const nav = admin ? [...NAV, { route: { page: "trenerzy" } as Route, label: "Trenerzy" }] : NAV;
   const toReview = s.logs.filter((l) => !l.reviewed && l.endedAt).length;
   const requests = s.sessions.filter((x) => x.status === "requested").length;
@@ -96,6 +98,16 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
         </aside>
       )}
       <main className="main">
+        {newVersion && (
+          <div className="notice">
+            <span>
+              <b>Jest nowa wersja panelu.</b> Odśwież stronę, żeby zobaczyć zmiany (dane są zapisane).
+            </span>
+            <button className="btn small" onClick={() => location.reload()}>
+              Odśwież
+            </button>
+          </div>
+        )}
         {s.repo.mode === "demo" && <DemoBanner />}
         {s.loadError && <div className="notice error">{s.loadError}</div>}
         {s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && <StarterPrompt />}

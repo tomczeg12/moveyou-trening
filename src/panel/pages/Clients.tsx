@@ -35,7 +35,7 @@ export function Clients() {
           <h1>Klienci</h1>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => openAddClient()}>
+          <button className="btn hide-phone" onClick={() => openAddClient()}>
             Dodaj podopiecznego
           </button>
         </div>

@@ -1,5 +1,6 @@
 import { isTrainer, saveRole } from "../shared/auth";
 import { useDevice } from "../shared/device";
+import { useNewVersion } from "../shared/update";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEMO_KEY } from "../shared/local";
 import { applyClientEdit, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
@@ -339,6 +340,7 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
   const ctx = useContext(Ctx);
   const { layout } = useDevice();
   const wide = layout === "wide";
+  const newVersion = useNewVersion();
   const label = demo ? "Tryb demo" : sync === "busy" ? "Wysyłam…" : queue ? `Czeka na wysłanie (${queue})` : "Zapisano";
   const current = (v: (typeof TABS)[number][0]) => (ctx?.view === v || (v === "home" && ctx?.view === "finish") ? "page" : "false");
   const view = ctx?.view ?? "home";
@@ -364,6 +366,14 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
             <span>{label}</span>
           </div>
         </header>
+        {newVersion && !hideTabs && (
+          <div className="update-bar">
+            <span>Jest nowa wersja aplikacji.</span>
+            <button className="btn small primary" onClick={() => location.reload()}>
+              Odśwież
+            </button>
+          </div>
+        )}
         <main>{children}</main>
       </div>
       {ctx && !hideTabs && !wide && (
