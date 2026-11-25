@@ -1,0 +1,36 @@
+# Budowa aplikacji MOVEYOU na iPhone'a w chmurze (Codemagic, Mac M2) i wysyłka do TestFlight.
+# Bez własnego Maca: build uruchamiasz w codemagic.io (Start new build → ios-testflight),
+# a gotową wersję instalujesz na iPhonie w aplikacji TestFlight.
+# Wymaga: Apple Developer Program, aplikacji pl.moveyou.trening w App Store Connect
+# oraz klucza App Store Connect API dodanego w Codemagic pod nazwą "MOVEYOU" (Teams → Integrations).
+workflows:
+  ios-testflight:
+    name: iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: MOVEYOU
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: pl.moveyou.trening
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Zależności
+        script: npm ci
+      - name: Budowa aplikacji i kopiowanie do projektu iOS
+        script: npm run ios:sync
+      - name: Profile podpisywania
+        script: xcode-project use-profiles
+      - name: Numer wersji (każdy build kolejny)
+        script: |
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" ios/App/App.xcodeproj/project.pbxproj
+      - name: Budowa .ipa
+        script: xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

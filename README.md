@@ -123,6 +123,13 @@ W Xcode: target **App** → Signing & Capabilities → wybierz swój Team (konto
 
 Identyfikator aplikacji: `pl.moveyou.trening`, tylko iPhone, tylko pion.
 
+**Bez Maca (Codemagic → TestFlight):** `codemagic.yaml` buduje aplikację na Macu w chmurze i wysyła ją do TestFlight.
+1. Apple Developer Program (można dołączyć w aplikacji Apple Developer na iPhonie).
+2. developer.apple.com → Identifiers → nowy App ID `pl.moveyou.trening`; App Store Connect → Apps → nowa aplikacja z tym identyfikatorem.
+3. App Store Connect → Users and Access → Integrations → App Store Connect API → nowy klucz zespołu z rolą **Admin** → pobierz plik `.p8` (tylko raz!), zanotuj Key ID i Issuer ID.
+4. codemagic.io → zaloguj się GitHubem → dodaj repo → Teams → Integrations → Developer Portal → dodaj klucz pod nazwą `MOVEYOU`.
+5. Start new build → workflow `ios-testflight`. Po ok. 15 min wersja pojawia się w aplikacji TestFlight na iPhonie.
+
 Przed wysłaniem do App Store (TestFlight dla testerów wewnętrznych tego nie wymaga):
 - **Usuwanie konta w aplikacji** (wymóg Apple 5.1.1(v)) – do zrobienia.
 - Adres polityki prywatności i opis danych w App Store Connect (e-mail, dane treningowe; bez śledzenia).
