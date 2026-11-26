@@ -1,10 +1,7 @@
 // Przegląd układu wszystkich ekranów panelu i aplikacji: komputer, Android (Pixel 7) i iPhone (390 px).
 // Na każdej wysokości przewinięcia: nachodzące na siebie przyciski i pola, tekst ucięty w przycisku,
 // elementy wychodzące poza ekran, przewijanie w bok. Okna i arkusze sprawdzane osobno (tylko wierzchnia warstwa).
-import { launch, loginPanel, loginApp, close, problems, problem, api, SHOTS } from "../lib.mjs";
-import { createRequire } from "node:module";
-import { execSync } from "node:child_process";
-const { devices } = createRequire(execSync("npm root -g").toString().trim() + "/")("playwright");
+import { launch, loginPanel, loginApp, close, problems, problem, api, SHOTS, devices } from "../lib.mjs";
 const W = "http://localhost:4173";
 const A = "anna@studio.test";
 

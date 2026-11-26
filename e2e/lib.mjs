@@ -13,6 +13,7 @@ function loadPlaywright() {
   throw new Error("Brak Playwright: npm i -D playwright && npx playwright install chromium");
 }
 const { chromium, devices } = loadPlaywright();
+export { devices };
 import fs from "node:fs";
 
 export const WEB = "http://localhost:4173";
