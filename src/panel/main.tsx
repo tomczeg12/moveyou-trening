@@ -13,6 +13,7 @@ import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { startNativeShell } from "../shared/nativeShell";
 import { savedRole } from "../shared/auth";
 import { disablePush, startNativePush, syncPush } from "../shared/push";
+import { showStagingFlag } from "../shared/staging";
 import "./styles.css";
 
 function Root() {
@@ -64,6 +65,7 @@ function Root() {
 }
 
 startDeviceDetection();
+showStagingFlag();
 void startNativeShell({ afterLogin: () => savedRole() === "client" && location.assign("../index.html") });
 void startNativePush();
 startErrorReporting("panel");

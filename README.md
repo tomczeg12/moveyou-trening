@@ -207,6 +207,37 @@ funkcja `supabase/functions/kalendarz` (wdrożenie: `supabase functions deploy k
 - Natychmiastowe zapisywanie sesji w Google (bez czekania na odświeżenie) wymagałoby Google Calendar API, a z nim weryfikacji
   aplikacji przez Google (zakres „calendar”) – możliwe w kolejnym etapie.
 
+## Środowisko testowe (staging)
+
+Osobna kopia MOVEYOU do testów i prezentacji: **https://staging.trening.moveyou.pl**, własna baza (projekt Supabase
+„MoveYou Staging”) z danymi przykładowymi. Nic, co dzieje się na stagingu, nie dotyka danych studia.
+
+- **Przepływ zmian:** gałąź `staging` → staging (strona i baza) → sprawdzenie → scalenie do `main` → produkcja.
+- **Konta demo** (logowanie jednym kliknięciem na stronie logowania stagingu, hasło `moveyou-demo`): trenerka Anna Kowalska
+  (5 klientów, para, prośby, pakiety), trener Bartek Zieliński, właściciel studia, podopieczni Kasia Nowak, Ewa Dąbrowska
+  (w parze) i Piotr Mazur. Adresy `…@demo.moveyou.pl` istnieją tylko w bazie testowej.
+- **Dane** generuje `scripts/staging-demo.ts` (daty od dziś: odbyte sesje, dzisiejsze, prośby, odwołania, para z nieobecną
+  osobą, kończący się pakiet, nieopłacony pakiet, treningi do przejrzenia, wywiad). Workflow „Staging” odświeża je co noc,
+  po każdej zmianie na gałęzi `staging` i na żądanie (GitHub → Actions → Staging → Run workflow). Reset dotyka wyłącznie
+  kont demo, a skrypt odmawia pracy na bazie produkcyjnej.
+- Testować można też własnym adresem (kod z e-maila): właściciel dopisuje go w panelu stagingu jako trenera. Domyślna
+  poczta Supabase wysyła najwyżej 2 maile na godzinę, więc na prezentacje lepsze są konta demo.
+- Na stagingu nie działają powiadomienia push (brak kluczy) i logowanie Google, chyba że zostaną osobno skonfigurowane.
+  Pomarańczowy pasek u góry i „[TEST]” w tytule karty odróżniają go od produkcji.
+
+**Uruchomienie (jednorazowo):**
+1. Supabase → New project → „MoveYou Staging”, region Frankfurt (eu-central-1), darmowy plan. Zapisz hasło bazy.
+2. Do `.env.staging` wpisz Project URL i klucz publishable nowego projektu (Settings → API Keys); to dane publiczne.
+3. Supabase (staging) → Authentication → URL Configuration: Site URL `https://staging.trening.moveyou.pl`,
+   Redirect URLs: `https://staging.trening.moveyou.pl/**`.
+4. GitHub → Settings → Secrets and variables → Actions → sekret `STAGING_DB_URL` = Supabase (staging) → Connect →
+   „Session pooler” → URI (z hasłem bazy). Opcjonalnie `STAGING_SUPABASE_TOKEN` (Account → Access Tokens), żeby
+   workflow wdrażał też funkcje serwera (kalendarz, push-send) na stagingu.
+5. Cloudflare → Workers & Pages → Create → Import a repository → to samo repozytorium; nazwa Workera
+   `moveyou-trening-staging`, gałąź produkcyjna `staging`, Deploy command `npx wrangler deploy --env staging`
+   (polecenie samo buduje stronę przez `npm run build:staging`). Domena `staging.trening.moveyou.pl` dodaje się z konfiguracji.
+6. GitHub → Actions → Staging → Run workflow: schemat bazy i dane demo.
+
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.

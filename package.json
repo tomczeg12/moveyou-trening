@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:staging": "tsc --noEmit -p tsconfig.json && vite build --mode staging",
+    "staging:demo": "vite-node scripts/staging-demo.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "db:bundle": "node scripts/bundle-sql.mjs",

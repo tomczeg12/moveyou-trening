@@ -31,7 +31,8 @@ const uuidFor = (email) => {
 };
 async function session(email) {
   email = email.toLowerCase();
-  const id = uuidFor(email);
+  // istniejące konto (np. demo ze stałym id) albo nowe z id wyliczonym z adresu
+  const id = (await pool.query("select id from auth.users where email = $1", [email])).rows[0]?.id ?? uuidFor(email);
   await pool.query("insert into auth.users (id, email) values ($1, $2) on conflict do nothing", [id, email]);
   const exp = Math.floor(Date.now() / 1000) + 3600 * 24;
   const user = { id, aud: "authenticated", role: "authenticated", email, app_metadata: { provider: "email" }, user_metadata: {}, created_at: new Date().toISOString() };
@@ -155,6 +156,9 @@ http
       }
       if (url.pathname === "/auth/v1/token") {
         const b = await body(req);
+        // konta demo środowiska testowego (scripts/staging-demo.ts): logowanie hasłem
+        if (url.searchParams.get("grant_type") === "password")
+          return b.password === "moveyou-demo" && /@demo\.moveyou\.pl$/.test(b.email) ? send(res, 200, await session(b.email)) : send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials" });
         return send(res, 200, await session(String(b.refresh_token).replace(/^rt-/, "")));
       }
       if (url.pathname === "/auth/v1/user") return authed ? send(res, 200, (await session(authed.email)).user) : send(res, 401, { msg: "no" });

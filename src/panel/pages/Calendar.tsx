@@ -97,7 +97,16 @@ export function Calendar() {
           <button className={`btn ghost ${ext.cal?.lastError ? "warn" : ""}`} onClick={() => setGoogle(true)} title={ext.cal ? (ext.cal.lastError ? "Błąd synchronizacji z Google" : "Połączono z Google") : "Synchronizacja z Google Calendar"}>
             {ext.cal ? (ext.cal.lastError ? "Google: błąd" : "Google ✓") : "Kalendarz Google"}
           </button>
-          <button className="btn" onClick={() => newAt(today, Math.max(minutesOf(av.days["1"]?.[0] ?? "07:00"), (new Date().getHours() + 1) * 60))}>
+          <button
+            className="btn"
+            onClick={() => {
+              // najbliższa pełna godzina; po 23:00 – jutro rano (godzina „24:00” nie istnieje)
+              const open = minutesOf(av.days["1"]?.[0] ?? "07:00");
+              const next = (new Date().getHours() + 1) * 60;
+              if (next >= 24 * 60) newAt(toLocal(addDays(new Date().setHours(0, 0, 0, 0), 1)).slice(0, 10), open);
+              else newAt(today, Math.max(open, next));
+            }}
+          >
             Dodaj sesję
           </button>
         </div>

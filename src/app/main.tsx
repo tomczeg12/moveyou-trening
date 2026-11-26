@@ -5,6 +5,7 @@ import { createCloudAthlete, createDemoAthlete } from "../shared/athlete";
 import { supabase } from "../shared/supabase";
 import { AthleteApp } from "./AthleteApp";
 import { googleAvailable, saveRole, savedRole, sendEmailCode, signInWithGoogle, verifyEmailCode, type LoginRole } from "../shared/auth";
+import { DemoLogins, showStagingFlag } from "../shared/staging";
 import { isNativeApp, startNativeShell } from "../shared/nativeShell";
 import { InstallGuide } from "./Install";
 import { registerServiceWorker } from "./util";
@@ -166,12 +167,14 @@ function Login() {
           </button>
         )}
         {guide && <InstallGuide onClose={() => setGuide(false)} />}
+        <DemoLogins show="all" onTrainer={() => (saveRole("trainer"), location.assign(panelUrl()))} onClient={() => saveRole("client")} />
       </div>
     </div>
   );
 }
 
 startDeviceDetection();
+showStagingFlag();
 if (isNativeApp()) {
   // po zalogowaniu w karcie Chrome: trener trafia do panelu, podopieczny zostaje w aplikacji
   void startNativeShell({ afterLogin: () => savedRole() === "trainer" && location.assign(panelUrl()) });

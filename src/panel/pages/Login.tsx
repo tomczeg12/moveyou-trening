@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { googleAvailable, saveRole, sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
+import { DemoLogins } from "../../shared/staging";
 
 /** Logowanie trenera: Google albo kod z e-maila. Wybór „Podopieczny” przenosi do aplikacji. */
 export function Login() {
@@ -84,6 +85,7 @@ export function Login() {
           </form>
         )}
         {error && <p className="error-text">{error}</p>}
+        <DemoLogins show="trainers" onTrainer={() => saveRole("trainer")} />
       </div>
     </div>
   );

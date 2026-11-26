@@ -1,0 +1,79 @@
+# Środowisko testowe (staging): baza „MoveYou Staging” dostaje aktualny schemat (supabase/setup.sql – wszystkie
+# migracje, można uruchamiać ponownie) i świeże dane demo (scripts/staging-demo.ts, daty względem dziś).
+# Uruchamia się po zmianie na gałęzi `staging`, co noc i ręcznie (Actions → Staging → Run workflow).
+#
+# Sekrety (GitHub → Settings → Secrets and variables → Actions):
+#   STAGING_DB_URL         – Supabase (projekt STAGING) → Connect → „Session pooler” → URI z hasłem bazy.
+#   STAGING_SUPABASE_TOKEN – opcjonalny: token dostępu Supabase do wdrażania funkcji (kalendarz, push-send) na stagingu.
+# Bez STAGING_DB_URL workflow tylko przypomina, co ustawić, i kończy się sukcesem.
+name: Staging
+
+on:
+  push:
+    branches: [staging]
+  schedule:
+    - cron: "17 2 * * *" # co noc (≈ 3:17 zimą / 4:17 latem w Polsce)
+  workflow_dispatch:
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  baza:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      STAGING_SUPABASE_TOKEN: ${{ secrets.STAGING_SUPABASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+
+      - name: Konfiguracja
+        id: cfg
+        run: |
+          url=$(grep -E '^VITE_SUPABASE_URL=' .env.staging | cut -d= -f2-)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "ref=$(echo "$url" | sed -E 's#https://([a-z0-9]+)\.supabase\.co.*#\1#')" >> "$GITHUB_OUTPUT"
+          if [ -z "$STAGING_DB_URL" ] || [ -z "$url" ]; then
+            echo "::notice::Środowisko testowe nie jest jeszcze podłączone: uzupełnij .env.staging i sekret STAGING_DB_URL (README → Środowisko testowe)."
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+          elif echo "$url" | grep -q ivxydmpklovbxsbnfqjc; then
+            echo "::error::.env.staging wskazuje na projekt PRODUKCYJNY. Przerywam."
+            exit 1
+          else
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == '1'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Zależności
+        if: steps.cfg.outputs.ready == '1'
+        run: npm ci
+
+      - name: Schemat bazy (wszystkie migracje)
+        if: steps.cfg.outputs.ready == '1'
+        run: |
+          psql "$STAGING_DB_URL" -q -v ON_ERROR_STOP=1 -f supabase/setup.sql
+          # funkcje serwera stagingu (powiadomienia, kalendarz) zamiast produkcyjnych
+          psql "$STAGING_DB_URL" -q -v ON_ERROR_STOP=1 -c "insert into private.settings (key, value) values ('functions_url', '${{ steps.cfg.outputs.url }}/functions/v1') on conflict (key) do update set value = excluded.value"
+
+      - name: Dane demo (konta z hasłem, studio z klientami)
+        if: steps.cfg.outputs.ready == '1'
+        run: |
+          npm run -s staging:demo > demo.sql
+          psql "$STAGING_DB_URL" -q -v ON_ERROR_STOP=1 -f demo.sql
+
+      - name: Funkcje serwera (kalendarz, push-send)
+        if: steps.cfg.outputs.ready == '1' && env.STAGING_SUPABASE_TOKEN != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_TOKEN }}
+        run: |
+          npx --yes supabase@3.4.0 functions deploy kalendarz --project-ref "${{ steps.cfg.outputs.ref }}" --no-verify-jwt
+          npx --yes supabase@3.4.0 functions deploy push-send --project-ref "${{ steps.cfg.outputs.ref }}" --no-verify-jwt

@@ -4,5 +4,16 @@
   "build": { "command": "npm run build" },
   "assets": { "directory": "./dist" },
   "routes": [{ "pattern": "trening.moveyou.pl", "custom_domain": true }],
-  "workers_dev": true
+  "workers_dev": true,
+  // Środowisko testowe: osobny Worker z gałęzi `staging` (Cloudflare → Workers Builds:
+  // deploy command `npx wrangler deploy --env staging`), baza z .env.staging.
+  "env": {
+    "staging": {
+      "name": "moveyou-trening-staging",
+      "build": { "command": "npm run build:staging" },
+      "assets": { "directory": "./dist" },
+      "routes": [{ "pattern": "staging.trening.moveyou.pl", "custom_domain": true }],
+      "workers_dev": true
+    }
+  }
 }
