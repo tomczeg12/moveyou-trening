@@ -8,6 +8,7 @@ import { googleAvailable, saveRole, savedRole, sendEmailCode, signInWithGoogle, 
 import { isNativeApp, startNativeShell } from "../shared/nativeShell";
 import { InstallGuide } from "./Install";
 import { registerServiceWorker } from "./util";
+import { disablePush, syncPush } from "../shared/push";
 import { startDeviceDetection } from "../shared/device";
 import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
@@ -17,6 +18,10 @@ function Root() {
   const sb = supabase();
   const [session, setSession] = useState<Session | null | undefined>(sb ? undefined : null);
 
+  // po zalogowaniu: subskrypcja push tego urządzenia należy do zalogowanej osoby
+  useEffect(() => {
+    if (session?.user.id) void syncPush();
+  }, [session?.user.id]);
   useEffect(() => {
     if (!sb) return;
     sb.auth.getSession().then(({ data }) => setSession(data.session));
@@ -32,7 +37,7 @@ function Root() {
   if (sb && !session) return <Login />;
   const backend = demo ?? cloud;
   if (!backend) return null;
-  return <AthleteApp key={session?.user.id ?? "demo"} backend={backend} email={session?.user.email ?? null} onSignOut={sb ? () => void sb.auth.signOut() : undefined} demoSwitch={demoSwitch} />;
+  return <AthleteApp key={session?.user.id ?? "demo"} backend={backend} email={session?.user.email ?? null} onSignOut={sb ? () => void disablePush().finally(() => sb.auth.signOut()) : undefined} demoSwitch={demoSwitch} />;
 }
 
 /** Adres z linku zaproszenia od trenera (…/?email=anna@example.com). */

@@ -160,9 +160,28 @@ Lokalnie (z Android Studio): `npm run android:sync`, potem `npm run android:open
 
 Po zalogowaniu klient widzi na ekranie głównym prośbę o wywiad (cel, doświadczenie, liczba treningów w tygodniu, pora dnia, kontuzje, skrócona ankieta zdrowotna na wzór PAR-Q, leki). Poprawi go później w menu konta. Trener widzi wywiad w profilu klienta („Przepisz cel i kontuzje do profilu”, „Przeczytane”), a nowy wywiad i każde „tak” w ankiecie zdrowotnej na pulpicie w „Wymaga uwagi”. Migracja 0018, tabela `intakes` (osobno od profilu, żeby zapis trenera nie nadpisał odpowiedzi).
 
+## Powiadomienia push
+
+Web Push: Chrome, Edge i Firefox (Android, komputer) oraz iPhone po dodaniu aplikacji do ekranu początkowego (iOS 16.4+).
+Klient włącza je kartą na ekranie głównym albo w menu konta, trener na pulpicie albo w menu konta w panelu.
+
+- **Kto dostaje co** (migracja 0019, wyzwalacze w bazie; osoba, która coś zmieniła, nie dostaje powiadomienia o własnej akcji):
+  klient – nowa sesja od trenera, potwierdzenie albo odrzucenie prośby, odwołanie i przeniesienie sesji przez trenera, stały termin
+  potwierdzony / nieprzyjęty / zakończony, aktywny pakiet, komentarz trenera, zwolniony termin z listy oczekujących,
+  przypomnienie wieczorem dzień przed sesją; trener – prośba o termin i o stały termin, odwołanie (płatne / bezpłatne, też jednej
+  osoby z pary), zamówienie pakietu, nowy trening do przejrzenia, nowy wywiad.
+- **Wysyłka:** powiadomienia trafiają do tabeli `notifications`, a funkcja `supabase/functions/push-send` wysyła je na urządzenia
+  z `push_subscriptions` (pg_net budzi ją po każdym wpisie, pg_cron co 5 minut i codziennie o 18:30 UTC dopisuje przypomnienia).
+- **Klucze VAPID:** publiczny w `.env.production` (`VITE_VAPID_PUBLIC_KEY`), prywatny tylko w sekretach funkcji
+  (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). Wdrożenie funkcji: `supabase functions deploy push-send --no-verify-jwt`.
+- **Wylogowanie** usuwa subskrypcję urządzenia, więc następna osoba na tym telefonie nie dostanie cudzych powiadomień.
+- **Aplikacja na Androida (APK)** nie ma Web Push w swoim widoku; do niej potrzebny jest Firebase Cloud Messaging (osobny krok).
+- Testy: `supabase/tests/97_powiadomienia.sql` (kto dostaje co) i `npm run test:push` (funkcja wysyłająca: szyfrowanie, VAPID,
+  wygasłe urządzenia, brak podwójnej wysyłki).
+
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.
 2. Check-iny tygodniowe i pomiary.
-3. Przypomnienia push o treningu i zmianach terminów (Web Push, wymaga serwera wysyłającego powiadomienia).
+3. Powiadomienia push w aplikacji na Androida (Firebase Cloud Messaging).
 4. Płatności online za pakiety (Przelewy24) i faktury.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { myTrainerName } from "../../shared/auth";
 import { openFeedback } from "./Feedback";
+import { disablePush, enablePush, pushState, type PushState } from "../../shared/push";
 
 const initials = (name: string) => {
   const p = name.trim().split(/[\s.@_-]+/).filter(Boolean);
@@ -20,10 +21,43 @@ export function useWho(email: string | null) {
   return { label, sub: email ?? "dane w tej przeglądarce", initials: initials(name ?? email ?? "Demo") };
 }
 
+/** Powiadomienia push na tym urządzeniu (prośby o termin, odwołania, zamówienia, nowe treningi i wywiady). */
+function PushItem() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void pushState().then(setState);
+  }, []);
+  if (!state || state === "unsupported") return null;
+  const label = state === "on" ? "Powiadomienia: włączone" : state === "denied" ? "Powiadomienia: zablokowane w przeglądarce" : state === "ios-install" ? "Powiadomienia: po dodaniu do ekranu" : "Włącz powiadomienia";
+  return (
+    <button
+      role="menuitemcheckbox"
+      aria-checked={state === "on"}
+      className={state === "on" ? "on" : ""}
+      disabled={busy || state === "denied" || state === "ios-install"}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          if (state === "on") {
+            await disablePush();
+            setState(await pushState());
+          } else setState(await enablePush());
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "…" : label}
+    </button>
+  );
+}
+
 /** Pozycje menu konta (wspólne dla komputera i telefonu). */
 function Items({ onSignOut, close }: { onSignOut?: () => void; close: () => void }) {
   return (
     <>
+      <PushItem />
       <button role="menuitem" onClick={() => (close(), openFeedback())}>
         Zgłoś problem / pomysł
       </button>
@@ -95,6 +129,47 @@ export function SheetAccount({ email, onSignOut, close }: { email: string | null
       <div className="acc-list" role="menu" aria-label="Konto">
         <Items onSignOut={onSignOut} close={close} />
       </div>
+    </div>
+  );
+}
+
+const PUSH_HIDE = "moveyou-panel-push-hidden";
+
+/** Pulpit: zachęta do włączenia powiadomień na tym urządzeniu (raz, z „Nie teraz”). */
+export function PushNotice() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(PUSH_HIDE) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    void pushState().then(setState);
+  }, []);
+  if (hidden || state !== "off") return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(PUSH_HIDE, "1");
+    } catch {
+      /* prywatne okno */
+    }
+  };
+  return (
+    <div className="notice">
+      <span>
+        <b>Powiadomienia na tym urządzeniu.</b> Prośby o termin, odwołania, zamówienia pakietów, nowe treningi i wywiady klientów – od razu, także przy zamkniętym panelu.
+      </span>
+      <span className="actions">
+        <button className="btn small" onClick={() => void enablePush().then(setState)}>
+          Włącz
+        </button>
+        <button className="btn ghost small" onClick={hide}>
+          Nie teraz
+        </button>
+      </span>
     </div>
   );
 }

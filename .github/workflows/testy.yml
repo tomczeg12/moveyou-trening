@@ -48,6 +48,9 @@ jobs:
           psql -q -v ON_ERROR_STOP=1 -d mtest -f supabase/setup.sql
           for f in supabase/tests/[1-9]*.sql; do echo "== $f"; psql -q -v ON_ERROR_STOP=1 -d mtest -f "$f"; done
 
+      - name: Funkcja push-send (szyfrowanie, VAPID, wygasłe urządzenia)
+        run: npm run test:push
+
       - name: Przeglądarka do testów e2e
         run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
 

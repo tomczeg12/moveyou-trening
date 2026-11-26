@@ -1,0 +1,87 @@
+\set ON_ERROR_STOP 1
+-- Powiadomienia push: kto dostaje co. Uruchom na końcu (po 10, 30, 95; Kasia = c3, Anna = c2, trener 1111).
+create or replace function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin if not cond then raise exception 'NIE PRZESZŁO: %', msg; end if; raise notice 'OK  %', msg; end $$;
+grant execute on function pg_temp.ok(boolean, text) to authenticated;
+create or replace function pg_temp.got(p_user uuid, p_title text) returns int language sql as $$
+  select count(*)::int from public.notifications where user_id = p_user and title = p_title $$;
+grant execute on function pg_temp.got(uuid, text) to authenticated;
+create or replace function pg_temp.day(n int, hhmm text) returns text language plpgsql as $$
+declare d date := (now() at time zone 'Europe/Warsaw')::date + n;
+begin while extract(isodow from d) > 5 loop d := d + 1; end loop; return to_char(d, 'YYYY-MM-DD') || 'T' || hhmm; end $$;
+grant execute on function pg_temp.day(int, text) to authenticated;
+reset role;
+delete from notifications;
+
+-- trener dodaje sesję Kasi
+set role authenticated;
+set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
+insert into sessions (id, client_id, data) values ('pn-1', 'c3', jsonb_build_object('id','pn-1','clientId','c3','start', pg_temp.day(4,'18:00'),'durationMin',60,'kind','1:1','status','confirmed','createdBy','trainer'));
+reset role;
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Nowa sesja z trenerem') = 1, 'klient dostaje informację o nowej sesji od trenera');
+select pg_temp.ok((select count(*) from notifications where user_id = '11111111-1111-1111-1111-111111111111') = 0, 'trener nie dostaje powiadomienia o własnej zmianie');
+select pg_temp.ok((select body from notifications where title = 'Nowa sesja z trenerem') ~ '^(pon|wt|śr|czw|pt)\., \d+ [a-zź]{3}, 18:00$', 'data po polsku jak w aplikacji');
+
+-- Kasia prosi o termin, trener potwierdza
+set role authenticated;
+set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
+select request_session('pn-2', pg_temp.day(3,'17:00'), 60, '');
+reset role;
+select pg_temp.ok(pg_temp.got('11111111-1111-1111-1111-111111111111', 'Prośba o termin') = 1, 'trener dostaje prośbę o termin');
+set role authenticated;
+set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
+update sessions set data = data || '{"status":"confirmed"}' where id = 'pn-2';
+reset role;
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Termin potwierdzony') = 1, 'klient dostaje potwierdzenie terminu');
+
+-- Anna czeka na tę godzinę; Kasia odwołuje
+set role authenticated;
+set request.jwt.claims = '{"sub":"66666666-6666-6666-6666-666666666666","email":"anna@moveyou.test"}';
+select join_waitlist('pn-w', pg_temp.day(3,'17:00'), 60);
+select pg_temp.ok((select data ->> 'start' from waitlist where id = 'pn-w') = pg_temp.day(3,'17:00'), 'zapis na listę oczekujących');
+do $$ begin
+  begin perform join_waitlist('pn-null', null, 60); raise exception 'pusta godzina przeszła';
+  exception when raise_exception then if sqlerrm like '%Nieprawidłowy%' then raise notice 'OK  lista oczekujących odrzuca pustą godzinę'; else raise; end if; end;
+end $$;
+set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
+select cancel_my_session('pn-2');
+reset role;
+select pg_temp.ok(pg_temp.got('11111111-1111-1111-1111-111111111111', 'Odwołanie: Kasia') = 1, 'trener dostaje odwołanie od klienta');
+select pg_temp.ok(pg_temp.got('66666666-6666-6666-6666-666666666666', 'Zwolnił się termin') = 1, 'osoba z listy oczekujących dostaje wolny termin');
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Odwołanie: Kasia') = 0 and pg_temp.got('77777777-7777-7777-7777-777777777777', 'Trener odwołał sesję') = 0, 'klient nie dostaje powiadomienia o własnym odwołaniu');
+
+-- pakiet i komentarz
+set role authenticated;
+set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
+insert into packages (id, client_id, data) values ('pn-pk', 'c3', '{"id":"pn-pk","clientId":"c3","name":"Pakiet 4","sessions":4,"price":760,"status":"pending"}');
+update packages set data = data || '{"status":"active","paid":true}' where id = 'pn-pk';
+insert into workout_logs (id, client_id, data) values ('pn-log', 'c3', '{"id":"pn-log","clientId":"c3","source":"app","sets":[],"trainerComment":""}');
+update workout_logs set data = data || '{"trainerComment":"Świetnie, +2,5 kg"}' where id = 'pn-log';
+reset role;
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Pakiet aktywny') = 1, 'klient dostaje informację o aktywnym pakiecie');
+select pg_temp.ok((select body from notifications where title = 'Komentarz trenera') = 'Świetnie, +2,5 kg', 'klient dostaje komentarz trenera');
+
+-- przypomnienie o jutrzejszej sesji (raz)
+insert into sessions (id, trainer_id, client_id, data) values ('pn-jutro', '11111111-1111-1111-1111-111111111111', 'c3', jsonb_build_object('id','pn-jutro','clientId','c3','start', to_char((now() at time zone 'Europe/Warsaw')::date + 1, 'YYYY-MM-DD') || 'T21:30','durationMin',60,'status','confirmed','createdBy','trainer','seriesId','s'));
+select queue_session_reminders();
+select queue_session_reminders();
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Jutro trening') = 1, 'przypomnienie o jutrzejszej sesji, bez duplikatów');
+
+-- dostęp
+set role authenticated;
+set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
+select pg_temp.ok((select count(*) from notifications where user_id <> '77777777-7777-7777-7777-777777777777') = 0, 'klient widzi tylko swoje powiadomienia');
+do $$ begin
+  begin perform claim_notifications(10); raise exception 'klient pobrał kolejkę';
+  exception when insufficient_privilege then raise notice 'OK  kolejkę wysyła tylko serwer'; end;
+  begin insert into notifications (user_id, title, body) values ('11111111-1111-1111-1111-111111111111', 'x', 'y'); raise exception 'wpis wprost przeszedł';
+  exception when insufficient_privilege then raise notice 'OK  powiadomienia nie da się dopisać wprost'; end;
+end $$;
+select save_push_subscription('https://push.example/abc', 'klucz', 'sekret', 'test');
+set request.jwt.claims = '{"sub":"66666666-6666-6666-6666-666666666666","email":"anna@moveyou.test"}';
+select save_push_subscription('https://push.example/abc', 'klucz2', 'sekret2', 'test');
+reset role;
+select pg_temp.ok((select user_id from push_subscriptions where endpoint = 'https://push.example/abc') = '66666666-6666-6666-6666-666666666666', 'urządzenie po zalogowaniu innej osoby przechodzi na nowe konto');
+select pg_temp.ok((select count(*) from claim_notifications(500)) > 0, 'serwer pobiera kolejkę');
+select pg_temp.ok((select count(*) from notifications where sent_at is null) = 0 and (select count(*) from claim_notifications(500)) = 0, 'pobrana kolejka jest oznaczona jako wysłana (bez podwójnej wysyłki)');
+\echo TESTY POWIADOMIEŃ ZAKOŃCZONE

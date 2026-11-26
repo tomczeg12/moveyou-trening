@@ -51,10 +51,39 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
+// Powiadomienie push z serwera (supabase/functions/push-send): { title, body, url, tag }
+self.addEventListener("push", (e) => {
+  let d = {};
+  try {
+    d = e.data ? e.data.json() : {};
+  } catch {
+    d = { body: e.data ? e.data.text() : "" };
+  }
+  e.waitUntil(
+    self.registration.showNotification(d.title || "MOVEYOU", {
+      body: d.body || "",
+      tag: d.tag || undefined,
+      renotify: !!d.tag,
+      icon: "/apple-touch-icon.png",
+      badge: "/favicon.png",
+      data: { url: d.url || "/" },
+    }),
+  );
+});
+
+// Dotknięcie powiadomienia: push → wskazana strona (aplikacja albo panel), koniec przerwy → aplikacja
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  const target = e.notification.data && e.notification.data.url;
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      if (target) {
+        const url = new URL(target, self.location.origin);
+        const panel = url.pathname.startsWith("/panel/");
+        const win = wins.find((w) => new URL(w.url).pathname.startsWith("/panel/") === panel);
+        if (win) return win.focus().then((w) => (panel && url.hash && w.navigate ? w.navigate(url.href) : w));
+        return self.clients.openWindow(url.href);
+      }
       const win = wins.find((w) => !new URL(w.url).pathname.includes("/panel/"));
       return win ? win.focus() : self.clients.openWindow("./");
     }),

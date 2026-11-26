@@ -17,6 +17,7 @@ psql -d mtest -f supabase/tests/60_zgloszenia_studio.sql # zgłoszenia, lista oc
 psql -d mtest -f supabase/tests/70_zakup_pakietow.sql   # zakup pakietu w aplikacji
 psql -d mtest -f supabase/tests/80_aktywny_profil.sql   # jedno konto u dwóch trenerów, prośba o termin w parze
 psql -d mtest -f supabase/tests/95_wywiad.sql          # wywiad z klientem
+psql -d mtest -f supabase/tests/97_powiadomienia.sql   # powiadomienia push: kto dostaje co
 psql -d mtest -f supabase/tests/90_zgody_rodo.sql       # zgoda RODO i usunięcie konta (usuwa konto Tomka – uruchom na końcu)
 ```
 

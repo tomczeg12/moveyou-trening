@@ -1,4 +1,5 @@
 import { useIntakes } from "../components/Intake";
+import { PushNotice } from "../components/Account";
 import { healthFlags } from "../../shared/domain/intake";
 import { useState } from "react";
 import { hasPayment } from "../../shared/domain/payment";
@@ -74,6 +75,7 @@ export function Dashboard() {
         </div>
       </header>
 
+      <PushNotice />
       <FirstSteps />
 
       <div className="stats">

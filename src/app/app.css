@@ -505,3 +505,10 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .intake-warn{margin:0;padding:10px 12px;font-size:13.5px;color:var(--fg);box-shadow:inset 2px 0 0 var(--hot);background:var(--surface-2)}
 .error-text{color:var(--hot)}
 .intake .check-line span{display:block;font-size:14px;color:var(--mist)}
+
+/* powiadomienia */
+.push-card{display:flex;flex-direction:column;gap:10px;box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px var(--line)}
+.push-card p{margin:0;color:var(--mist);font-size:14px}
+.acc-state{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.acc-state.on{color:var(--accent)}
+.acc-note{margin:8px 2px 0}

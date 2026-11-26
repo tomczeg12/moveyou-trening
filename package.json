@@ -11,7 +11,8 @@
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
     "instrukcja": "node scripts/instrukcja-pdf.mjs",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "test:push": "node --experimental-strip-types --no-warnings --import ./e2e/npm-register.mjs e2e/push-send.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",
@@ -39,7 +40,8 @@
     "pg": "^8.13.1",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "web-push": "^3.6.7"
   },
   "overrides": {
     "uuid": "^11.1.1"

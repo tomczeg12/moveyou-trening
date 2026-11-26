@@ -689,3 +689,4 @@ html[data-layout="wide"] .ss-sheet-bg { align-items: center; }
   .ss-entry { padding: 10px; }
   .ss-who b { font-size: 20px; }
 }
+.acc-pop button.on, .acc-list button.on { color: var(--accent); }

@@ -12,12 +12,17 @@ import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { startNativeShell } from "../shared/nativeShell";
 import { savedRole } from "../shared/auth";
+import { disablePush, syncPush } from "../shared/push";
 import "./styles.css";
 
 function Root() {
   const sb = supabase();
   const [session, setSession] = useState<Session | null | undefined>(sb ? undefined : null);
 
+  // po zalogowaniu: subskrypcja push tego urządzenia należy do zalogowanego trenera
+  useEffect(() => {
+    if (session?.user.id) void syncPush();
+  }, [session?.user.id]);
   useEffect(() => {
     if (!sb) return;
     sb.auth.getSession().then(({ data }) => setSession(data.session));
@@ -53,7 +58,7 @@ function Root() {
   if (!repo) return null;
   return (
     <StoreProvider repo={repo} key={session?.user.id ?? "demo"}>
-      <App userEmail={session?.user.email ?? null} admin={admin} onSignOut={sb ? () => sb.auth.signOut() : undefined} />
+      <App userEmail={session?.user.email ?? null} admin={admin} onSignOut={sb ? () => void disablePush().finally(() => sb.auth.signOut()) : undefined} />
     </StoreProvider>
   );
 }

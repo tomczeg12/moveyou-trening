@@ -5,6 +5,7 @@ import { InstallGuide, isAndroid, isIOS, isStandalone } from "./Install";
 import { isNative } from "./native";
 import { resetLocal } from "./util";
 import { IntakeSheet } from "./Intake";
+import { PushRow } from "./Push";
 import { useApp } from "./AthleteApp";
 
 /** Inicjały do kółka konta: „Kasia Nowak” → „KN”. */
@@ -119,6 +120,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
               {app.data.intake ? "Wywiad dla trenera (popraw)" : "Wypełnij wywiad dla trenera"} <span aria-hidden>→</span>
             </button>
           )}
+          <PushRow />
           <FeedbackButton className="acc-row" label="Zgłoś problem / pomysł" />
           <a className="acc-row" href="./prywatnosc.html" target="_blank" rel="noreferrer">
             Polityka prywatności <span aria-hidden>↗</span>

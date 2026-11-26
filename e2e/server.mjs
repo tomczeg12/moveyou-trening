@@ -65,11 +65,13 @@ function where(params, vals) {
   return out.length ? ` where ${out.join(" and ")}` : "";
 }
 
+// testowy klucz serwisowy (jak service_role w Supabase): zapytania bez reguł RLS, np. funkcja push-send
+const SERVICE = { service: true };
 async function asUser(claims, fn) {
   const c = await pool.connect();
   try {
     await c.query("begin");
-    await c.query(`set local role ${claims ? "authenticated" : "anon"}`);
+    if (claims !== SERVICE) await c.query(`set local role ${claims ? "authenticated" : "anon"}`);
     await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims ?? {})]);
     const r = await fn(c);
     await c.query("commit");
@@ -110,8 +112,8 @@ http
     const url = new URL(req.url, "http://x");
     const tok = (req.headers.authorization ?? "").replace(/^Bearer /, "");
     const claims = tok.split(".").length === 3 ? decode(tok) : null;
-    const authed = claims?.sub ? claims : null;
-    const entry = { m: req.method, p: url.pathname + url.search, who: authed?.email ?? "anon" };
+    const authed = tok === "service-role-test" ? SERVICE : claims?.sub ? claims : null;
+    const entry = { m: req.method, p: url.pathname + url.search, who: authed === SERVICE ? "service" : (authed?.email ?? "anon") };
     log.push(entry);
     try {
       // ---- Auth ----
