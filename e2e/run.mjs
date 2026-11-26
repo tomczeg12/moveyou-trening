@@ -31,7 +31,7 @@ execFileSync("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir", "--logL
   env: { ...process.env, VITE_SUPABASE_URL: "http://localhost:54321", VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" },
 });
 
-const server = spawn(process.execPath, [path.join(here, "server.mjs")], { env: { ...env, DIST: dist }, stdio: ["ignore", "pipe", "inherit"] });
+const server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", path.join(here, "npm-register.mjs"), path.join(here, "server.mjs")], { env: { ...env, DIST: dist }, stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((res) => server.stdout.on("data", (d) => String(d).includes("WEB") && res()));
 
 const only = process.argv.slice(2);

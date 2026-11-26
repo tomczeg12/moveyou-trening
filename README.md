@@ -47,7 +47,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 - **Kreator planów**: tabela jak w Excelu (grupa, wariant tygodnia, ćwiczenie, serie, powtórzenia, RIR, przerwa, uwagi), rotacja A1/A2 (tygodnie nieparzyste i parzyste), podgląd tygodnia, kopiowanie i przypisanie szablonu kilku klientom. Wpisanie nazwy spoza bazy dodaje ćwiczenie.
 - **Plany: biblioteka MOVEYOU, ulubione, usuwanie**: zakładki „Moje szablony”, „Biblioteka MOVEYOU” i „Ulubione” (gwiazdka na karcie, ulubione na górze listy). Trener sam decyduje, czy udostępnia szablon („Udostępnij w bibliotece MOVEYOU” w edytorze); inni trenerzy widzą go z imieniem autora, podglądają i kopiują do siebie („Kopiuj do moich” dopasowuje ćwiczenia do ich bazy, brakujące dodaje). Plany klientów nigdy nie trafiają do biblioteki. Usuwanie szablonów i planów klientów z potwierdzeniem (zapisane treningi zostają).
 - **Import z Excela** (Plany → „Importuj z Excela”): rozpoznaje bloki treningów, wiersze „A1. Nazwa”, kolumny Seria / Powtórzenia / Przerwa / Ciężar / RIR (skala „8-9” zamieniana na zapas RIR), liczbę tygodni i linki do filmów. Dopasowuje nazwy do bazy mimo literówek, w podglądzie można zmienić dopasowanie, nowe ćwiczenia trafiają do bazy. Opcjonalnie od razu przypisuje plan klientowi.
-- **Kalendarz**: tydzień z sesjami (1:1, w parze, konsultacja), statusy (prośba, potwierdzona, odbyta, odwołana, nieobecność), godziny pracy i zasady rezerwacji, prośby klientów do potwierdzenia, ostrzeżenie o kolizji; na telefonie lista dni.
+- **Kalendarz**: tydzień z sesjami (1:1, w parze, konsultacja), statusy (prośba, potwierdzona, odbyta, odwołana, nieobecność), godziny pracy i zasady rezerwacji, prośby klientów do potwierdzenia, ostrzeżenie o kolizji; na telefonie lista dni; synchronizacja z Google Calendar w obie strony (rozdział „Kalendarz Google”).
 - **Stałe terminy** (co tydzień ten sam dzień i godzina, także dla pary): trener zaznacza „Stały termin” przy nowej sesji, klient może o niego poprosić w aplikacji („Stały termin” przy wyborze godziny), trener potwierdza. Sesje powstają same na 10 tygodni do przodu i są od razu potwierdzone – klient tylko odwołuje dni, w których go nie będzie. Odwołanie ponad 24 h przed (ustawienie „odwołanie przez klienta”) jest bezpłatne, później dozwolone, ale sesja schodzi z pakietu (jak nieobecność). W parze każda osoba odwołuje tylko siebie („Nie przyjdę”). Trener odwołuje pojedynczy termin albo kończy stały termin; klient widzi „Zmiany w terminach” na ekranie głównym, trener – „Odwołania klientów” na pulpicie.
 - **Lista oczekujących**: w aplikacji zajęte godziny są widoczne („zajęte”) i można zapisać się na listę; gdy termin się zwolni, klient widzi „Zwolnił się termin” i rezerwuje jednym przyciskiem. Trener widzi listę w kalendarzu i w oknie sesji („Na ten termin czeka: …”).
 - **Płatności (tymczasowo)**: Pakiety → „Dane do płatności” (odbiorca, IBAN, BLIK na telefon, tytuł z {pakiet}/{klient}/{kwota}). Klient widzi je przy nieopłaconym pakiecie z przyciskami „Kopiuj”; „Przypomnij” przy pakiecie wysyła je przez WhatsApp (albo e-mail).
@@ -187,9 +187,28 @@ Klient włącza je kartą na ekranie głównym albo w menu konta, trener na pulp
 - Testy: `supabase/tests/97_powiadomienia.sql` (kto dostaje co) i `npm run test:push` (funkcja wysyłająca: szyfrowanie, VAPID,
   Firebase z logowaniem kontem serwisowym, wygasłe urządzenia, brak podwójnej wysyłki).
 
+## Kalendarz Google
+
+Synchronizacja w obie strony bez weryfikacji aplikacji w Google (format iCal, działa też z Apple i Outlookiem). Migracja 0023,
+funkcja `supabase/functions/kalendarz` (wdrożenie: `supabase functions deploy kalendarz --no-verify-jwt`).
+
+- **MOVEYOU → Google:** panel → Kalendarz → „Kalendarz Google” → „Dodaj do Google Calendar” (albo „Kopiuj link” i w Google:
+  Inne kalendarze → + → Z adresu URL). Trener widzi wszystkie sesje z imionami klientów, prośby (do potwierdzenia) i odwołania;
+  klient w aplikacji (menu konta → „Treningi w moim kalendarzu”) tylko swoje sesje. Link to prywatny token (`calendar_feeds`);
+  „Nowy link” unieważnia stary. Google odświeża subskrybowane kalendarze sam, zwykle co kilka godzin.
+- **Google → MOVEYOU:** trener wkleja „Adres prywatny w formacie iCal” swojego kalendarza (Google Calendar na komputerze →
+  Ustawienia → kalendarz → Integracja kalendarza). Funkcja pobiera go co 15 minut (pg_cron) i po kliknięciu „Synchronizuj teraz”,
+  z wydarzeniami powtarzającymi się, wyjątkami i całodniowymi, na 4 miesiące do przodu (`external_busy`). Trener widzi wydarzenia
+  w kalendarzu panelu i ostrzeżenie w oknie sesji; klient widzi te godziny jako zajęte (bez tytułów), a prośba o taki termin jest
+  odrzucana. Wydarzenia „Wolny” (np. urodziny) i odwołane nie blokują. Przyjmowane są tylko adresy calendar.google.com, iCloud
+  i Outlook (https).
+- Testy: `src/shared/domain/ics.test.ts` (odczyt i budowa iCal), `supabase/tests/98_kalendarz.sql` (dostęp, blokada próśb),
+  `e2e/scenariusze/13-kalendarz-google.mjs` (cała ścieżka z udawanym kalendarzem Google).
+- Natychmiastowe zapisywanie sesji w Google (bez czekania na odświeżenie) wymagałoby Google Calendar API, a z nim weryfikacji
+  aplikacji przez Google (zakres „calendar”) – możliwe w kolejnym etapie.
+
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.
 2. Check-iny tygodniowe i pomiary.
-3. Konfiguracja Firebase dla push w aplikacji na Androida (sekrety opisane w „Powiadomienia push”).
-4. Płatności online za pakiety (Przelewy24) i faktury.
+3. Płatności online za pakiety (Przelewy24) i faktury.

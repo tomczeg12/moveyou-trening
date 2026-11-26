@@ -27,6 +27,8 @@ import { usePackages } from "../components/Packages";
 import { isMember, pairPartners, sessionPeople, withPair } from "../../shared/domain/packages";
 import { namesOf, sessionWho } from "../names";
 import { isoWeekday, SERIES_WEEKS, seriesLabel } from "../../shared/domain/series";
+import { GoogleSyncModal, useExternalBusy } from "../components/GoogleSync";
+import type { ExternalBusy } from "../../shared/calendarSync";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
@@ -37,6 +39,8 @@ export function Calendar() {
   const [week, setWeek] = useState(() => weekStart(Date.now()));
   const [edit, setEdit] = useState<Session | null>(null);
   const [hours, setHours] = useState(false);
+  const [google, setGoogle] = useState(false);
+  const ext = useExternalBusy();
   const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
   const who = (x: Session) => sessionWho(s.clients, x);
 
@@ -45,12 +49,18 @@ export function Calendar() {
     const ms = toMs(x.start);
     return ms >= week && ms < addDays(week, 7);
   });
+  // wydarzenia z kalendarza Google trenera w tym tygodniu (całodniowe osobno, nad siatką godzin)
+  const extWeek = ext.busy.filter((b) => {
+    const ms = toMs(b.start);
+    return ms >= week && ms < addDays(week, 7);
+  });
+  const extTimed = extWeek.filter((b) => !b.allDay);
   const showSunday = !!av.days["7"] || inWeek.some((x) => new Date(toMs(x.start)).getDay() === 0);
   const visible = showSunday ? days : days.slice(0, 6);
 
   // zakres godzin siatki: godziny pracy i sesje z tego tygodnia
-  const starts = [...Object.values(av.days).map((w) => minutesOf(w![0])), ...inWeek.map((x) => minutesOf(timeOf(x.start)))];
-  const ends = [...Object.values(av.days).map((w) => minutesOf(w![1])), ...inWeek.map((x) => minutesOf(timeOf(x.start)) + x.durationMin)];
+  const starts = [...Object.values(av.days).map((w) => minutesOf(w![0])), ...inWeek.map((x) => minutesOf(timeOf(x.start))), ...extTimed.map((x) => minutesOf(timeOf(x.start)))];
+  const ends = [...Object.values(av.days).map((w) => minutesOf(w![1])), ...inWeek.map((x) => minutesOf(timeOf(x.start)) + x.durationMin), ...extTimed.map((x) => Math.min(24 * 60, minutesOf(timeOf(x.start)) + x.durationMin))];
   const h0 = Math.floor(Math.min(6 * 60, ...starts) / 60);
   const h1 = Math.ceil(Math.max(22 * 60, ...ends) / 60);
   const requests = s.sessions.filter((x) => x.status === "requested").sort((a, b) => a.start.localeCompare(b.start));
@@ -83,6 +93,9 @@ export function Calendar() {
           </button>
           <button className="btn ghost" onClick={() => setHours(true)}>
             Godziny pracy
+          </button>
+          <button className={`btn ghost ${ext.cal?.lastError ? "warn" : ""}`} onClick={() => setGoogle(true)} title={ext.cal ? (ext.cal.lastError ? "Błąd synchronizacji z Google" : "Połączono z Google") : "Synchronizacja z Google Calendar"}>
+            {ext.cal ? (ext.cal.lastError ? "Google: błąd" : "Google ✓") : "Kalendarz Google"}
           </button>
           <button className="btn" onClick={() => newAt(today, Math.max(minutesOf(av.days["1"]?.[0] ?? "07:00"), (new Date().getHours() + 1) * 60))}>
             Dodaj sesję
@@ -185,12 +198,38 @@ export function Calendar() {
                 ) : (
                   <i className="cal-off" style={{ top: 0, bottom: 0 }} />
                 )}
+                {extWeek
+                  .filter((b) => b.allDay && dateOf(b.start) === date)
+                  .slice(0, 1)
+                  .map((b) => (
+                    <div key={`d${b.id}`} className="cal-ext-day" title={`${b.title || "Zajęte"} · cały dzień · Google`}>
+                      <span>{b.title || "Zajęte"} · cały dzień</span>
+                    </div>
+                  ))}
                 {(() => {
-                  // nakładające się sesje (np. odwołana i nowa o tej samej godzinie) obok siebie, każda klikalna
+                  // nakładające się sesje (np. odwołana i nowa o tej samej godzinie) i wydarzenia z Google obok siebie
                   const day = inWeek.filter((x) => dateOf(x.start) === date);
-                  const lanes = eventLanes(day);
-                  return day.map((x) => {
-                    const ln = lanes.get(x.id) ?? { col: 0, cols: 1 };
+                  const extDay = extTimed.filter((b) => dateOf(b.start) === date);
+                  const lanes = eventLanes([...day, ...extDay.map((b) => ({ id: `ext-${b.id}`, start: b.start, durationMin: b.durationMin }))]);
+                  const laneStyle = (id: string) => {
+                    const ln = lanes.get(id) ?? { col: 0, cols: 1 };
+                    return ln.cols > 1 ? { left: `calc(3px + (100% - 6px) * ${ln.col / ln.cols})`, right: "auto", width: `calc((100% - 6px) / ${ln.cols} - 2px)` } : {};
+                  };
+                  return [
+                    ...extDay.map((b) => (
+                      <div
+                        key={`ext-${b.id}`}
+                        className="cal-ext"
+                        style={{ top: y(minutesOf(timeOf(b.start))), height: Math.max(22, (Math.min(b.durationMin, 24 * 60 - minutesOf(timeOf(b.start))) / 60) * HOUR_PX - 2), ...laneStyle(`ext-${b.id}`) }}
+                        title={`${timeOf(b.start)}–${timeOf(toLocal(toMs(b.start) + b.durationMin * 60000))} ${b.title || "Zajęte"} · z kalendarza Google`}
+                      >
+                        <span className="cal-ev-who">
+                          <b className="num">{timeOf(b.start)}</b> {b.title || "Zajęte"}
+                        </span>
+                        {b.durationMin >= 45 && <small>Google</small>}
+                      </div>
+                    )),
+                    ...day.map((x) => {
                     return (
                     <button
                       key={x.id}
@@ -198,7 +237,7 @@ export function Calendar() {
                       style={{
                         top: y(minutesOf(timeOf(x.start))),
                         height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2),
-                        ...(ln.cols > 1 ? { left: `calc(3px + (100% - 6px) * ${ln.col / ln.cols})`, right: "auto", width: `calc((100% - 6px) / ${ln.cols} - 2px)` } : {}),
+                        ...laneStyle(x.id),
                       }}
                       onClick={() => setEdit(x)}
                       title={`${timeOf(x.start)} ${who(x)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
@@ -209,7 +248,8 @@ export function Calendar() {
                       {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? (x.absentIds!.length === 1 ? "1 osoba nie przyjdzie" : "nikt nie przyjdzie") : kindLabel(x.kind)}</small>}
                     </button>
                     );
-                  });
+                    }),
+                  ];
                 })()}
               </div>
             );
@@ -222,9 +262,22 @@ export function Calendar() {
         {visible.map((d) => {
           const date = toLocal(d).slice(0, 10);
           const list = inWeek.filter((x) => dateOf(x.start) === date).sort((a, b) => a.start.localeCompare(b.start));
+          const extList = extWeek.filter((b) => dateOf(b.start) === date);
           return (
             <section key={date} className={`agenda-day ${date === today ? "today" : ""}`}>
               <h3>{new Date(d).toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}</h3>
+              {extList.length > 0 && (
+                <ul className="rows agenda-ext-list">
+                  {extList.map((b) => (
+                    <li key={b.id} className="agenda-ext">
+                      <span>
+                        <b className="num">{b.allDay ? "cały dzień" : timeOf(b.start)}</b> {b.title || "Zajęte"}
+                      </span>
+                      <span className="muted small">Google{b.allDay ? "" : ` · do ${timeOf(toLocal(toMs(b.start) + b.durationMin * 60000))}`}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {list.length ? (
                 <ul className="rows">
                   {list.map((x) => (
@@ -241,7 +294,7 @@ export function Calendar() {
                   ))}
                 </ul>
               ) : (
-                <p className="muted small">Brak sesji</p>
+                !extList.length && <p className="muted small">Brak sesji</p>
               )}
             </section>
           );
@@ -289,13 +342,14 @@ export function Calendar() {
 
       {!s.sessions.length && <Empty title="Pusty kalendarz">Kliknij w siatce albo użyj „Dodaj sesję”.</Empty>}
 
-      {edit && <SessionForm session={edit} onClose={() => setEdit(null)} />}
+      {edit && <SessionForm session={edit} onClose={() => setEdit(null)} googleBusy={ext.busy} />}
       {hours && <AvailabilityForm value={av} onClose={() => setHours(false)} />}
+      {google && <GoogleSyncModal cal={ext.cal} onChanged={ext.reload} onClose={() => setGoogle(false)} />}
     </div>
   );
 }
 
-export function SessionForm({ session, onClose }: { session: Session; onClose: () => void }) {
+export function SessionForm({ session, onClose, googleBusy = [] }: { session: Session; onClose: () => void; googleBusy?: ExternalBusy[] }) {
   const s = useStore();
   const isNew = !s.sessions.some((x) => x.id === session.id);
   const today = toLocal(Date.now()).slice(0, 10);
@@ -319,6 +373,7 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
       }
       return n;
     });
+  const googleClash = x.status !== "cancelled" ? googleBusy.filter((b) => overlaps(toMs(b.start), b.durationMin, toMs(x.start), x.durationMin)) : [];
   const waiters = s.waitlist.filter((w) => w.clientId !== x.clientId && toMs(w.start) > Date.now() && overlaps(toMs(w.start), w.durationMin, toMs(x.start), x.durationMin));
   const suggestPair = x.kind === "1:1" && !x.partnerIds?.length ? pairPartners(s.packages, x.clientId, today) : [];
   const people = x.kind === "para" ? sessionPeople(x) : [];
@@ -434,6 +489,13 @@ export function SessionForm({ session, onClose }: { session: Session; onClose: (
                 ))}
             </select>
           </Field>
+        )}
+        {googleClash.length > 0 && (
+          <div className="notice slim warn">
+            <span>
+              W kalendarzu Google masz w tym czasie: <b>{googleClash.map((b) => (b.allDay ? `${b.title || "zajęte"} (cały dzień)` : `${b.title || "zajęte"} ${timeOf(b.start)}`)).join(", ")}</b>.
+            </span>
+          </div>
         )}
         {waiters.length > 0 && (
           <div className="notice slim">

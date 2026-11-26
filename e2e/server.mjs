@@ -106,6 +106,36 @@ function send(res, status, data) {
   res.end(data === undefined ? "" : JSON.stringify(data));
 }
 
+// Funkcja Deno w Node: Deno.env i Deno.serve (wymaga uruchomienia z --experimental-strip-types i e2e/npm-register.mjs).
+let kalendarzHandler = null;
+async function kalendarz(req, res, url) {
+  if (!kalendarzHandler) {
+    const env = { SUPABASE_URL: `http://localhost:${API_PORT}`, SUPABASE_SERVICE_ROLE_KEY: "service-role-test", ICS_TEST_ORIGIN: `http://localhost:${API_PORT}/__google` };
+    globalThis.Deno = { ...(globalThis.Deno ?? {}), env: { get: (k) => env[k] }, serve: (h) => (kalendarzHandler = h) };
+    await import(new URL("../supabase/functions/kalendarz/index.ts", import.meta.url).href);
+  }
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const r = await kalendarzHandler(new Request(`http://localhost:${API_PORT}${url.pathname}${url.search}`, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks) }));
+  res.writeHead(r.status, Object.fromEntries(r.headers));
+  res.end(Buffer.from(await r.arrayBuffer()));
+}
+const pad2 = (n) => String(n).padStart(2, "0");
+/** Kalendarz „Google” trenera: pojutrze 12:00–13:30 „Basen” (co tydzień) i za 3 dni „Urlop” całodniowy. */
+function googleIcs() {
+  const day = (n) => {
+    const d = new Date(Date.now() + n * 864e5);
+    while (d.getDay() === 0) d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+  };
+  const d2 = day(2), d3 = day(3);
+  const next = (x) => { const y = new Date(+x.slice(0, 4), +x.slice(4, 6) - 1, +x.slice(6) + 1); return `${y.getFullYear()}${pad2(y.getMonth() + 1)}${pad2(y.getDate())}`; };
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+    "BEGIN:VEVENT", `DTSTART;TZID=Europe/Warsaw:${d2}T120000`, `DTEND;TZID=Europe/Warsaw:${d2}T133000`, "RRULE:FREQ=WEEKLY;COUNT=4", "UID:basen@google.com", "SUMMARY:Basen", "END:VEVENT",
+    "BEGIN:VEVENT", `DTSTART;VALUE=DATE:${d3 === d2 ? next(d3) : d3}`, `DTEND;VALUE=DATE:${next(d3 === d2 ? next(d3) : d3)}`, "UID:urlop@google.com", "SUMMARY:Urlop", "TRANSP:OPAQUE", "END:VEVENT",
+    "END:VCALENDAR"].join("\r\n");
+}
+
 http
   .createServer(async (req, res) => {
     if (req.method === "OPTIONS") return send(res, 204);
@@ -131,6 +161,13 @@ http
       if (url.pathname === "/auth/v1/logout") return send(res, 204);
       if (url.pathname.startsWith("/auth/")) return send(res, 404, { msg: `brak ${url.pathname}` });
 
+      // ---- Edge Function „kalendarz” (supabase/functions/kalendarz) uruchomiona tutaj, jak w Supabase ----
+      if (url.pathname === "/functions/v1/kalendarz") return kalendarz(req, res, url);
+      // udawany Google Calendar: adres prywatny iCal trenera (wydarzenia względem dzisiejszej daty)
+      if (url.pathname.startsWith("/__google/")) {
+        res.writeHead(url.pathname.includes("zly") ? 404 : 200, { "content-type": "text/calendar; charset=utf-8" });
+        return res.end(googleIcs());
+      }
       // ---- funkcje ----
       const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
       if (rpc) {

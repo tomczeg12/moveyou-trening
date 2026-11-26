@@ -714,3 +714,24 @@ s.gone { text-decoration: line-through; text-decoration-thickness: 2px; opacity:
 .agenda-ev.partial .muted.small { color: var(--warn); }
 /* kafelek w kalendarzu tygodnia: godzina i osoby w jednej linii (przekreślona osoba z pary widoczna od razu) */
 .cal-ev-who { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- kalendarz Google ---------- */
+.notice.warn { border-left-color: var(--warn); }
+.btn.ghost.warn { color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.cal-ext { position: absolute; left: 3px; right: 3px; padding: 4px 6px; font-size: 12px; line-height: 1.25; overflow: hidden; display: flex; flex-direction: column; color: var(--mist); background: repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 6px, rgba(255,255,255,.03) 6px 12px); box-shadow: inset 2px 0 0 var(--muted); z-index: 1; }
+.cal-ext small { font-size: 10.5px; color: var(--muted); }
+.cal-ev { z-index: 2; }
+.cal-ext-day { position: absolute; inset: 0; background: rgba(255,255,255,.035); pointer-events: none; z-index: 0; }
+.cal-ext-day span { position: sticky; top: 0; display: block; margin: 2px 3px; padding: 2px 6px; font-size: 11px; color: var(--mist); background: var(--surface-2); box-shadow: inset 2px 0 0 var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agenda-ext-list { margin-bottom: 4px; }
+.agenda-ext { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; color: var(--mist); background: repeating-linear-gradient(135deg, rgba(255,255,255,.05) 0 6px, transparent 6px 12px); box-shadow: inset 2px 0 0 var(--muted); }
+.gsync { display: grid; gap: 22px; }
+.gsync section { display: grid; gap: 10px; }
+.gsync h3 { margin: 0; font-size: 15px; }
+.gsync p { margin: 0; }
+.gsync-link { width: 100%; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.gsync-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gsync-status { padding: 10px 12px; background: var(--surface-2); box-shadow: inset 2px 0 0 var(--accent); overflow-wrap: anywhere; }
+.gsync-status.bad { box-shadow: inset 2px 0 0 var(--danger); }
+.gsync-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--mist); }
+.gsync-ok { color: var(--accent); }
