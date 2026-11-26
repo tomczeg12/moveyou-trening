@@ -4,6 +4,7 @@ import { FeedbackButton } from "./Feedback";
 import { InstallGuide, isAndroid, isIOS, isStandalone } from "./Install";
 import { isNative } from "./native";
 import { resetLocal } from "./util";
+import { IntakeSheet } from "./Intake";
 import { useApp } from "./AthleteApp";
 
 /** Inicjały do kółka konta: „Kasia Nowak” → „KN”. */
@@ -30,6 +31,7 @@ export function AccountButton() {
 function AccountSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const [guide, setGuide] = useState(false);
+  const [intake, setIntake] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [del, setDel] = useState<"no" | "ask" | "busy">("no");
   const [delErr, setDelErr] = useState("");
@@ -43,6 +45,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
   const waiting = app.local.queue.length + app.local.edits.length + app.local.deletes.length;
 
   if (guide) return <InstallGuide onClose={() => setGuide(false)} />;
+  if (intake) return <IntakeSheet onClose={() => (setIntake(false), onClose())} />;
   return (
     <div className="sheet-ov" role="dialog" aria-modal="true" aria-label="Konto" onClick={onClose}>
       <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
@@ -109,6 +112,11 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
           {canInstall && (
             <button className="acc-row" onClick={() => setGuide(true)}>
               Zainstaluj aplikację na telefonie <span aria-hidden>→</span>
+            </button>
+          )}
+          {app.data.intake !== undefined && (
+            <button className="acc-row" onClick={() => setIntake(true)}>
+              {app.data.intake ? "Wywiad dla trenera (popraw)" : "Wypełnij wywiad dla trenera"} <span aria-hidden>→</span>
             </button>
           )}
           <FeedbackButton className="acc-row" label="Zgłoś problem / pomysł" />

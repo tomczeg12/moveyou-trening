@@ -1,3 +1,4 @@
+import { IntakeCard } from "./Intake";
 import { useEffect, useState } from "react";
 import { itemLabel, parseDate, variantForWeek } from "../shared/domain/plan";
 import { planWeek, useApp, weekItems } from "./AthleteApp";
@@ -111,6 +112,7 @@ export function Home() {
       )}
 
       <Welcome />
+      <IntakeCard />
       <InstallBanner />
       <TermChanges />
       <NextSession />

@@ -156,9 +156,13 @@ Lokalnie (z Android Studio): `npm run android:sync`, potem `npm run android:open
 - Podopieczny usuwa konto w aplikacji (kółko z inicjałami → „Usuń konto”); trener dostaje prośbę na pulpicie i w profilu, a dane usuwa „Usuń na stałe” (po archiwizacji).
 - Kopia danych: Historia → „Kopiuj dane”.
 
+## Wywiad z klientem
+
+Po zalogowaniu klient widzi na ekranie głównym prośbę o wywiad (cel, doświadczenie, liczba treningów w tygodniu, pora dnia, kontuzje, skrócona ankieta zdrowotna na wzór PAR-Q, leki). Poprawi go później w menu konta. Trener widzi wywiad w profilu klienta („Przepisz cel i kontuzje do profilu”, „Przeczytane”), a nowy wywiad i każde „tak” w ankiecie zdrowotnej na pulpicie w „Wymaga uwagi”. Migracja 0018, tabela `intakes` (osobno od profilu, żeby zapis trenera nie nadpisał odpowiedzi).
+
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.
-2. Formularz wywiadu dla nowego klienta, check-iny tygodniowe i pomiary.
+2. Check-iny tygodniowe i pomiary.
 3. Przypomnienia push o treningu i zmianach terminów (Web Push, wymaga serwera wysyłającego powiadomienia).
 4. Płatności online za pakiety (Przelewy24) i faktury.

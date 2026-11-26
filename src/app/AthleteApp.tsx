@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DEMO_KEY } from "../shared/local";
 import { applyClientEdit, CONSENT_VERSION, type AthleteBackend, type AthleteData, type AthleteLoad } from "../shared/athlete";
 import { ConsentScreen } from "./Consent";
+import type { Intake } from "../shared/domain/intake";
 import { currentWeek, itemsForWeek, uid } from "../shared/domain/plan";
 import type { PayMethod } from "../shared/domain/types";
 import type { Exercise, PlanItem, Training, WorkoutLog } from "../shared/domain/types";
@@ -53,6 +54,7 @@ interface AppCtx {
   requestPackage(offerId: string, method: PayMethod): Promise<void>;
   cancelPackageRequest(id: string): Promise<void>;
   chooseProfile(id: string): Promise<void>;
+  submitIntake(intake: Intake): Promise<void>;
   email: string | null;
   onSignOut?: () => void;
   switchDemoClient?: { options: { id: string; name: string }[]; pick(id: string): void };
@@ -272,6 +274,10 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
       },
       async chooseProfile(id) {
         await backend.chooseProfile?.(id);
+        await refresh();
+      },
+      async submitIntake(intake) {
+        await backend.submitIntake(intake);
         await refresh();
       },
       saveEdit(log) {

@@ -5,6 +5,8 @@ import { isMember, sessionPeople } from "./domain/packages";
 import type { Availability, Exercise, Id, Package, Program, PayMethod, Session, SessionSeries, WaitEntry, WorkoutLog } from "./domain/types";
 import { toLocal, toMs } from "./domain/calendar";
 import { createLocalRepo } from "./local";
+import type { Intake } from "./domain/intake";
+import { demoIntakes, saveDemoIntake } from "./intake";
 
 export interface AthleteData {
   client: { id: Id; name: string };
@@ -26,6 +28,8 @@ export interface AthleteData {
   profiles?: Profile[];
   /** Wersja zgody RODO udzielonej na tym koncie (null = brak); w trybie demo pole nie występuje. */
   consentVersion?: string | null;
+  /** Wywiad wypełniony przez klienta (null = jeszcze nie). */
+  intake?: Intake | null;
 }
 
 /** Aktualna wersja treści zgody. Zmiana treści = nowa wersja, a aplikacja poprosi o zgodę ponownie. */
@@ -72,6 +76,8 @@ export interface AthleteBackend {
   cancelPackageRequest(id: Id): Promise<void>;
   /** Przełączenie na inny profil tego samego konta (inny trener). */
   chooseProfile?(id: Id): Promise<void>;
+  /** Wywiad z klientem (cel, doświadczenie, ankieta zdrowotna). */
+  submitIntake(intake: Intake): Promise<void>;
   /** RODO: zgoda na przetwarzanie danych i usunięcie własnego konta. */
   giveConsent?(version: string): Promise<void>;
   deleteAccount?(): Promise<void>;
@@ -134,6 +140,7 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
           availability: s.settings.find((x) => x.id === "availability") ?? defaultAvailability(),
           packages: s.packages.filter((x) => isMember(x, client.id)),
           series: s.series.filter((x) => x.clientId === client.id || (x.partnerIds ?? []).includes(client.id)),
+          intake: demoIntakes()[client.id] ?? null,
           waitlist: s.waitlist.filter((w) => w.clientId === client.id),
         },
       };
@@ -218,6 +225,13 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
       if (s.packages.find((p) => p.id === id)?.status !== "pending") throw new Error("Nie można anulować – zamówienie zostało już potwierdzone");
       await repo.remove("packages", id);
     },
+    async submitIntake(data) {
+      // ten sam klient co w load(): wybrany albo pierwszy z planem
+      const s = await repo.loadAll();
+      const withPlan = s.clients.filter((c) => c.status === "active" && activeProgram(s.programs, c.id));
+      const client = withPlan.find((c) => c.id === picked()) ?? withPlan[0];
+      if (client) saveDemoIntake(client.id, { ...data, submittedAt: Date.now(), reviewed: false });
+    },
     async endSeries(id) {
       const s = await repo.loadAll();
       const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
@@ -256,7 +270,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const me = profiles.find((x) => x.current) ?? profiles[0];
       if (!me) return { kind: "unlinked", email };
       // sesje i pakiety: własne oraz wspólne w parze (druga osoba jest w data.partnerIds)
-      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist, consent] = await Promise.all([
+      const [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist, consent, intake] = await Promise.all([
         sb.from("programs").select("id, data").eq("client_id", me.id),
         sb.from("exercises").select("id, data").limit(5000),
         sb.from("workout_logs").select("id, data").eq("client_id", me.id).limit(5000),
@@ -270,6 +284,7 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
         sb.from("session_series").select("id, data").filter("data->partnerIds", "cs", partnerFilter(me.id)),
         sb.from("waitlist").select("id, data").eq("client_id", me.id),
         sb.from("consents").select("version").maybeSingle(),
+        sb.from("intakes").select("data").eq("client_id", me.id).maybeSingle(),
       ]);
       for (const r of [programs, exercises, logs, sessions, pairSessions, busy, avail, packages, pairPackages, series, pairSeries, waitlist]) if (r.error) throw new Error(`Nie udało się wczytać planu: ${r.error.message}`);
       const map = <T,>(rows: unknown) => ((rows ?? []) as { id: string; data: T }[]).map((r) => ({ ...r.data, id: r.id }) as T);
@@ -290,6 +305,8 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
           waitlist: map<WaitEntry>(waitlist.data),
           // brak tabeli zgód (migracja 0017 jeszcze nie weszła) nie blokuje aplikacji
           consentVersion: consent.error ? CONSENT_VERSION : ((consent.data as { version?: string } | null)?.version ?? null),
+          // brak tabeli wywiadów (migracja 0018) = jak wypełniony, żeby nie prosić o niego na próżno
+          intake: intake.error ? undefined : ((intake.data as { data?: Intake } | null)?.data ?? null),
         },
       };
     },
@@ -341,6 +358,10 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
     },
     async chooseProfile(id) {
       const { error } = await sb.rpc("choose_profile", { p_client: id });
+      if (error) throw new Error(error.message);
+    },
+    async submitIntake(data) {
+      const { error } = await sb.rpc("submit_intake", { p_data: data });
       if (error) throw new Error(error.message);
     },
     async giveConsent(version) {

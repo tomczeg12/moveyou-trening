@@ -266,6 +266,12 @@ export function SessionMode({ id }: { id: string }) {
           </p>
           <LastResult item={item} logs={logs} />
           <div className="sm-sets">
+            <div className="sm-set sm-head" aria-hidden="true">
+              <span>Nr</span>
+              <span>Ciężar (kg)</span>
+              <span>Powtórzenia</span>
+              <span>✓</span>
+            </div>
             {rowsFor(item).map((r, n) => {
               const rows = rowsFor(item);
               const set = (patch: Partial<Row>) => setRows(item, rows.map((x, i) => (i === n ? { ...x, ...patch } : x)));
@@ -276,17 +282,22 @@ export function SessionMode({ id }: { id: string }) {
                     <button aria-label="Mniej kg" onClick={() => set({ kg: fmtKg(Math.max(0, num(r.kg) - 2.5)) })}>
                       −
                     </button>
-                    <input id={`sm-kg-${item.id}-${n}`} inputMode="decimal" aria-label={`Seria ${n + 1} kg`} value={r.kg} onFocus={(e) => e.currentTarget.select()} onChange={(e) => set({ kg: e.target.value })} />
+                    <label className="sm-val">
+                      <input id={`sm-kg-${item.id}-${n}`} inputMode="decimal" aria-label={`Seria ${n + 1}: ciężar w kg`} value={r.kg} onFocus={(e) => e.currentTarget.select()} onChange={(e) => set({ kg: e.target.value })} />
+                      <small>kg</small>
+                    </label>
                     <button aria-label="Więcej kg" onClick={() => set({ kg: fmtKg(num(r.kg) + 2.5) })}>
                       +
                     </button>
                   </span>
-                  <span className="muted">kg ×</span>
                   <span className="sm-field">
                     <button aria-label="Mniej powtórzeń" onClick={() => set({ reps: String(Math.max(0, Math.round(num(r.reps)) - 1)) })}>
                       −
                     </button>
-                    <input id={`sm-reps-${item.id}-${n}`} inputMode="numeric" aria-label={`Seria ${n + 1} powtórzenia`} value={r.reps} onFocus={(e) => e.currentTarget.select()} onChange={(e) => set({ reps: e.target.value })} />
+                    <label className="sm-val">
+                      <input id={`sm-reps-${item.id}-${n}`} inputMode="numeric" aria-label={`Seria ${n + 1}: powtórzenia`} value={r.reps} onFocus={(e) => e.currentTarget.select()} onChange={(e) => set({ reps: e.target.value })} />
+                      <small>powt.</small>
+                    </label>
                     <button aria-label="Więcej powtórzeń" onClick={() => set({ reps: String(Math.round(num(r.reps)) + 1) })}>
                       +
                     </button>

@@ -30,10 +30,18 @@ await a.page.waitForTimeout(800);
 const pk = await api("anna@studio.test", "GET", "/rest/v1/packages?select=data");
 console.log("pakiety Anny:", pk.data.map((x) => `${x.data.name}/${x.data.status}/${x.data.paid}/${x.data.validUntil}`).join(" | "));
 // odwołanie przez trenera sesji Kasi o 9:00 (Piotr czeka na liście)
-const kasia09 = sess.data.find((x) => x.data.start.endsWith("T09:00") && !x.data.seriesId);
+// pojedyncza sesja Kasi (godzina zależy od dnia uruchomienia testu)
+const kasia09 = sess.data.find((x) => !x.data.seriesId && x.data.createdBy === "client");
+const hhmm = kasia09?.data.start.slice(11, 16) ?? "09:00";
 await a.page.goto("http://localhost:4173/panel/#kalendarz");
 await a.page.waitForTimeout(800);
-const ev = a.page.locator(".cal-ev", { hasText: "09:00" }).first();
+let ev = a.page.locator(".cal-ev", { hasText: hhmm }).filter({ hasText: "Kasia" }).first();
+// termin może wypaść w przyszłym tygodniu (zależnie od dnia i godziny uruchomienia testu)
+if (!(await ev.count())) {
+  await a.page.click("button[aria-label='Następny tydzień']");
+  await a.page.waitForTimeout(500);
+  ev = a.page.locator(".cal-ev", { hasText: hhmm }).filter({ hasText: "Kasia" }).first();
+}
 if (await ev.count()) {
   await ev.click();
   await a.page.waitForTimeout(400);
@@ -41,7 +49,7 @@ if (await ev.count()) {
   await a.page.click(".modal button:has-text('Odwołaj termin')");
   await a.page.click(".modal button:has-text('Tak, odwołaj')");
   await a.page.waitForTimeout(800);
-} else problem("Anna", "nie widzę sesji 09:00 w kalendarzu (może inny tydzień)");
+} else problem("Anna", `nie widzę sesji Kasi ${hhmm} w kalendarzu`);
 const after = await api("anna@studio.test", "GET", `/rest/v1/sessions?select=data&id=eq.${kasia09?.data.id}`);
 console.log("sesja 09:00 po odwołaniu:", JSON.stringify(after.data?.[0]?.data ?? null).slice(0, 250));
 await noHScroll(a, "kalendarz");

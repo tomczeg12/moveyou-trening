@@ -2,14 +2,15 @@ import { person, loginPanel, loginApp, close, problems, problem, SHOTS, api, noH
 const v = (p, n) => p.page.screenshot({ path: `${SHOTS}${n}.png`, fullPage: true });
 const W = "http://localhost:4173";
 const pad = (n) => String(n).padStart(2, "0");
-const d = new Date(Date.now() + 864e5);
-const tomorrow = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// sesja za ok. 3 godziny: zawsze mniej niż 24 h przed, o każdej porze uruchomienia testu
+const d = new Date(Date.now() + 3 * 3600e3);
+const soon = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
 
 // 1. późne odwołanie przez Marka
 const clientsA = (await api("anna@studio.test", "GET", "/rest/v1/clients?select=id,data")).data;
 const marek = clientsA.find((c) => c.data.name.startsWith("Marek"));
 const sid = "e2e-marek-jutro";
-const ins = await api("anna@studio.test", "POST", "/rest/v1/sessions", { id: sid, client_id: marek.id, data: { id: sid, clientId: marek.id, start: `${tomorrow}T10:00`, durationMin: 60, kind: "1:1", status: "confirmed", note: "", createdBy: "trainer", updatedAt: Date.now() } });
+const ins = await api("anna@studio.test", "POST", "/rest/v1/sessions", { id: sid, client_id: marek.id, data: { id: sid, clientId: marek.id, start: soon, durationMin: 60, kind: "1:1", status: "confirmed", note: "", createdBy: "trainer", updatedAt: Date.now() } });
 console.log("sesja Marka jutro:", ins.status);
 const m = await person("Marek", { phone: true });
 await loginApp(m, "marek@klient.test");

@@ -483,3 +483,25 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .consent .check-line span{display:block;font-size:14px;color:var(--mist)}
 .consent .check-line{padding:6px 0}
 .acc-del{align-self:center;color:var(--muted);border-bottom-color:transparent}
+
+/* wywiad dla trenera */
+.intake-card{display:flex;flex-direction:column;gap:10px;box-shadow:inset 2px 0 0 var(--accent),inset 0 0 0 1px var(--line)}
+.intake-card h3{font-size:28px;font-style:italic;font-weight:800}
+.intake-card p{margin:0;color:var(--mist);font-size:14px}
+.intake-card .btn{align-self:flex-start}
+.sheet-card.intake{gap:18px}
+.intake-q{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+.intake-q legend{padding:0;margin-bottom:10px;font-size:10.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--fg)}
+.intake-q legend .muted{letter-spacing:.06em;text-transform:none;font-weight:400}
+.intake-q .chips{margin-top:0}
+.intake-q .chips button{padding:9px 13px;font-size:13.5px;color:var(--mist);box-shadow:inset 0 0 0 1px var(--line)}
+.intake-q .chips button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);box-shadow:none;font-weight:600}
+.health-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.health-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--mist)}
+.yn{display:flex;flex:none}
+.yn button{width:52px;height:38px;font-size:13px;box-shadow:inset 0 0 0 1px var(--line);color:var(--mist)}
+.yn button[aria-pressed=true]{background:var(--fg);color:var(--accent-ink);box-shadow:none;font-weight:600}
+.yn button:first-child[aria-pressed=true]{background:var(--hot)}
+.intake-warn{margin:0;padding:10px 12px;font-size:13.5px;color:var(--fg);box-shadow:inset 2px 0 0 var(--hot);background:var(--surface-2)}
+.error-text{color:var(--hot)}
+.intake .check-line span{display:block;font-size:14px;color:var(--mist)}

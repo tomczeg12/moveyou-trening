@@ -1,3 +1,5 @@
+import { useIntakes } from "../components/Intake";
+import { healthFlags } from "../../shared/domain/intake";
 import { useState } from "react";
 import { hasPayment } from "../../shared/domain/payment";
 import { sessionWho } from "../names";
@@ -32,9 +34,17 @@ export function Dashboard() {
     .filter((l) => now - l.startedAt <= 7 * DAY)
     .flatMap((l) => prsInLog(l, logsFor(s.logs, l.clientId)).map((ex) => ({ log: l, ex })));
   const { usage } = usePackages();
+  const { intakes } = useIntakes();
   const warn = [
     // RODO: klient usunął konto w aplikacji – trener usuwa jego dane
-    ...s.clients.filter((c) => c.deletionRequestedAt).map((c) => ({ clientId: c.id, kind: "unpaid", text: "Usunął konto – usuń dane (RODO)" })),
+    ...s.clients.filter((c) => c.deletionRequestedAt).map((c) => ({ clientId: c.id, kind: "health", text: "Usunął konto – usuń dane (RODO)" })),
+    // nowe wywiady; „tak” w ankiecie zdrowotnej na czerwono, dopóki trener nie przeczyta
+    ...active
+      .filter((c) => intakes.get(c.id) && !intakes.get(c.id)!.reviewed)
+      .map((c) => {
+        const flags = healthFlags(intakes.get(c.id)!).length;
+        return { clientId: c.id, kind: flags ? "health" : "intake", text: flags ? `Nowy wywiad: „tak” w ankiecie zdrowotnej (${flags})` : "Nowy wywiad do przeczytania" };
+      }),
     ...alerts(s.clients, s.programs, s.logs, now),
     ...packageAlerts(
       usage,
@@ -115,7 +125,7 @@ export function Dashboard() {
                   <a className="row-link" href={href({ page: "klient", id: a.clientId })}>
                     <span className="row-stack">
                       <b>{clientName(a.clientId)}</b>
-                      <span className={`pill ${["inactive", "low", "empty", "unpaid", "unbilled"].includes(a.kind) ? "warn" : ""}`}>{a.text}</span>
+                      <span className={`pill ${a.kind === "health" ? "danger" : a.kind === "intake" ? "accent" : ["inactive", "low", "empty", "unpaid", "unbilled"].includes(a.kind) ? "warn" : ""}`}>{a.text}</span>
                     </span>
                   </a>
                 </li>

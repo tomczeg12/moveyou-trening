@@ -2,6 +2,7 @@ import { sessionPeople } from "../../shared/domain/packages";
 import { InviteActions } from "../components/Invite";
 import { useEffect, useMemo, useState } from "react";
 import { loadClientConsents, type ConsentInfo } from "../../shared/consents";
+import { IntakeCard } from "../components/Intake";
 import { useStore } from "../data/store";
 import {
   activeProgram,
@@ -139,6 +140,8 @@ export function ClientDetail({ id }: { id: string }) {
           </dl>
         </section>
       </div>
+
+      <IntakeCard client={client} />
 
       {ready.length > 0 && program && (
         <section className="card">
