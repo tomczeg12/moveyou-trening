@@ -3,6 +3,7 @@ import { InviteActions } from "../components/Invite";
 import { useEffect, useMemo, useState } from "react";
 import { loadClientConsents, type ConsentInfo } from "../../shared/consents";
 import { IntakeCard } from "../components/Intake";
+import { QUICK_REPLIES, appendReply } from "../quickReplies";
 import { useStore } from "../data/store";
 import {
   activeProgram,
@@ -309,8 +310,8 @@ function LogCard({ log, program, allLogs }: { log: WorkoutLog; program?: Program
             onChange={(e) => setComment(e.target.value)}
           />
           <div className="quick-replies" role="group" aria-label="Gotowe odpowiedzi">
-            {QUICK.map((q) => (
-              <button key={q} type="button" className="chip" onClick={() => setComment((c) => (c.trim() ? `${c.trim()} ${q}` : q))}>
+            {QUICK_REPLIES.map((q) => (
+              <button key={q} type="button" className="chip" onClick={() => setComment((c) => appendReply(c, q))}>
                 {q}
               </button>
             ))}
@@ -454,5 +455,3 @@ function ConsentPill({ clientId }: { clientId: string }) {
   );
 }
 
-/** Gotowe odpowiedzi przy przeglądzie treningu: jedno dotknięcie zamiast pisania od zera. */
-const QUICK = ["Super trening! 💪", "Tak trzymaj.", "Następnym razem +2,5 kg.", "Zostań przy tym ciężarze, popraw technikę.", "Za ciężko – zejdź o 2,5 kg.", "Pamiętaj o pełnym zakresie ruchu.", "Jak samopoczucie po treningu? Daj znać."];

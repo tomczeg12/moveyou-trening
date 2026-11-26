@@ -52,10 +52,18 @@ console.log("sesja Bartka:", bs?.data.kind, bs?.data.partnerIds?.length, bs?.dat
 await b.page.goto(`${W}/panel/#sesja-${bs.id}`);
 await b.page.waitForTimeout(800);
 await v(b, "72-bartek-tryb-sesji");
-const tabs = b.page.locator(".sm-people [role=tab]");
-console.log("osoby w sesji:", (await tabs.allInnerTexts()).map((x) => x.replace(/\n/g, " ")).join(" | "));
-for (let i = 0; i < 3; i++) await b.page.locator("[aria-label='Seria " + (i + 1) + " zrobiona']").first().click().catch((e) => problem("Bartek", "nie mogę odhaczyć serii " + e.message.slice(0, 80)));
-await b.page.locator("button:has-text('Zakończ')").first().click();
+// para: obie osoby na jednym ekranie, każda ze swoimi seriami
+const blocks = b.page.locator(".ss-person");
+const names = await b.page.locator(".ss-person-head > b").allInnerTexts();
+console.log("osoby w sesji:", names.join(" | "));
+if ((await blocks.count()) !== 2) problem("Bartek", `w sesji w parze widać ${await blocks.count()} osoby zamiast 2`);
+await b.page.locator(".ss-person").first().locator("[id^='sm-kg-']").fill("30");
+for (let i = 0; i < 3; i++) await blocks.first().locator("button.ss-save").click().catch((e) => problem("Bartek", "nie mogę zapisać serii " + e.message.slice(0, 80)));
+const chips = await blocks.first().locator(".ss-chip.done").allInnerTexts();
+console.log("serie Ewy:", chips.map((x) => x.replace(/\n/g, " ")).join(" | "));
+if (chips.length !== 3 || !chips.every((c) => c.includes("30"))) problem("Bartek", "serie Ewy nie zapisały się z ciężarem 30 kg");
+await b.page.screenshot({ path: `${SHOTS}72b-tryb-sesji-para.png`, fullPage: true });
+await b.page.locator(".ss-top button:has-text('Zakończ')").click();
 await b.page.waitForTimeout(400);
 await v(b, "73-bartek-koniec");
 await b.page.locator("button:has-text('Zapisz trening')").click();
