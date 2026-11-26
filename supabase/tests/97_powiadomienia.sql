@@ -84,4 +84,16 @@ reset role;
 select pg_temp.ok((select user_id from push_subscriptions where endpoint = 'https://push.example/abc') = '66666666-6666-6666-6666-666666666666', 'urządzenie po zalogowaniu innej osoby przechodzi na nowe konto');
 select pg_temp.ok((select count(*) from claim_notifications(500)) > 0, 'serwer pobiera kolejkę');
 select pg_temp.ok((select count(*) from notifications where sent_at is null) = 0 and (select count(*) from claim_notifications(500)) = 0, 'pobrana kolejka jest oznaczona jako wysłana (bez podwójnej wysyłki)');
+-- Android (Firebase): token urządzenia
+set role authenticated;
+set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
+select save_fcm_token('dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_token', 'Android');
+do $$ begin
+  begin perform save_fcm_token('zły token ze spacją', 'x'); raise exception 'zły token przeszedł';
+  exception when raise_exception then if sqlerrm like '%token%' then raise notice 'OK  nieprawidłowy token odrzucony'; else raise; end if; end;
+end $$;
+select remove_push_subscription('fcm:dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_token');
+select save_fcm_token('dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_token', 'Android');
+reset role;
+select pg_temp.ok((select kind from push_subscriptions where endpoint = 'fcm:dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_token') = 'fcm', 'telefon z Androidem zapisuje token Firebase (i może go usunąć)');
 \echo TESTY POWIADOMIEŃ ZAKOŃCZONE

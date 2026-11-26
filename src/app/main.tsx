@@ -8,7 +8,7 @@ import { googleAvailable, saveRole, savedRole, sendEmailCode, signInWithGoogle, 
 import { isNativeApp, startNativeShell } from "../shared/nativeShell";
 import { InstallGuide } from "./Install";
 import { registerServiceWorker } from "./util";
-import { disablePush, syncPush } from "../shared/push";
+import { disablePush, startNativePush, syncPush } from "../shared/push";
 import { startDeviceDetection } from "../shared/device";
 import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
@@ -172,10 +172,11 @@ function Login() {
 }
 
 startDeviceDetection();
-if (isNativeApp())
+if (isNativeApp()) {
   // po zalogowaniu w karcie Chrome: trener trafia do panelu, podopieczny zostaje w aplikacji
   void startNativeShell({ afterLogin: () => savedRole() === "trainer" && location.assign(panelUrl()) });
-else registerServiceWorker();
+  void startNativePush();
+} else registerServiceWorker();
 startErrorReporting("app");
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

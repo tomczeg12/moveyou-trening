@@ -12,7 +12,7 @@ import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { startNativeShell } from "../shared/nativeShell";
 import { savedRole } from "../shared/auth";
-import { disablePush, syncPush } from "../shared/push";
+import { disablePush, startNativePush, syncPush } from "../shared/push";
 import "./styles.css";
 
 function Root() {
@@ -65,6 +65,7 @@ function Root() {
 
 startDeviceDetection();
 void startNativeShell({ afterLogin: () => savedRole() === "client" && location.assign("../index.html") });
+void startNativePush();
 startErrorReporting("panel");
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

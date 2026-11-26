@@ -1,11 +1,14 @@
 import { supabase } from "./supabase";
 
 /**
- * Powiadomienia push (Web Push) dla aplikacji podopiecznego i panelu trenera.
- * Działa w Chrome / Edge / Firefox (Android, komputer) i na iPhonie po dodaniu aplikacji do ekranu początkowego (iOS 16.4+).
- * Aplikacja na Androida (APK) nie ma Web Push w swoim widoku – tam potrzebny jest Firebase (README).
+ * Powiadomienia push dla aplikacji podopiecznego i panelu trenera.
+ * Przeglądarka: Web Push (Chrome / Edge / Firefox na Androidzie i komputerze, iPhone po dodaniu do ekranu początkowego).
+ * Aplikacja na Androida (APK): Firebase Cloud Messaging – włączone, gdy APK zbudowano z google-services.json (VITE_FCM=1).
  */
 export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
+/** APK z konfiguracją Firebase (bez niej rejestracja w Firebase zakończyłaby aplikację błędem). */
+const FCM_ENABLED = import.meta.env.VITE_FCM === "1";
+const TOKEN_KEY = "moveyou-fcm-token";
 
 export type PushState = "unsupported" | "ios-install" | "denied" | "off" | "on";
 
@@ -27,8 +30,117 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   return reg;
 }
 
+// ---------- aplikacja na Androida (Firebase) ----------
+const storedToken = () => {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+const storeToken = (t: string | null) => {
+  try {
+    if (t) localStorage.setItem(TOKEN_KEY, t);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignoruj */
+  }
+};
+
+async function nativeState(): Promise<PushState> {
+  if (!FCM_ENABLED || !supabase()) return "unsupported";
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  const { receive } = await PushNotifications.checkPermissions();
+  if (receive === "denied") return "denied";
+  return receive === "granted" && storedToken() ? "on" : "off";
+}
+
+/** Token urządzenia z Firebase (rejestracja po zgodzie na powiadomienia). */
+async function nativeToken(): Promise<string> {
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  let finish: (err: Error | null, token?: string) => void = () => undefined;
+  const result = new Promise<string>((resolve, reject) => (finish = (err, token) => (err ? reject(err) : resolve(token!))));
+  const handles = [
+    await PushNotifications.addListener("registration", (t) => finish(null, t.value)),
+    await PushNotifications.addListener("registrationError", (e) => finish(new Error(e.error))),
+  ];
+  const timer = setTimeout(() => finish(new Error("Firebase nie odpowiedział. Sprawdź internet i spróbuj ponownie.")), 20000);
+  try {
+    await PushNotifications.register();
+    return await result;
+  } finally {
+    clearTimeout(timer);
+    for (const h of handles) void h.remove();
+  }
+}
+
+async function saveNative(token: string) {
+  const { error } = (await supabase()?.rpc("save_fcm_token", { p_token: token, p_ua: ua() })) ?? { error: null };
+  if (error) throw new Error(error.message);
+  storeToken(token);
+}
+
+async function nativeEnable(): Promise<PushState> {
+  if (!FCM_ENABLED) return "unsupported";
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  await PushNotifications.createChannel({ id: "moveyou", name: "Terminy i trening", description: "Potwierdzenia, odwołania, komentarze trenera, przypomnienia", importance: 4, visibility: 1, lightColor: "#C8F27C" }).catch(() => undefined);
+  const { receive } = await PushNotifications.requestPermissions();
+  if (receive !== "granted") return receive === "denied" ? "denied" : "off";
+  await saveNative(await nativeToken());
+  return "on";
+}
+
+async function nativeDisable() {
+  const token = storedToken();
+  if (!token) return;
+  try {
+    await supabase()?.rpc("remove_push_subscription", { p_endpoint: `fcm:${token}` });
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    await PushNotifications.unregister();
+  } catch {
+    /* bez sieci: token wygaśnie po stronie serwera */
+  }
+  storeToken(null);
+}
+
+let nativeStarted = false;
+/** Dotknięcie powiadomienia i powiadomienie przy otwartej aplikacji (Android z Firebase). */
+export async function startNativePush(): Promise<void> {
+  if (nativeStarted || !nativeApp() || !FCM_ENABLED) return;
+  nativeStarted = true;
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  const open = (url: string | undefined) => {
+    if (!url) return;
+    const panel = url.startsWith("/panel/");
+    const hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
+    const here = location.pathname.includes("/panel/");
+    if (panel === here) {
+      if (hash) location.hash = hash;
+    } else location.href = (panel ? "/panel/index.html" : "/index.html") + hash;
+  };
+  void PushNotifications.addListener("pushNotificationActionPerformed", (a) => open((a.notification.data as { url?: string } | undefined)?.url));
+  // przy otwartej aplikacji Android nie pokazuje powiadomienia z Firebase sam: pokazujemy je lokalnie
+  void PushNotifications.addListener("pushNotificationReceived", async (n) => {
+    try {
+      const { LocalNotifications } = await import("@capacitor/local-notifications");
+      await LocalNotifications.schedule({
+        notifications: [{ id: Math.floor(Date.now() % 2147483000), title: n.title ?? "MOVEYOU", body: n.body ?? "", channelId: "moveyou", smallIcon: "ic_stat_moveyou", extra: n.data }],
+      });
+    } catch {
+      /* bez zgody na powiadomienia lokalne */
+    }
+  });
+  try {
+    const { LocalNotifications } = await import("@capacitor/local-notifications");
+    void LocalNotifications.addListener("localNotificationActionPerformed", (a) => open((a.notification.extra as { url?: string } | undefined)?.url));
+  } catch {
+    /* ignoruj */
+  }
+}
+
 export async function pushState(): Promise<PushState> {
-  if (!VAPID_PUBLIC_KEY || !supabase() || nativeApp()) return "unsupported";
+  if (nativeApp()) return nativeState();
+  if (!VAPID_PUBLIC_KEY || !supabase()) return "unsupported";
   if (!browserSupport()) return isIOS() && !standalone() ? "ios-install" : "unsupported";
   if (Notification.permission === "denied") return "denied";
   try {
@@ -50,6 +162,7 @@ async function save(sub: PushSubscription) {
 
 /** Włączenie na tym urządzeniu (pyta o zgodę – wywołać z kliknięcia). */
 export async function enablePush(): Promise<PushState> {
+  if (nativeApp()) return nativeEnable();
   if (!VAPID_PUBLIC_KEY || !browserSupport()) return pushState();
   const perm = await Notification.requestPermission();
   if (perm !== "granted") return perm === "denied" ? "denied" : "off";
@@ -61,6 +174,7 @@ export async function enablePush(): Promise<PushState> {
 
 /** Wyłączenie na tym urządzeniu (także przy wylogowaniu: kolejna osoba nie dostanie cudzych powiadomień). */
 export async function disablePush(): Promise<void> {
+  if (nativeApp()) return nativeDisable();
   if (!browserSupport()) return;
   try {
     const reg = await navigator.serviceWorker.getRegistration("/");
@@ -76,6 +190,11 @@ export async function disablePush(): Promise<void> {
 /** Po zalogowaniu: przypisuje subskrypcję tego urządzenia do aktualnego konta (np. po zmianie osoby). */
 export async function syncPush(): Promise<void> {
   if ((await pushState()) !== "on") return;
+  if (nativeApp()) {
+    const t = storedToken();
+    if (t) await saveNative(t).catch(() => undefined);
+    return;
+  }
   try {
     const reg = await navigator.serviceWorker.getRegistration("/");
     const sub = await reg?.pushManager.getSubscription();

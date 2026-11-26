@@ -35,6 +35,24 @@ jobs:
       - name: Zależności
         run: npm ci
 
+      # Powiadomienia push (Firebase): sekret GOOGLE_SERVICES_JSON = zawartość google-services.json z konsoli Firebase
+      # (wklejona wprost albo zakodowana base64). Bez sekretu APK buduje się bez push.
+      - name: Firebase (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            if printf '%s' "$GOOGLE_SERVICES_JSON" | head -c1 | grep -q '{'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
+            fi
+            echo "VITE_FCM=1" >> "$GITHUB_ENV"
+            echo "Push: Firebase włączony"
+          else
+            echo "::warning::Brak sekretu GOOGLE_SERVICES_JSON – APK bez powiadomień push"
+          fi
+
       - name: Budowa aplikacji i kopiowanie do projektu Androida
         run: npm run build && npx cap sync android
 

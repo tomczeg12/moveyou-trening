@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikona powiadomień (pasek stanu Androida): jednobarwne „M” MOVEYOU, kolor nadaje system. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,20L6.2,4h3.1l2.7,7.6L14.7,4h3.1L21,20h-3l-1.8,-9.8L13.2,18h-2.4L7.8,10.2L6,20z" />
+</vector>

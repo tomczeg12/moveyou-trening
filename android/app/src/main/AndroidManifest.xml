@@ -42,6 +42,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- powiadomienia push (Firebase): ikona, kolor i kanał domyślny -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_moveyou" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/moveyou_accent" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="moveyou" />
     </application>
 
     <!-- Permissions -->
@@ -49,4 +59,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- wibracja na koniec przerwy -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Android 13+: zgoda na powiadomienia (push i koniec przerwy) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

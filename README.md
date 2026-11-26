@@ -175,13 +175,21 @@ Klient włącza je kartą na ekranie głównym albo w menu konta, trener na pulp
 - **Klucze VAPID:** publiczny w `.env.production` (`VITE_VAPID_PUBLIC_KEY`), prywatny tylko w sekretach funkcji
   (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). Wdrożenie funkcji: `supabase functions deploy push-send --no-verify-jwt`.
 - **Wylogowanie** usuwa subskrypcję urządzenia, więc następna osoba na tym telefonie nie dostanie cudzych powiadomień.
-- **Aplikacja na Androida (APK)** nie ma Web Push w swoim widoku; do niej potrzebny jest Firebase Cloud Messaging (osobny krok).
+- **Aplikacja na Androida (APK)** dostaje powiadomienia przez Firebase Cloud Messaging (migracja 0021, token urządzenia
+  w `push_subscriptions` z `kind = 'fcm'`; ta sama funkcja `push-send`). Do włączenia potrzebne są dwa sekrety:
+  1. [Konsola Firebase](https://console.firebase.google.com) → nowy projekt (np. „MOVEYOU”, bez Google Analytics) →
+     „Dodaj aplikację” → Android, nazwa pakietu `pl.moveyou.trening` → pobierz `google-services.json`.
+  2. GitHub → Settings → Secrets and variables → Actions → sekret `GOOGLE_SERVICES_JSON` = cała zawartość pliku.
+     Kolejna budowa APK włączy push (bez sekretu APK działa jak dotąd, bez powiadomień).
+  3. Firebase → Ustawienia projektu → Konta usługi → „Wygeneruj nowy klucz prywatny” (plik JSON).
+     Supabase → Edge Functions → Secrets → sekret `FCM_SERVICE_ACCOUNT` = cała zawartość tego pliku.
+     Plik trzymaj w bezpiecznym miejscu i nie wysyłaj go nikomu (daje prawo wysyłania powiadomień w imieniu aplikacji).
 - Testy: `supabase/tests/97_powiadomienia.sql` (kto dostaje co) i `npm run test:push` (funkcja wysyłająca: szyfrowanie, VAPID,
-  wygasłe urządzenia, brak podwójnej wysyłki).
+  Firebase z logowaniem kontem serwisowym, wygasłe urządzenia, brak podwójnej wysyłki).
 
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.
 2. Check-iny tygodniowe i pomiary.
-3. Powiadomienia push w aplikacji na Androida (Firebase Cloud Messaging).
+3. Konfiguracja Firebase dla push w aplikacji na Androida (sekrety opisane w „Powiadomienia push”).
 4. Płatności online za pakiety (Przelewy24) i faktury.
