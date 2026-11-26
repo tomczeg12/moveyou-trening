@@ -690,3 +690,18 @@ html[data-layout="wide"] .ss-sheet-bg { align-items: center; }
   .ss-who b { font-size: 20px; }
 }
 .acc-pop button.on, .acc-list button.on { color: var(--accent); }
+
+/* ---- poprawki telefonu: tryb sesji i okna ---- */
+/* tryb sesji bez górnego paska: nagłówek pod paskiem stanu iPhone'a (wycięcie) był nieosiągalny.
+   Nagłówek przyklejony u góry, z odstępem od paska stanu; treść przewija się pod nim. */
+.shell.phone.focus .main { padding-top: 0; }
+.shell.phone .ss-top { position: sticky; top: 0; z-index: 30; margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; background: rgba(10, 10, 11, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.shell.phone .ss { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.shell.phone .ss-bar { left: 0; }
+/* okno na telefonie: pełny ekran bez prześwitu strony pod spodem */
+html[data-layout="phone"] .modal-bg { background: var(--surface); }
+/* przyciski na dole okna: „Odwołaj / Usuń” w osobnym wierszu pod głównymi, nic na siebie nie nachodzi */
+html[data-layout="phone"] .form-actions .grow { flex: 1 1 100%; order: 3; display: flex; }
+html[data-layout="phone"] .form-actions .grow > .btn, html[data-layout="phone"] .form-actions .confirm-inline { flex: 1; }
+html[data-layout="phone"] .form-actions .confirm-inline .btn { flex: 1; }
+.form-actions .btn { white-space: nowrap; }

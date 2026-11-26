@@ -37,3 +37,17 @@ describe("kalendarz", () => {
     expect(canCancel(s("2026-11-20T12:00", "done"), now, 24)).toBe(false);
   });
 });
+
+describe("układ nakładających się sesji", () => {
+  it("sesje o tej samej godzinie stoją obok siebie, osobne zajmują całą szerokość", async () => {
+    const { eventLanes } = await import("./calendar");
+    const s = (id: string, start: string, durationMin = 60) => ({ id, start: `2026-11-26T${start}`, durationMin });
+    const l = eventLanes([s("a", "21:00"), s("b", "21:00"), s("c", "21:30", 30), s("d", "09:00")]);
+    expect(l.get("d")).toEqual({ col: 0, cols: 1 });
+    expect(l.get("a")!.cols).toBe(3);
+    expect(new Set([l.get("a")!.col, l.get("b")!.col, l.get("c")!.col]).size).toBe(3);
+    const k = eventLanes([s("x", "10:00"), s("y", "10:30"), s("z", "11:00")]);
+    expect(k.get("z")!.col).toBe(0);
+    expect(k.get("y")!.col).toBe(1);
+  });
+});

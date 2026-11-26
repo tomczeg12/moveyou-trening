@@ -121,3 +121,36 @@ export function fmtSessionDate(local: string): string {
   const ms = toMs(local);
   return `${new Date(ms).toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" })}, ${timeOf(local)}`;
 }
+
+/**
+ * Układ nakładających się sesji w kolumnie dnia (jak w kalendarzu Google): sesje, które się nakładają,
+ * stoją obok siebie. Zwraca dla każdej sesji numer kolumny i liczbę kolumn w jej grupie.
+ */
+export function eventLanes<T extends { id: string; start: string; durationMin: number }>(list: T[]): Map<string, { col: number; cols: number }> {
+  const out = new Map<string, { col: number; cols: number }>();
+  const mins = (x: T) => {
+    const [h, m] = x.start.slice(11, 16).split(":").map(Number);
+    return h * 60 + m;
+  };
+  const sorted = [...list].sort((a, b) => mins(a) - mins(b) || b.durationMin - a.durationMin);
+  let group: { x: T; col: number }[] = [];
+  let groupEnd = -1;
+  const flush = () => {
+    const cols = Math.max(1, ...group.map((g) => g.col + 1));
+    for (const g of group) out.set(g.x.id, { col: g.col, cols });
+    group = [];
+  };
+  for (const x of sorted) {
+    const s = mins(x), e = s + Math.max(15, x.durationMin);
+    if (group.length && s >= groupEnd) flush();
+    // pierwsza kolumna, w której poprzednia sesja już się skończyła
+    const ends: number[] = [];
+    for (const g of group) ends[g.col] = Math.max(ends[g.col] ?? -1, mins(g.x) + Math.max(15, g.x.durationMin));
+    let col = 0;
+    while (ends[col] !== undefined && ends[col] > s) col++;
+    group.push({ x, col });
+    groupEnd = Math.max(groupEnd, e);
+  }
+  if (group.length) flush();
+  return out;
+}

@@ -16,6 +16,7 @@ import {
   weekStart,
   WEEKDAYS,
   hhmm,
+  eventLanes,
 } from "../../shared/domain/calendar";
 import { uid } from "../../shared/domain/plan";
 import type { Availability, Session, SessionKind, SessionStatus } from "../../shared/domain/types";
@@ -183,20 +184,30 @@ export function Calendar() {
                 ) : (
                   <i className="cal-off" style={{ top: 0, bottom: 0 }} />
                 )}
-                {inWeek
-                  .filter((x) => dateOf(x.start) === date)
-                  .map((x) => (
+                {(() => {
+                  // nakładające się sesje (np. odwołana i nowa o tej samej godzinie) obok siebie, każda klikalna
+                  const day = inWeek.filter((x) => dateOf(x.start) === date);
+                  const lanes = eventLanes(day);
+                  return day.map((x) => {
+                    const ln = lanes.get(x.id) ?? { col: 0, cols: 1 };
+                    return (
                     <button
                       key={x.id}
                       className={`cal-ev st-${x.status}`}
-                      style={{ top: y(minutesOf(timeOf(x.start))), height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2) }}
+                      style={{
+                        top: y(minutesOf(timeOf(x.start))),
+                        height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2),
+                        ...(ln.cols > 1 ? { left: `calc(3px + (100% - 6px) * ${ln.col / ln.cols})`, right: "auto", width: `calc((100% - 6px) / ${ln.cols} - 2px)` } : {}),
+                      }}
                       onClick={() => setEdit(x)}
                       title={`${timeOf(x.start)} ${who(x)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
                     >
                       <b className="num">{timeOf(x.start)}</b> {who(x)}
                       {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : kindLabel(x.kind)}</small>}
                     </button>
-                  ))}
+                    );
+                  });
+                })()}
               </div>
             );
           })}
