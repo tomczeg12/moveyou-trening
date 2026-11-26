@@ -19,6 +19,7 @@ import {
   eventLanes,
 } from "../../shared/domain/calendar";
 import { uid } from "../../shared/domain/plan";
+import { SessionPeople, absentNames } from "../components/People";
 import type { Availability, Session, SessionKind, SessionStatus } from "../../shared/domain/types";
 import { go } from "../router";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
@@ -193,7 +194,7 @@ export function Calendar() {
                     return (
                     <button
                       key={x.id}
-                      className={`cal-ev st-${x.status}`}
+                      className={`cal-ev st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`}
                       style={{
                         top: y(minutesOf(timeOf(x.start))),
                         height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2),
@@ -202,8 +203,10 @@ export function Calendar() {
                       onClick={() => setEdit(x)}
                       title={`${timeOf(x.start)} ${who(x)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
                     >
-                      <b className="num">{timeOf(x.start)}</b> {who(x)}
-                      {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : kindLabel(x.kind)}</small>}
+                      <span className="cal-ev-who">
+                        <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={s.clients} s={x} short />
+                      </span>
+                      {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? (x.absentIds!.length === 1 ? "1 osoba nie przyjdzie" : "nikt nie przyjdzie") : kindLabel(x.kind)}</small>}
                     </button>
                     );
                   });
@@ -226,11 +229,13 @@ export function Calendar() {
                 <ul className="rows">
                   {list.map((x) => (
                     <li key={x.id}>
-                      <button className={`row-link agenda-ev st-${x.status}`} onClick={() => setEdit(x)}>
+                      <button className={`row-link agenda-ev st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`} onClick={() => setEdit(x)}>
                         <span>
-                          <b className="num">{timeOf(x.start)}</b> {who(x)}
+                          <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={s.clients} s={x} />
                         </span>
-                        <span className="muted small">{x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
+                        <span className="muted small">
+                          {x.status === "confirmed" && (x.absentIds?.length ?? 0) > 0 ? `${absentNames(s.clients, x)} nie przyjdzie` : x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}
+                        </span>
                       </button>
                     </li>
                   ))}

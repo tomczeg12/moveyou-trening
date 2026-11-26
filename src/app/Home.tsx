@@ -218,14 +218,19 @@ export function Home() {
 
 function NextSession() {
   const app = useApp();
-  const next = upcoming(app.data.sessions, Date.now())[0];
+  // sesja w parze, z której zrezygnowała ta osoba, nie jest już „jej najbliższą sesją”
+  const me = app.data.client.id;
+  const next = upcoming(app.data.sessions, Date.now()).filter((x) => !(x.absentIds ?? []).includes(me))[0];
   if (!next) return null;
   return (
     <section className="h-side">
       <button className="card next-sess" onClick={() => app.go("sessions")}>
         <span className="eyebrow">Najbliższa sesja z trenerem</span>
         <b className="num">{fmtSessionDate(next.start)}</b>
-        <span className="muted small">{next.status === "confirmed" ? kindLabel(next.kind) : statusLabel(next.status)}</span>
+        <span className="muted small">
+          {next.status === "confirmed" ? kindLabel(next.kind) : statusLabel(next.status)}
+          {(next.absentIds ?? []).length > 0 && " · druga osoba z pary nie przyjdzie"}
+        </span>
       </button>
     </section>
   );

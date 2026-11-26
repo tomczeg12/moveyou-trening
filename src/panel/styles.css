@@ -705,3 +705,12 @@ html[data-layout="phone"] .form-actions .grow { flex: 1 1 100%; order: 3; displa
 html[data-layout="phone"] .form-actions .grow > .btn, html[data-layout="phone"] .form-actions .confirm-inline { flex: 1; }
 html[data-layout="phone"] .form-actions .confirm-inline .btn { flex: 1; }
 .form-actions .btn { white-space: nowrap; }
+
+/* sesja w parze, z której jedna osoba zrezygnowała: przekreślone imię i przerywana ramka */
+s.gone { text-decoration: line-through; text-decoration-thickness: 2px; opacity: 0.7; }
+.cal-ev.partial { box-shadow: inset 0 0 0 2px var(--warn); background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgba(10, 10, 11, 0.12) 8px 16px); }
+.cal-ev.partial small { font-weight: 700; }
+.agenda-ev.partial { box-shadow: inset 3px 0 0 var(--warn); }
+.agenda-ev.partial .muted.small { color: var(--warn); }
+/* kafelek w kalendarzu tygodnia: godzina i osoby w jednej linii (przekreślona osoba z pary widoczna od razu) */
+.cal-ev-who { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

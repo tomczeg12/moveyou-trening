@@ -145,7 +145,11 @@ export function Sessions() {
               <li key={s.id}>
                 <div>
                   <b className="num">{fmtSessionDate(s.start)}</b>
-                  <span className={`sess-st st-${s.status}`}>{(s.absentIds ?? []).includes(app.data.client.id) ? "nieobecność" : s.status === "confirmed" ? kindLabel(s.kind) : statusLabel(s.status)}</span>
+                  <span className={`sess-st st-${s.status}`}>{s.status === "confirmed" ? kindLabel(s.kind) : statusLabel(s.status)}</span>
+                  {/* sesja w parze: druga osoba zrezygnowała (sesja odbywa się bez niej) */}
+                  {s.status === "confirmed" && (s.absentIds ?? []).some((id) => id !== app.data.client.id) && !(s.absentIds ?? []).includes(app.data.client.id) && (
+                    <span className="sess-note">Druga osoba z pary nie przyjdzie – trening jest tylko z Tobą.</span>
+                  )}
                 </div>
                 <CancelButton s={s} />
               </li>
@@ -508,6 +512,13 @@ function CancelButton({ s }: { s: Session }) {
   if (s.status === "cancelled") return <span className="muted small">{s.cancelledBy === "trainer" ? "odwołana przez trenera" : "odwołana"}</span>;
   if (!["confirmed", "requested"].includes(s.status) || toMs(s.start) <= Date.now()) return null;
   const free = s.status === "requested" || canCancel(s, Date.now(), av.cancelHours);
+  const info = pair
+    ? free
+      ? "Bezpłatnie. Trener i druga osoba z pary dostaną informację, a sesja odbędzie się bez Ciebie."
+      : `Mniej niż ${av.cancelHours} h przed: liczy się jak nieobecność. Sesja odbędzie się z drugą osobą.`
+    : free
+      ? "Bezpłatnie – trener dostanie informację."
+      : `Mniej niż ${av.cancelHours} h przed: sesja zejdzie z pakietu.`;
   const label = s.status === "requested" ? "Wycofaj" : pair ? "Nie przyjdę" : "Odwołaj";
   const run = () =>
     void app
@@ -526,7 +537,7 @@ function CancelButton({ s }: { s: Session }) {
   return (
     <span className="cancel-box">
       <span className={`small ${free ? "muted" : "late"}`}>
-        {free ? "Bezpłatnie – trener dostanie informację." : `Mniej niż ${av.cancelHours} h przed: sesja zejdzie z pakietu.`}
+        {info}
       </span>
       <span className="row-actions">
         <button className="btn ghost small" onClick={run}>

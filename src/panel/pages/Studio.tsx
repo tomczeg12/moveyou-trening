@@ -155,7 +155,7 @@ export function Studio() {
                       <li key={x.id} className={`row-link static st-${x.status}`}>
                         <span>
                           <b className="num">{timeOf(x.start)}</b> <span className="dot" style={{ background: color(x.trainerId) }} title={tName(x.trainerId)} /> {x.clientName ?? "Blokada"}
-                          {(x.partnerIds?.length ?? 0) > 0 ? " + 1" : ""} <span className="muted small">· {tName(x.trainerId)}</span>
+                          {(x.partnerIds?.length ?? 0) > 0 ? ((x.absentIds?.length ?? 0) > 0 && x.status !== "cancelled" ? " + 1 (nie przyjdzie)" : " + 1") : ""} <span className="muted small">· {tName(x.trainerId)}</span>
                         </span>
                         <span className="row-meta small">{x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
                       </li>

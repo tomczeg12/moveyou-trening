@@ -1,9 +1,11 @@
 import { useIntakes } from "../components/Intake";
 import { PushNotice } from "../components/Account";
+import { absentNames } from "../components/People";
 import { healthFlags } from "../../shared/domain/intake";
 import { useState } from "react";
 import { hasPayment } from "../../shared/domain/payment";
-import { sessionWho } from "../names";
+import { namesOf, sessionWho } from "../names";
+import { sessionPeople } from "../../shared/domain/packages";
 import { openAddClient } from "./AddClient";
 import { useStore } from "../data/store";
 import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume } from "../../shared/domain/plan";
@@ -240,16 +242,17 @@ function ClientCancellations() {
             <span className="row-meta">{x.lateCancel ? <span className="pill warn">po terminie – płatne</span> : <span className="pill ghost">bezpłatnie</span>}</span>
           </li>
         ))}
-        {partial.map((x) => (
-          <li key={x.id} className="row-link static">
-            <span>
-              <b>{sessionWho(s.clients, x)}</b> <span className="muted">· {fmtSessionDate(x.start)}</span>
-            </span>
-            <span className="row-meta">
-              <span className="pill ghost">jedna osoba z pary nie przyjdzie</span>
-            </span>
-          </li>
-        ))}
+        {partial.map((x) => {
+          const late = (x.lateCancelIds ?? []).length > 0;
+          return (
+            <li key={x.id} className="row-link static">
+              <span>
+                <b>{absentNames(s.clients, x)} nie przyjdzie</b> <span className="muted">· sesja w parze z {namesOf(s.clients, sessionPeople(x).filter((id) => !(x.absentIds ?? []).includes(id)))} · {fmtSessionDate(x.start)}</span>
+              </span>
+              <span className="row-meta">{late ? <span className="pill warn">po terminie – płatne</span> : <span className="pill ghost">bezpłatnie</span>}</span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

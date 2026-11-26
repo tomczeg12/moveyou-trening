@@ -84,6 +84,18 @@ reset role;
 select pg_temp.ok((select user_id from push_subscriptions where endpoint = 'https://push.example/abc') = '66666666-6666-6666-6666-666666666666', 'urządzenie po zalogowaniu innej osoby przechodzi na nowe konto');
 select pg_temp.ok((select count(*) from claim_notifications(500)) > 0, 'serwer pobiera kolejkę');
 select pg_temp.ok((select count(*) from notifications where sent_at is null) = 0 and (select count(*) from claim_notifications(500)) = 0, 'pobrana kolejka jest oznaczona jako wysłana (bez podwójnej wysyłki)');
+-- sesja w parze: Anna (c2) rezygnuje, Kasia (c3) trenuje sama
+reset role;
+insert into sessions (id, trainer_id, client_id, data) values ('pn-para', '11111111-1111-1111-1111-111111111111', 'c3', jsonb_build_object('id','pn-para','clientId','c3','partnerIds',jsonb_build_array('c2'),'start', pg_temp.day(5,'12:00'),'durationMin',60,'kind','para','status','confirmed','createdBy','trainer'));
+set role authenticated;
+set request.jwt.claims = '{"sub":"66666666-6666-6666-6666-666666666666","email":"anna@moveyou.test"}';
+select cancel_my_session('pn-para');
+reset role;
+select pg_temp.ok(pg_temp.got('11111111-1111-1111-1111-111111111111', 'Anna nie przyjdzie') = 1, 'trener dostaje imię osoby z pary, która zrezygnowała');
+select pg_temp.ok((select body from notifications where title = 'Anna nie przyjdzie') like '%bezpłatnie%', 'trener wie, że rezygnacja jest bezpłatna');
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Druga osoba nie przyjdzie') = 1, 'druga osoba z pary wie, że trenuje sama');
+select pg_temp.ok(pg_temp.got('66666666-6666-6666-6666-666666666666', 'Druga osoba nie przyjdzie') = 0, 'osoba, która zrezygnowała, nie dostaje powiadomienia o sobie');
+
 -- Android (Firebase): token urządzenia
 set role authenticated;
 set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
