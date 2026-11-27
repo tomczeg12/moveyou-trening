@@ -19,6 +19,7 @@ import { SessionMode } from "./pages/SessionMode";
 import { Packages } from "./pages/Packages";
 import { Trainers } from "./pages/Trainers";
 import { Studio } from "./pages/Studio";
+import { StudioClient, StudioClients } from "./pages/StudioClients";
 import { FeedbackList } from "./pages/FeedbackList";
 import { FeedbackHost } from "./components/Feedback";
 import { SheetAccount, SideAccount } from "./components/Account";
@@ -32,21 +33,31 @@ const NAV: { route: Route; label: string }[] = [
   { route: { page: "cwiczenia" }, label: "Ćwiczenia" },
 ];
 
-const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page);
+/** Część administratora: widok studia, klienci wszystkich trenerów (odczyt), zespół i zgłoszenia. */
+const ADMIN_NAV: { route: Route; label: string }[] = [
+  { route: { page: "studio" }, label: "Studio" },
+  { route: { page: "studio-klienci" }, label: "Klienci studia" },
+  { route: { page: "trenerzy" }, label: "Zespół" },
+  { route: { page: "zgloszenia" }, label: "Zgłoszenia" },
+];
+const ADMIN_PAGES: Route["page"][] = ["studio", "studio-klienci", "studio-klient", "trenerzy", "zgloszenia"];
+
+const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page === "studio-klient" ? "studio-klienci" : r.page);
 
 /** Na telefonie w dolnym pasku są najczęstsze sekcje, reszta w „Więcej”. */
-const PHONE_TABS = ["pulpit", "kalendarz", "klienci", "plany"] as const;
+const TRAINER_TABS = ["pulpit", "kalendarz", "klienci", "plany"];
+const ADMIN_TABS = ["studio", "studio-klienci", "trenerzy"];
 
-export function App({ userEmail, admin = false, onSignOut }: { userEmail: string | null; admin?: boolean; onSignOut?: () => void }) {
+export function App({ userEmail, admin = false, trainer = true, onSignOut }: { userEmail: string | null; admin?: boolean; trainer?: boolean; onSignOut?: () => void }) {
   const s = useStore();
   const route = useRoute();
   const { layout } = useDevice();
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const newVersion = useNewVersion();
-  const nav = admin
-    ? [...NAV, { route: { page: "studio" } as Route, label: "Studio" }, { route: { page: "trenerzy" } as Route, label: "Trenerzy" }, { route: { page: "zgloszenia" } as Route, label: "Zgłoszenia" }]
-    : NAV;
+  const nav = [...(trainer ? NAV : []), ...(admin ? ADMIN_NAV : [])];
+  const PHONE_TABS = trainer ? TRAINER_TABS : ADMIN_TABS;
+  const home = trainer ? "#pulpit" : "#studio";
   const toReview = s.logs.filter((l) => !l.reviewed && l.endedAt).length;
   const requests = s.sessions.filter((x) => x.status === "requested").length;
 
@@ -66,23 +77,27 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
       {phone ? (
         !focus && (
           <header className="topbar">
-            <a className="brand" href="#pulpit">
+            <a className="brand" href={home}>
               Move<b>you</b>
             </a>
-            <button className="btn small" onClick={openAddClient}>
-              + Podopieczny
-            </button>
+            {trainer && (
+              <button className="btn small" onClick={openAddClient}>
+                + Podopieczny
+              </button>
+            )}
           </header>
         )
       ) : (
         <aside className="side">
-          <a className="brand" href="#pulpit">
+          <a className="brand" href={home}>
             Move<b>you</b>
-            <small>Panel trenera</small>
+            <small>{trainer ? "Panel trenera" : "Panel studia"}</small>
           </a>
-          <button className="btn block add-btn" onClick={openAddClient}>
-            + Podopieczny
-          </button>
+          {trainer && (
+            <button className="btn block add-btn" onClick={openAddClient}>
+              + Podopieczny
+            </button>
+          )}
           <nav aria-label="Sekcje">
             {nav.map((n) => (
               <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page ? "page" : undefined}>
@@ -107,18 +122,18 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
         )}
         {s.repo.mode === "demo" && <DemoBanner />}
         {s.loadError && <div className="notice error">{s.loadError}</div>}
-        {s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && !["studio", "trenerzy", "zgloszenia"].includes(route.page) && <StarterPrompt />}
-        <Page route={route} me={userEmail} admin={admin} />
+        {trainer && s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && !ADMIN_PAGES.includes(route.page) && <StarterPrompt />}
+        <Page route={route} me={userEmail} admin={admin} trainer={trainer} />
       </main>
       {phone && !focus && (
         <nav className="bottombar" aria-label="Sekcje">
-          {nav.filter((n) => (PHONE_TABS as readonly string[]).includes(n.route.page)).map((n) => (
+          {nav.filter((n) => PHONE_TABS.includes(n.route.page)).map((n) => (
             <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page && !more ? "page" : undefined}>
               {n.label}
               {badge(n.route.page)}
             </a>
           ))}
-          <button aria-current={more || !(PHONE_TABS as readonly string[]).includes(section(route)) ? "page" : undefined} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+          <button aria-current={more || !PHONE_TABS.includes(section(route)) ? "page" : undefined} aria-expanded={more} onClick={() => setMore((x) => !x)}>
             Więcej
           </button>
         </nav>
@@ -126,7 +141,7 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
       {phone && more && (
         <div className="sheet-bg" onClick={() => setMore(false)}>
           <div className="sheet" role="dialog" aria-label="Więcej" onClick={(e) => e.stopPropagation()}>
-            {nav.filter((n) => !(PHONE_TABS as readonly string[]).includes(n.route.page)).map((n) => (
+            {nav.filter((n) => !PHONE_TABS.includes(n.route.page)).map((n) => (
               <a key={n.label} href={href(n.route)} onClick={() => setMore(false)}>
                 {n.label}
               </a>
@@ -148,8 +163,14 @@ export function App({ userEmail, admin = false, onSignOut }: { userEmail: string
   );
 }
 
-function Page({ route, me, admin }: { route: Route; me: string | null; admin: boolean }) {
+function Page({ route, me, admin, trainer }: { route: Route; me: string | null; admin: boolean; trainer: boolean }) {
+  // administrator bez roli trenera: tylko część studia
+  if (!trainer && admin && !ADMIN_PAGES.includes(route.page)) return <Studio />;
   switch (route.page) {
+    case "studio-klienci":
+      return admin ? <StudioClients /> : <Dashboard />;
+    case "studio-klient":
+      return admin ? <StudioClient id={route.id} /> : <Dashboard />;
     case "trenerzy":
       return admin ? <Trainers me={me} /> : <Dashboard />;
     case "studio":

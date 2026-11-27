@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 import { createLocalRepo } from "./local";
-import type { Package, Session } from "./domain/types";
+import type { Client, Package, Program, Session, WorkoutLog } from "./domain/types";
 
 export interface StudioTrainer {
   id: string;
@@ -73,3 +73,64 @@ export function studioStats(d: StudioData, now = Date.now()): Map<string, Traine
   }
   return m;
 }
+
+// ---------- klienci całego studia (administrator, tylko odczyt) ----------
+export interface StudioClientRow {
+  id: string;
+  name: string;
+  status: string;
+  goal: string | null;
+  trainerId: string;
+  trainerName: string | null;
+  appLinked: boolean;
+  logs: number;
+  lastLog: number | null;
+  nextSession: string | null;
+}
+export interface StudioClientDetail {
+  client: Client & { trainerId: string };
+  trainerName: string | null;
+  programs: Program[];
+  logs: WorkoutLog[];
+  sessions: Session[];
+  packages: Package[];
+  exercises: { id: string; name: string }[];
+}
+
+export async function loadStudioClients(): Promise<StudioClientRow[]> {
+  const sb = supabase();
+  if (!sb) {
+    const s = await createLocalRepo().loadAll();
+    return s.clients.map((c) => {
+      const logs = s.logs.filter((l) => l.clientId === c.id);
+      const next = s.sessions.filter((x) => x.clientId === c.id && (x.status === "confirmed" || x.status === "requested") && x.start >= toLocalNow()).map((x) => x.start).sort()[0] ?? null;
+      return { id: c.id, name: c.name, status: c.status, goal: c.goal, trainerId: "demo", trainerName: "Ty (demo)", appLinked: !!c.appLinked, logs: logs.length, lastLog: logs.length ? Math.max(...logs.map((l) => l.startedAt)) : null, nextSession: next };
+    });
+  }
+  const { data, error } = await sb.rpc("studio_clients", { p_client: null });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as StudioClientRow[];
+}
+
+export async function loadStudioClient(id: string): Promise<StudioClientDetail | null> {
+  const sb = supabase();
+  if (!sb) {
+    const s = await createLocalRepo().loadAll();
+    const c = s.clients.find((x) => x.id === id);
+    if (!c) return null;
+    const mine = (x: { clientId: string | null; partnerIds?: string[] }) => x.clientId === id || (x.partnerIds ?? []).includes(id);
+    return {
+      client: { ...c, trainerId: "demo" },
+      trainerName: "Ty (demo)",
+      programs: s.programs.filter((p) => p.clientId === id),
+      logs: s.logs.filter((l) => l.clientId === id).sort((a, b) => b.startedAt - a.startedAt),
+      sessions: s.sessions.filter(mine).sort((a, b) => b.start.localeCompare(a.start)),
+      packages: s.packages.filter(mine),
+      exercises: s.exercises.map((e) => ({ id: e.id, name: e.name })),
+    };
+  }
+  const { data, error } = await sb.rpc("studio_clients", { p_client: id });
+  if (error) throw new Error(error.message);
+  return (data as StudioClientDetail | null) ?? null;
+}
+const toLocalNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);

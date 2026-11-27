@@ -33,12 +33,12 @@ function Root() {
 
   // w trybie chmury panel jest tylko dla adresów z listy trenerów (migracja 0006)
   const [trainer, setTrainer] = useState<boolean | undefined>(sb ? undefined : true);
-  const [admin, setAdmin] = useState(!sb);
+  const [admin, setAdmin] = useState<boolean | undefined>(sb ? undefined : true);
   const [checkError, setCheckError] = useState("");
   useEffect(() => {
     if (!sb || !session) return;
     setTrainer(undefined);
-    setAdmin(!sb);
+    setAdmin(undefined);
     isTrainer()
       .then(setTrainer)
       .catch((e: Error) => setCheckError(e.message));
@@ -54,12 +54,13 @@ function Root() {
   if (sb && session === undefined) return <div className="boot">Ładuję…</div>;
   if (sb && !session) return <Login />;
   if (checkError) return <div className="boot">Nie udało się sprawdzić uprawnień: {checkError}</div>;
-  if (sb && session && trainer === undefined) return <div className="boot">Sprawdzam uprawnienia…</div>;
-  if (sb && session && trainer === false) return <NotTrainer email={session.user.email ?? ""} onSignOut={() => void sb.auth.signOut()} />;
+  if (sb && session && (trainer === undefined || admin === undefined)) return <div className="boot">Sprawdzam uprawnienia…</div>;
+  // administrator nie musi być trenerem: wchodzi do części „Studio”
+  if (sb && session && trainer === false && !admin) return <NotTrainer email={session.user.email ?? ""} onSignOut={() => void sb.auth.signOut()} />;
   if (!repo) return null;
   return (
     <StoreProvider repo={repo} key={session?.user.id ?? "demo"}>
-      <App userEmail={session?.user.email ?? null} admin={admin} onSignOut={sb ? () => void disablePush().finally(() => sb.auth.signOut()) : undefined} />
+      <App userEmail={session?.user.email ?? null} admin={!!admin} trainer={trainer !== false} onSignOut={sb ? () => void disablePush().finally(() => sb.auth.signOut()) : undefined} />
     </StoreProvider>
   );
 }

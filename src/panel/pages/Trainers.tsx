@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { addTrainer, listTrainers, removeTrainer, type TrainerRow } from "../../shared/auth";
+import { addTrainer, listTrainers, removeTrainer, setStaffRoles, type TrainerRow } from "../../shared/auth";
 import { useStore } from "../data/store";
 import { ConfirmButton, Empty, Field } from "../components/ui";
 
-/** Trenerzy studia: administrator dodaje i usuwa osoby z dostępem do panelu. */
+/**
+ * Zespół studia (administrator): osoby z dostępem do panelu i ich role.
+ * Trener prowadzi własnych klientów; administrator zarządza studiem i widzi klientów wszystkich trenerów.
+ * Jedna osoba może mieć obie role. Studio ma zawsze co najmniej jednego administratora.
+ */
 export function Trainers({ me }: { me: string | null }) {
   const s = useStore();
   const [list, setList] = useState<TrainerRow[] | null>(null);
   const [err, setErr] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [asTrainer, setAsTrainer] = useState(true);
+  const [asAdmin, setAsAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -18,15 +24,19 @@ export function Trainers({ me }: { me: string | null }) {
       .catch((e: Error) => setErr(e.message));
   }, []);
   useEffect(load, [load]);
+  const mine = (t: TrainerRow) => t.email === me?.toLowerCase();
+  const admins = (list ?? []).filter((t) => t.is_admin).length;
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      await addTrainer(email, name);
-      s.toast(`Dodano trenera ${name.trim() || email.trim()}`);
+      await addTrainer(email, name, asTrainer, asAdmin);
+      s.toast(`Dodano: ${name.trim() || email.trim()}`);
       setEmail("");
       setName("");
+      setAsTrainer(true);
+      setAsAdmin(false);
       load();
     } catch (x) {
       s.toast((x as Error).message, "error");
@@ -35,37 +45,56 @@ export function Trainers({ me }: { me: string | null }) {
     }
   }
 
+  const roles = (t: TrainerRow, trainer: boolean, admin: boolean) =>
+    void setStaffRoles(t.email, trainer, admin)
+      .then(() => {
+        s.toast(`Zmieniono role: ${t.name || t.email}`);
+        // odebranie sobie uprawnień administratora: panel przełącza się na widok trenera
+        if (mine(t) && !admin) location.reload();
+        else load();
+      })
+      .catch((e: Error) => s.toast(e.message, "error"));
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <span className="eyebrow">Administrator</span>
-          <h1>Trenerzy</h1>
+          <h1>Zespół</h1>
         </div>
       </header>
       <p className="muted small" style={{ margin: 0 }}>
-        Do panelu wchodzą tylko osoby z tej listy. Podopieczni dodani przez trenerów mają dostęp wyłącznie do aplikacji. Każdy trener widzi tylko swoich klientów.
+        Do panelu wchodzą tylko osoby z tej listy. <b>Trener</b> prowadzi własnych podopiecznych i widzi tylko ich. <b>Administrator</b> zarządza zespołem i widzi klientów oraz treningi wszystkich trenerów
+        (Klienci studia). Administrator nie musi być trenerem.
       </p>
 
       <section className="card">
-        <h2>Dodaj trenera</h2>
+        <h2>Dodaj osobę</h2>
         <form className="form" onSubmit={add}>
           <div className="grid2">
-            <Field label="E-mail trenera" hint="Tym adresem (Google albo e-mail) trener zaloguje się do panelu">
+            <Field label="E-mail" hint="Tym adresem (Google albo e-mail) osoba zaloguje się do panelu">
               <input id="trainer-email" type="email" inputMode="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
             <Field label="Imię i nazwisko">
               <input id="trainer-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
           </div>
+          <div className="role-checks" role="group" aria-label="Role">
+            <label className="check">
+              <input id="new-trainer" type="checkbox" checked={asTrainer} onChange={(e) => setAsTrainer(e.target.checked)} /> Trener
+            </label>
+            <label className="check">
+              <input id="new-admin" type="checkbox" checked={asAdmin} onChange={(e) => setAsAdmin(e.target.checked)} /> Administrator
+            </label>
+          </div>
           <div className="form-actions">
-            <button className="btn" disabled={busy || !email.trim()}>
-              {busy ? "Dodaję…" : "Dodaj trenera"}
+            <button className="btn" disabled={busy || !email.trim() || (!asTrainer && !asAdmin)}>
+              {busy ? "Dodaję…" : "Dodaj"}
             </button>
           </div>
         </form>
         <p className="muted small" style={{ margin: 0 }}>
-          Po dodaniu wyślij trenerowi adres panelu: <b>{new URL("./", location.href).href.split("#")[0]}</b> (przy logowaniu wybiera „Trener”).
+          Po dodaniu wyślij adres panelu: <b>{new URL("./", location.href).href.split("#")[0]}</b> (przy logowaniu wybiera się „Trener”).
         </p>
       </section>
 
@@ -75,40 +104,58 @@ export function Trainers({ me }: { me: string | null }) {
         <p className="muted">Ładuję…</p>
       ) : list.length ? (
         <ul className="client-cards trainer-list">
-          {list.map((t) => (
-            <li key={t.email}>
-              <div className="trainer-row">
-                <div className="grow">
-                  <div className="cc-top">
-                    <b>{t.name || t.email}</b>
-                    {t.is_admin ? <span className="pill accent">administrator</span> : t.joined ? <span className="pill">aktywny</span> : <span className="pill ghost">jeszcze się nie logował</span>}
+          {list.map((t) => {
+            const lastAdmin = t.is_admin && admins <= 1;
+            return (
+              <li key={t.email}>
+                <div className="trainer-row">
+                  <div className="grow">
+                    <div className="cc-top">
+                      <b>{t.name || t.email}</b>
+                      {t.is_admin && <span className="pill accent">administrator</span>}
+                      {t.is_trainer && <span className="pill">trener</span>}
+                      {!t.joined && <span className="pill ghost">jeszcze się nie logował</span>}
+                    </div>
+                    <span className="muted small">
+                      {t.email}
+                      {mine(t) ? " · to Ty" : ""}
+                    </span>
+                    <div className="role-checks small">
+                      <label className="check">
+                        <input id={`role-trainer-${t.email}`} type="checkbox" checked={t.is_trainer} disabled={!t.is_admin && t.is_trainer} onChange={(e) => roles(t, e.target.checked, t.is_admin)} /> Trener
+                      </label>
+                      <label className="check" title={lastAdmin ? "Studio musi mieć administratora – najpierw nadaj uprawnienia innej osobie" : undefined}>
+                        <input id={`role-admin-${t.email}`} type="checkbox" checked={t.is_admin} disabled={lastAdmin || (t.is_admin && !t.is_trainer)} onChange={(e) => roles(t, t.is_trainer, e.target.checked)} /> Administrator
+                      </label>
+                    </div>
+                    {lastAdmin && <span className="muted small">Jedyny administrator – żeby oddać uprawnienia, najpierw zaznacz „Administrator” u innej osoby.</span>}
                   </div>
-                  <span className="muted small">
-                    {t.email}
-                    {t.email === me?.toLowerCase() ? " · to Ty" : ""}
-                  </span>
+                  {!lastAdmin && (
+                    <ConfirmButton
+                      className="btn ghost danger small"
+                      label={mine(t) ? "Usuń mnie z zespołu" : "Odbierz dostęp"}
+                      confirmLabel="Na pewno?"
+                      onConfirm={() =>
+                        void removeTrainer(t.email)
+                          .then(() => {
+                            s.toast(`Odebrano dostęp: ${t.email}`);
+                            if (mine(t)) location.reload();
+                            else load();
+                          })
+                          .catch((e: Error) => s.toast(e.message, "error"))
+                      }
+                    />
+                  )}
                 </div>
-                {!t.is_admin && (
-                  <ConfirmButton
-                    className="btn ghost danger small"
-                    label="Odbierz dostęp"
-                    confirmLabel="Na pewno?"
-                    onConfirm={() =>
-                      void removeTrainer(t.email)
-                        .then(() => (s.toast(`Odebrano dostęp: ${t.email}`), load()))
-                        .catch((e: Error) => s.toast(e.message, "error"))
-                    }
-                  />
-                )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <Empty title="Brak trenerów" />
+        <Empty title="Brak osób" />
       )}
       <p className="muted small" style={{ margin: 0 }}>
-        Odebranie dostępu nie usuwa danych trenera ani jego klientów; po ponownym dodaniu wszystko wraca.
+        Odebranie dostępu albo roli trenera nie usuwa danych trenera ani jego klientów; po ponownym nadaniu wszystko wraca.
       </p>
     </div>
   );

@@ -63,6 +63,8 @@ export interface TrainerRow {
   email: string;
   name: string | null;
   is_admin: boolean;
+  /** Prowadzi własnych klientów (panel trenera). Administrator nie musi być trenerem. */
+  is_trainer: boolean;
   created_at: string;
   /** Czy ta osoba już się zalogowała. */
   joined: boolean;
@@ -80,8 +82,14 @@ export async function listTrainers(): Promise<TrainerRow[]> {
   return (data ?? []) as TrainerRow[];
 }
 
-export async function addTrainer(email: string, name: string): Promise<void> {
-  const { error } = await need().rpc("add_trainer", { p_email: email, p_name: name });
+export async function addTrainer(email: string, name: string, trainer = true, admin = false): Promise<void> {
+  const { error } = await need().rpc("add_trainer", { p_email: email, p_name: name, p_trainer: trainer, p_admin: admin });
+  if (error) throw new Error(error.message);
+}
+
+/** Role osoby z zespołu (ostatniemu administratorowi baza nie pozwoli odebrać uprawnień). */
+export async function setStaffRoles(email: string, trainer: boolean, admin: boolean): Promise<void> {
+  const { error } = await need().rpc("set_staff_roles", { p_email: email, p_trainer: trainer, p_admin: admin });
   if (error) throw new Error(error.message);
 }
 
