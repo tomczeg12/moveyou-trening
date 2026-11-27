@@ -171,7 +171,8 @@ export function addDaysISO(date: string, days: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 }
 
-export const payMethodLabel = (m?: PayMethod) => (m === "blik" ? "BLIK" : m === "transfer" ? "przelew" : m === "onsite" ? "na miejscu" : m === "p24" ? "Przelewy24" : "płatność");
+export const payMethodLabel = (m?: PayMethod) =>
+  m === "blik" ? "BLIK" : m === "transfer" ? "BLIK / przelew" : m === "onsite" ? "gotówka" : m === "invoice" ? "faktura" : m === "p24" ? "Przelewy24" : "płatność";
 
 /** Potwierdzenie zamówienia przez trenera: opłacony, aktywny, ważność liczona od dziś. */
 export function confirmPurchase(p: Package, today: string, now = Date.now()): Package {

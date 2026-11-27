@@ -3,8 +3,8 @@ import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
 import { clientRemaining, fmtZl, type PackageBalance } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
-import type { Package, PackageKind, PackageOffer, PaymentInfo } from "../../shared/domain/types";
-import { defaultPayment, fmtIban, paymentReminder } from "../../shared/domain/payment";
+import type { Package, PackageKind, PackageOffer, PaymentInfo, PayOption } from "../../shared/domain/types";
+import { PAY_OPTIONS, defaultPayment, fmtIban, payOptions, paymentReminder } from "../../shared/domain/payment";
 import { whatsappUrl } from "../invite";
 import { href } from "../router";
 import { packageWho } from "../names";
@@ -285,18 +285,45 @@ function PaymentSettings() {
   const s = useStore();
   const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
   const [p, setP] = useState<PaymentInfo>(av.payment ?? defaultPayment());
-  const dirty = JSON.stringify(p) !== JSON.stringify(av.payment ?? defaultPayment());
+  const [methods, setMethods] = useState<PayOption[]>(payOptions(av));
+  const dirty = JSON.stringify(p) !== JSON.stringify(av.payment ?? defaultPayment()) || methods.join() !== payOptions(av).join();
   const set = <K extends keyof PaymentInfo>(k: K, v: string) => setP((x) => ({ ...x, [k]: v }));
+  const toggle = (v: PayOption, on: boolean) => setMethods((m) => PAY_OPTIONS.map((o) => o.v).filter((x) => (x === v ? on : m.includes(x))));
+  const needsAccount = (methods.includes("transfer") || methods.includes("invoice")) && !p.iban.trim() && !p.blik.trim();
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Dane do płatności</h2>
-        <button className="btn small" disabled={!dirty} onClick={() => void s.saveAvailability({ ...av, payment: p }).then(() => s.toast("Zapisano dane do płatności"))}>
+        <h2>Płatności</h2>
+        <button
+          className="btn small"
+          disabled={!dirty || methods.length === 0}
+          onClick={() => void s.saveAvailability({ ...av, payment: p, payMethods: methods }).then(() => s.toast("Zapisano ustawienia płatności"))}
+        >
           {dirty ? "Zapisz" : "Zapisano"}
         </button>
       </div>
+      <div className="field" role="group" aria-labelledby="pay-methods-label">
+        <span className="field-label" id="pay-methods-label">
+          Formy płatności dla klientów
+        </span>
+        <div className="pay-options">
+          {PAY_OPTIONS.map((o) => (
+            <label key={o.v} className={`check pay-option ${o.soon ? "soon" : ""}`}>
+              <input id={`pay-opt-${o.v}`} type="checkbox" disabled={o.soon} checked={!o.soon && methods.includes(o.v)} onChange={(e) => toggle(o.v, e.target.checked)} />
+              <span>
+                <b>{o.label}</b>
+                <small className="muted">{o.sub}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+        <span className="field-hint">
+          {methods.length === 0 ? "Zaznacz przynajmniej jedną formę płatności." : "Klient wybiera jedną z nich przy zakupie pakietu w aplikacji."}
+          {needsAccount && " Uzupełnij poniżej numer konta albo BLIK – klient zobaczy je przy płatności."}
+        </span>
+      </div>
       <p className="muted small" style={{ margin: 0 }}>
-        Klient zobaczy je w aplikacji przy nieopłaconym pakiecie, z gotowym tytułem przelewu i przyciskami „Kopiuj”. Przycisk „Przypomnij” przy pakiecie wysyła je przez WhatsApp. Docelowo zastąpią je płatności online (Przelewy24 / Stripe).
+        Dane do przelewu: klient zobaczy je w aplikacji przy nieopłaconym pakiecie (BLIK / przelew i faktura), z gotowym tytułem i przyciskami „Kopiuj”. Przycisk „Przypomnij” przy pakiecie wysyła je przez WhatsApp.
       </p>
       <div className="grid2">
         <Field label="Odbiorca przelewu">

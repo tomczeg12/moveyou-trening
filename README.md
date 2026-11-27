@@ -238,8 +238,22 @@ Osobna kopia MOVEYOU do testów i prezentacji: **https://staging.trening.moveyou
    (polecenie samo buduje stronę przez `npm run build:staging`). Domena `staging.trening.moveyou.pl` dodaje się z konfiguracji.
 6. GitHub → Actions → Staging → Run workflow: schemat bazy i dane demo.
 
+## Formy płatności, trening na żywo, odwołanie w parze
+
+- **Formy płatności** (Pakiety → Płatności; migracja 0026): trener zaznacza, co udostępnia klientom – gotówka, BLIK / przelew,
+  faktura; Przelewy24 widać jako „wkrótce”. Klient w aplikacji wybiera tylko spośród włączonych. Przy fakturze podaje dane
+  nabywcy (nazwa, NIP – opcjonalnie, adres, e-mail; aplikacja zapamiętuje je na tym telefonie), trener widzi je przy zamówieniu
+  z przyciskiem „Kopiuj”. Baza sprawdza formę płatności i dane (`supabase/tests/75_formy_platnosci.sql`).
+- **Trening na żywo** (migracja 0027, `src/shared/live.ts`): podopieczny zaczyna trening w aplikacji, trener otwiera tryb sesji
+  w panelu i kontynuuje – serie obu stron spotykają się w jednym treningu (odczyt co 4 s, przy tej samej serii wygrywa nowsza
+  zmiana). Panel pokazuje „Na żywo z aplikacją”, aplikacja „Na żywo z trenerem”. Kto kliknie „Zakończ”, zapisuje jeden wspólny
+  trening (to samo id); druga strona widzi koniec. Gdy zaczyna trener, aplikacja proponuje „Dołącz do treningu”.
+  Testy: `supabase/tests/99_trening_na_zywo.sql`, `src/shared/domain/live.test.ts`, `e2e/scenariusze/14-trening-na-zywo.mjs`.
+- **Odwołanie sesji w parze** (migracja 0025): „Tylko ja nie przyjdę” (sesja zostaje dla drugiej osoby) albo „Odwołaj dla
+  obojga” (sesja odwołana; trener dostaje imię osoby, która odwołała, a druga osoba powiadomienie).
+
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.
 2. Check-iny tygodniowe i pomiary.
-3. Płatności online za pakiety (Przelewy24) i faktury.
+3. Płatności online za pakiety (Przelewy24) i automatyczne wystawianie faktur.

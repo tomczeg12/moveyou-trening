@@ -20,7 +20,12 @@ export function Workout() {
   const [ending, setEnding] = useState(false);
   const [note, setNote] = useState("");
   const [swapOpen, setSwapOpen] = useState(false);
-  const n = editing ?? mine.length + 1;
+  // pierwszy wolny numer serii (trener na żywo mógł zapisać np. serię 3 przed 2)
+  const n = editing ?? (() => {
+    let k = 1;
+    while (mine.some((x) => x.n === k)) k++;
+    return k;
+  })();
   const allDone = !editing && !extra && item && mine.length >= item.sets;
 
   const count = (it: PlanItem) => a.sets.filter((s) => s.itemId === it.id).length;
@@ -102,11 +107,11 @@ export function Workout() {
     const reps = Math.max(0, Math.round(parseNum(repsText)));
     if (!reps) return document.getElementById("in-reps")?.focus();
     if (editing) {
-      setActive({ sets: a.sets.map((s) => (s.itemId === item.id && s.n === editing ? { ...s, kg, reps, rir: form.rir } : s)) });
+      setActive({ sets: a.sets.map((s) => (s.itemId === item.id && s.n === editing ? { ...s, kg, reps, rir: form.rir, at: Date.now() } : s)) });
       setEditing(null);
       return;
     }
-    const set: LoggedSet = { itemId: item.id, exerciseId: exId, n, kg, reps, rir: form.rir };
+    const set: LoggedSet = { itemId: item.id, exerciseId: exId, n, kg, reps, rir: form.rir, at: Date.now() };
     const sets = [...a.sets, set];
     setExtra(false);
     const cnt = (it: PlanItem) => sets.filter((s) => s.itemId === it.id).length;
@@ -146,6 +151,12 @@ export function Workout() {
           Zakończ
         </button>
       </div>
+
+      {app.liveTrainer && (
+        <div className="live-pill" role="status">
+          <i aria-hidden /> Na żywo z trenerem – serie zapisane przez trenera pojawiają się tutaj same
+        </div>
+      )}
 
       {ending && (
         <div className="confirm pop">

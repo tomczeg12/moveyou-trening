@@ -2,9 +2,28 @@ import { useState } from "react";
 import { canCancel, dateOf, fmtSessionDate, freeSlots, kindLabel, statusLabel, timeOf, toMs, upcoming } from "../shared/domain/calendar";
 import { useApp } from "./AthleteApp";
 import { clientRemaining, currentPackage, fmtZl, packageUsage, payMethodLabel, sessionPeople, sesje } from "../shared/domain/packages";
-import { fmtIban, paymentTitle } from "../shared/domain/payment";
+import { emptyInvoice, fmtIban, invoiceError, invoiceText, payOptions, paymentTitle } from "../shared/domain/payment";
 import { isoWeekday, seriesLabel } from "../shared/domain/series";
-import type { PayMethod, Session } from "../shared/domain/types";
+import type { InvoiceData, PayMethod, Session } from "../shared/domain/types";
+
+/** Dane do faktury z poprzedniego zamówienia (tylko w tym urządzeniu): nie trzeba wpisywać drugi raz. */
+const INVOICE_KEY = "moveyou-invoice";
+function savedInvoice(email: string | null): InvoiceData {
+  try {
+    const x = JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null") as InvoiceData | null;
+    if (x && typeof x.name === "string") return { ...emptyInvoice(), ...x };
+  } catch {
+    /* brak zapisanych danych */
+  }
+  return { ...emptyInvoice(), email: email ?? "" };
+}
+function rememberInvoice(i: InvoiceData) {
+  try {
+    localStorage.setItem(INVOICE_KEY, JSON.stringify(i));
+  } catch {
+    /* tryb prywatny */
+  }
+}
 
 /** Sesje z trenerem: najbliższe terminy, odwołanie i prośba o nowy termin. */
 export function Sessions() {
@@ -326,8 +345,8 @@ function UnpaidBox({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => v
       <div className="eyebrow">Do zapłaty</div>
       {list.map((p) => {
         const m = p.purchase?.method;
-        const showIban = (m === "transfer" || !m) && !!pay?.iban.trim();
-        const showBlik = (m === "blik" || !m) && !!pay?.blik.trim();
+        const showIban = (m === "transfer" || m === "invoice" || !m) && !!pay?.iban.trim();
+        const showBlik = (m === "blik" || m === "transfer" || !m) && !!pay?.blik.trim();
         return (
           <div key={p.id} className="pay-item">
             <div className="pay-head">
@@ -336,8 +355,13 @@ function UnpaidBox({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => v
                 {p.name} · {p.status === "pending" ? `zamówiony ${new Date(p.purchase?.requestedAt ?? p.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} · ${payMethodLabel(m)} · czeka na potwierdzenie wpłaty przez trenera` : "nieopłacony"}
               </span>
             </div>
+            {p.purchase?.invoice && (
+              <p className="muted small">
+                Faktura na: <b>{invoiceText(p.purchase.invoice)}</b>
+              </p>
+            )}
             {m === "onsite" ? (
-              <p className="muted small">Zapłać trenerowi na najbliższej sesji (gotówka albo karta). Pakiet zacznie działać po potwierdzeniu.</p>
+              <p className="muted small">Zapłać gotówką trenerowi na najbliższej sesji. Pakiet zacznie działać po potwierdzeniu.</p>
             ) : showIban || showBlik ? (
               <dl className="pay-data">
                 {showIban && pay!.recipient.trim() && <Row label="Odbiorca" value={pay!.recipient.trim()} />}
@@ -391,13 +415,18 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
   const [offer, setOffer] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod | null>(null);
   const [busy, setBusy] = useState(false);
+  const [inv, setInv] = useState<InvoiceData>(() => savedInvoice(app.email));
+  const [invErr, setInvErr] = useState("");
   if (!offers.length) return null;
-  const methods: { v: PayMethod; label: string; sub: string; ok: boolean }[] = [
-    { v: "transfer", label: "Przelew", sub: "na konto trenera", ok: !!pay?.iban.trim() },
-    { v: "blik", label: "BLIK", sub: "przelew na telefon", ok: !!pay?.blik.trim() },
-    { v: "onsite", label: "Na miejscu", sub: "gotówka / karta u trenera", ok: true },
-    { v: "p24", label: "Przelewy24", sub: "wkrótce – automatycznie", ok: false },
+  const on = payOptions(app.data.availability);
+  const account = !!(pay?.iban.trim() || pay?.blik.trim());
+  const methods: { v: PayMethod; label: string; sub: string; ok: boolean; show: boolean }[] = [
+    { v: "onsite", label: "Gotówka", sub: "na miejscu, u trenera", ok: true, show: on.includes("cash") },
+    { v: "transfer", label: "BLIK / przelew", sub: account ? "na telefon albo na konto" : "trener poda dane", ok: true, show: on.includes("transfer") },
+    { v: "invoice", label: "Faktura", sub: "podaj dane do faktury", ok: true, show: on.includes("invoice") },
+    { v: "p24", label: "Przelewy24", sub: "wkrótce – płatność online", ok: false, show: true },
   ];
+  const setI = (k: keyof InvoiceData, v: string) => (setInv((x) => ({ ...x, [k]: v })), setInvErr(""));
   const o = offers.find((x) => x.id === offer);
   const kind = (k: string) => (k === "para" ? "w parze" : k === "any" ? "dowolne sesje" : "1:1");
   return (
@@ -431,7 +460,7 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
               <div className="eyebrow">Płatność</div>
               <div className="pay-methods" role="radiogroup" aria-label="Forma płatności">
                 {methods
-                  .filter((m) => m.ok || m.v === "p24")
+                  .filter((m) => m.show)
                   .map((m) => (
                     <button key={m.v} role="radio" aria-checked={method === m.v} disabled={!m.ok} onClick={() => setMethod(m.v)}>
                       <b>{m.label}</b>
@@ -439,17 +468,57 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
                     </button>
                   ))}
               </div>
-              <p className="muted small">Pakiet zacznie działać, gdy trener potwierdzi wpłatę. Przy płatności Przelewy24 (wkrótce) potwierdzenie będzie automatyczne.</p>
+              {method === "invoice" && (
+                <div className="invoice-form">
+                  <label className="inv-field">
+                    Nazwa firmy albo imię i nazwisko
+                    <input id="inv-name" className="input" value={inv.name} autoComplete="organization" onChange={(e) => setI("name", e.target.value)} />
+                  </label>
+                  <label className="inv-field">
+                    NIP <small className="muted">(puste = faktura dla osoby prywatnej)</small>
+                    <input id="inv-nip" className="input" inputMode="numeric" value={inv.nip} onChange={(e) => setI("nip", e.target.value)} />
+                  </label>
+                  <label className="inv-field">
+                    Ulica i numer
+                    <input id="inv-street" className="input" value={inv.street} autoComplete="street-address" onChange={(e) => setI("street", e.target.value)} />
+                  </label>
+                  <div className="invoice-row">
+                    <label className="inv-field">
+                      Kod pocztowy
+                      <input id="inv-postal" className="input" inputMode="numeric" placeholder="00-000" value={inv.postal} autoComplete="postal-code" onChange={(e) => setI("postal", e.target.value)} />
+                    </label>
+                    <label className="inv-field">
+                      Miasto
+                      <input id="inv-city" className="input" value={inv.city} autoComplete="address-level2" onChange={(e) => setI("city", e.target.value)} />
+                    </label>
+                  </div>
+                  <label className="inv-field">
+                    E-mail do faktury
+                    <input id="inv-email" className="input" type="email" value={inv.email} autoComplete="email" onChange={(e) => setI("email", e.target.value)} />
+                  </label>
+                  {invErr && <p className="err small">{invErr}</p>}
+                </div>
+              )}
+              <p className="muted small">
+                {method === "invoice"
+                  ? "Trener wystawi fakturę na te dane. Pakiet zacznie działać, gdy potwierdzi wpłatę."
+                  : "Pakiet zacznie działać, gdy trener potwierdzi wpłatę. Przy płatności Przelewy24 (wkrótce) potwierdzenie będzie automatyczne."}
+              </p>
               <button
                 className="btn primary block"
                 disabled={!method || busy}
                 onClick={() => {
                   if (!method) return;
+                  if (method === "invoice") {
+                    const bad = invoiceError(inv);
+                    if (bad) return setInvErr(bad);
+                    rememberInvoice(inv);
+                  }
                   setBusy(true);
                   app
-                    .requestPackage(o.id, method)
+                    .requestPackage(o.id, method, method === "invoice" ? inv : undefined)
                     .then(() => {
-                      onMsg({ text: `Zamówiono ${o.name} (${fmtZl(o.price)}). ${method === "onsite" ? "Zapłać trenerowi na najbliższej sesji." : "Dane do płatności są poniżej w „Do zapłaty”."}` });
+                      onMsg({ text: `Zamówiono ${o.name} (${fmtZl(o.price)}). ${method === "onsite" ? "Zapłać gotówką trenerowi na najbliższej sesji." : "Dane do płatności są poniżej w „Do zapłaty”."}` });
                       setOpen(false);
                       setOffer(null);
                       setMethod(null);
@@ -499,32 +568,37 @@ function Row({ label, value, copy }: { label: string; value: string; copy?: stri
 
 /**
  * Odwołanie terminu: ponad cancelHours przed bezpłatnie, później płatne (z potwierdzeniem).
- * Sesja w parze: „Nie przyjdę” odwołuje tylko Ciebie.
+ * Sesja w parze: do wyboru „Tylko ja nie przyjdę” (sesja zostaje dla drugiej osoby) albo „Odwołaj dla obojga”.
  */
 function CancelButton({ s }: { s: Session }) {
   const app = useApp();
   const av = app.data.availability;
   const me = app.data.client.id;
   const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const pair = sessionPeople(s).length > 1 && s.status !== "requested";
   if ((s.absentIds ?? []).includes(me)) return <span className="muted small">nie przyjdziesz</span>;
-  if (s.status === "cancelled") return <span className="muted small">{s.cancelledBy === "trainer" ? "odwołana przez trenera" : "odwołana"}</span>;
+  if (s.status === "cancelled")
+    return <span className="muted small">{s.cancelledBy === "trainer" ? "odwołana przez trenera" : s.cancelledById && s.cancelledById !== me ? "odwołana przez drugą osobę z pary" : "odwołana"}</span>;
   if (!["confirmed", "requested"].includes(s.status) || toMs(s.start) <= Date.now()) return null;
   const free = s.status === "requested" || canCancel(s, Date.now(), av.cancelHours);
+  const others = sessionPeople(s).filter((p) => p !== me && !(s.absentIds ?? []).includes(p));
   const info = pair
     ? free
-      ? "Bezpłatnie. Trener i druga osoba z pary dostaną informację, a sesja odbędzie się bez Ciebie."
-      : `Mniej niż ${av.cancelHours} h przed: liczy się jak nieobecność. Sesja odbędzie się z drugą osobą.`
+      ? "Bezpłatnie. Wybierz, czy nie przyjdziesz tylko Ty (sesja odbędzie się z drugą osobą), czy odwołujesz sesję dla obojga."
+      : `Mniej niż ${av.cancelHours} h przed: odwołanie liczy się jak nieobecność i sesja zejdzie z pakietu.`
     : free
       ? "Bezpłatnie – trener dostanie informację."
       : `Mniej niż ${av.cancelHours} h przed: sesja zejdzie z pakietu.`;
-  const label = s.status === "requested" ? "Wycofaj" : pair ? "Nie przyjdę" : "Odwołaj";
-  const run = () =>
+  const label = s.status === "requested" ? "Wycofaj" : "Odwołaj";
+  const run = (both = false) => {
+    setBusy(true);
     void app
-      .cancelSession(s.id)
+      .cancelSession(s.id, both)
       .catch((e: Error) => setErr(e.message))
-      .finally(() => setConfirm(false));
+      .finally(() => (setConfirm(false), setBusy(false)));
+  };
   if (!confirm)
     return (
       <span className="cancel-box">
@@ -536,14 +610,25 @@ function CancelButton({ s }: { s: Session }) {
     );
   return (
     <span className="cancel-box">
-      <span className={`small ${free ? "muted" : "late"}`}>
-        {info}
-      </span>
-      <span className="row-actions">
-        <button className="btn ghost small" onClick={run}>
-          Tak, {pair ? "nie przyjdę" : "odwołaj"}
-        </button>
-        <button className="btn ghost small" onClick={() => setConfirm(false)}>
+      <span className={`small ${free ? "muted" : "late"}`}>{info}</span>
+      <span className="row-actions wrap">
+        {pair ? (
+          <>
+            <button className="btn ghost small" disabled={busy} onClick={() => run(false)}>
+              Tylko ja nie przyjdę
+            </button>
+            {others.length > 0 && (
+              <button className="btn ghost small" disabled={busy} onClick={() => run(true)}>
+                Odwołaj dla obojga
+              </button>
+            )}
+          </>
+        ) : (
+          <button className="btn ghost small" disabled={busy} onClick={() => run(false)}>
+            Tak, odwołaj
+          </button>
+        )}
+        <button className="btn ghost small" disabled={busy} onClick={() => setConfirm(false)}>
           Nie
         </button>
       </span>

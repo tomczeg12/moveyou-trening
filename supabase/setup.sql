@@ -2326,6 +2326,361 @@ begin
   end;
 end $$;
 
+
+-- ===================== 20261128000025_para_odwolanie.sql =====================
+-- MOVEYOU · sesja w parze: odwołanie „tylko ja” albo „dla obojga”. Uruchom po migracji 24. Można uruchamiać ponownie.
+--
+-- cancel_my_session(p_id, p_both): w sesji w parze domyślnie osoba odwołuje tylko siebie (absentIds, sesja zostaje
+-- dla drugiej osoby); p_both = true odwołuje całą sesję (cancelledById = kto odwołał). Druga osoba dostaje powiadomienie.
+
+drop function if exists public.cancel_my_session(text);
+create or replace function public.cancel_my_session(p_id text, p_both boolean default false)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  s_row record;
+  hours int;
+  me text;
+  people jsonb;
+  absent jsonb;
+  late boolean;
+  now_ms bigint := (extract(epoch from now()) * 1000)::bigint;
+begin
+  select s.* into s_row from public.sessions s
+   where s.id = p_id
+     and (s.client_id in (select private.my_client_ids()) or (s.data -> 'partnerIds') ?| array(select private.my_client_ids()))
+   for update;
+  if s_row.id is null then
+    raise exception 'Nie znaleziono sesji';
+  end if;
+  if s_row.data ->> 'status' in ('cancelled', 'done', 'no-show') then
+    raise exception 'Tej sesji nie można już odwołać';
+  end if;
+  if (s_row.data ->> 'start')::timestamp <= (now() at time zone 'Europe/Warsaw') then
+    raise exception 'Sesja już się zaczęła. Napisz do trenera.';
+  end if;
+  select coalesce((t.data ->> 'cancelHours')::int, 24) into hours from public.trainer_settings t where t.trainer_id = s_row.trainer_id;
+  hours := coalesce(hours, 24);
+  late := s_row.data ->> 'status' <> 'requested'
+          and (s_row.data ->> 'start')::timestamp - (now() at time zone 'Europe/Warsaw') < make_interval(hours => hours);
+
+  -- która z osób odwołuje (klient sesji albo druga osoba z pary)
+  select c.id into me from public.clients c
+   where c.user_id = auth.uid()
+     and (c.id = s_row.client_id or (s_row.data -> 'partnerIds') ? c.id)
+   limit 1;
+
+  people := jsonb_build_array(s_row.client_id) || coalesce(s_row.data -> 'partnerIds', '[]'::jsonb);
+  if jsonb_array_length(people) > 1 and s_row.data ->> 'status' <> 'requested' and not coalesce(p_both, false) then
+    absent := coalesce(s_row.data -> 'absentIds', '[]'::jsonb);
+    if not absent ? me then
+      absent := absent || to_jsonb(me);
+    end if;
+    update public.sessions
+       set data = data || jsonb_build_object('absentIds', absent, 'updatedAt', now_ms)
+                       || case when late then jsonb_build_object('lateCancelIds', coalesce(data -> 'lateCancelIds', '[]'::jsonb) || to_jsonb(me)) else '{}'::jsonb end
+                       || case when (select bool_and(absent ? x) from jsonb_array_elements_text(people) x)
+                               then jsonb_build_object('status', 'cancelled', 'cancelledBy', 'client', 'cancelledAt', now_ms, 'lateCancel', late or coalesce((data ->> 'lateCancel')::boolean, false) or jsonb_array_length(coalesce(data -> 'lateCancelIds', '[]'::jsonb)) > 0)
+                               else '{}'::jsonb end,
+           updated_at = now()
+     where id = p_id;
+    return;
+  end if;
+
+  update public.sessions
+     set data = data || jsonb_build_object('status', 'cancelled', 'cancelledBy', 'client', 'cancelledAt', now_ms, 'lateCancel', late, 'updatedAt', now_ms)
+                     || case when jsonb_array_length(people) > 1 then jsonb_build_object('cancelledById', me) else '{}'::jsonb end,
+         updated_at = now()
+   where id = p_id;
+end $$;
+revoke all on function public.cancel_my_session(text, boolean) from public;
+grant execute on function public.cancel_my_session(text, boolean) to authenticated;
+
+-- powiadomienia: odwołanie dla obojga (imię osoby, która odwołała; druga osoba z pary też dostaje informację)
+create or replace function private.on_session_push()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  n jsonb := new.data;
+  o jsonb := case when tg_op = 'UPDATE' then old.data else '{}'::jsonb end;
+  who text := private.client_name(new.client_id);
+  pair text := case when jsonb_array_length(coalesce(new.data -> 'partnerIds', '[]'::jsonb)) > 0 then ' (w parze)' else '' end;
+  w record;
+  gone text;
+begin
+  -- przeszłe sesje (rozliczanie, poprawki) bez powiadomień
+  if new.client_id is null or (n ->> 'start')::timestamp < (now() at time zone 'Europe/Warsaw') - interval '2 hours' then
+    return null;
+  end if;
+  if tg_op = 'INSERT' then
+    if n ->> 'status' = 'requested' then
+      perform private.notify(new.trainer_id, 'Prośba o termin', who || pair || ': ' || private.fmt_pl(n ->> 'start'), '/panel/#kalendarz', 'req-' || new.id);
+    elsif n ->> 'status' = 'confirmed' and n ->> 'seriesId' is null then
+      perform private.notify_people(new.client_id, n, 'Nowa sesja z trenerem', private.fmt_pl(n ->> 'start'), 'ses-' || new.id);
+    end if;
+    return null;
+  end if;
+
+  -- zmiana statusu
+  if o ->> 'status' is distinct from n ->> 'status' then
+    if o ->> 'status' = 'requested' and n ->> 'status' = 'confirmed' then
+      perform private.notify_people(new.client_id, n, 'Termin potwierdzony', private.fmt_pl(n ->> 'start'), 'ses-' || new.id);
+    elsif n ->> 'status' = 'cancelled' then
+      if n ->> 'cancelledBy' = 'client' then
+        -- kto odwołał (sesja w parze odwołana przez drugą osobę dla obojga)
+        if n ->> 'cancelledById' is not null then
+          who := coalesce(private.client_name(n ->> 'cancelledById'), who);
+        end if;
+        perform private.notify(new.trainer_id, 'Odwołanie: ' || who || pair,
+          private.fmt_pl(n ->> 'start') || case when (n ->> 'lateCancel')::boolean then ' · po terminie, płatne' else ' · bezpłatnie' end,
+          '/panel/#pulpit', 'ses-' || new.id);
+        if pair <> '' then
+          -- druga osoba z pary (ta, która nie odwoływała) wie, że sesji nie będzie
+          perform private.notify_people(new.client_id, n, 'Sesja w parze odwołana',
+            who || ' odwołał(a) wspólną sesję ' || private.fmt_pl(n ->> 'start') || '.', 'ses-' || new.id);
+        end if;
+      elsif coalesce((n ->> 'rejected')::boolean, false) then
+        perform private.notify_people(new.client_id, n, 'Prośba o termin nieprzyjęta', private.fmt_pl(n ->> 'start') || ' – wybierz inną godzinę w aplikacji', 'ses-' || new.id);
+      else
+        perform private.notify_people(new.client_id, n, 'Trener odwołał sesję', private.fmt_pl(n ->> 'start'), 'ses-' || new.id);
+      end if;
+      -- zwolniona godzina: osoby z listy oczekujących u tego trenera
+      if o ->> 'status' = 'confirmed' or o ->> 'status' = 'requested' then
+        for w in select wl.client_id from public.waitlist wl where wl.trainer_id = new.trainer_id and wl.data ->> 'start' = n ->> 'start' loop
+          perform private.notify_people(w.client_id, '{}'::jsonb, 'Zwolnił się termin', private.fmt_pl(n ->> 'start') || ' – zarezerwuj w aplikacji', 'wait-' || (n ->> 'start'));
+        end loop;
+      end if;
+    end if;
+    return null;
+  end if;
+
+  -- przeniesienie potwierdzonej sesji
+  if n ->> 'status' = 'confirmed' and o ->> 'start' is distinct from n ->> 'start' then
+    perform private.notify_people(new.client_id, n, 'Zmiana terminu', private.fmt_pl(o ->> 'start') || ' → ' || private.fmt_pl(n ->> 'start'), 'ses-' || new.id);
+    return null;
+  end if;
+
+  -- sesja w parze: jedna osoba zrezygnowała (zmienia to tylko ona; trener zaznacza nieobecność sam)
+  if jsonb_array_length(coalesce(n -> 'absentIds', '[]'::jsonb)) > jsonb_array_length(coalesce(o -> 'absentIds', '[]'::jsonb))
+     and auth.uid() is distinct from new.trainer_id then
+    for gone in select x from jsonb_array_elements_text(n -> 'absentIds') x where not coalesce(o -> 'absentIds', '[]'::jsonb) ? x loop
+      perform private.notify(new.trainer_id, private.client_name(gone) || ' nie przyjdzie',
+        'Sesja w parze: ' || private.fmt_pl(n ->> 'start')
+          || case when coalesce(n -> 'lateCancelIds', '[]'::jsonb) ? gone then ' · po terminie, płatne' else ' · bezpłatnie' end
+          || ' – trening z drugą osobą zostaje',
+        '/panel/#pulpit', 'ses-' || new.id);
+      -- druga osoba z pary (obecna) wie, że trenuje sama
+      perform private.notify_people(new.client_id, n, 'Druga osoba nie przyjdzie',
+        private.client_name(gone) || ' nie przyjdzie na wspólną sesję ' || private.fmt_pl(n ->> 'start') || '. Trening odbędzie się z Tobą.',
+        'ses-' || new.id);
+    end loop;
+  end if;
+  return null;
+exception when others then
+  raise warning 'powiadomienie (sesja %): %', new.id, sqlerrm;
+  return null;
+end $$;
+drop trigger if exists zz_push on public.sessions;
+create trigger zz_push after insert or update on public.sessions for each row execute function private.on_session_push();
+
+
+-- ===================== 20261128000026_formy_platnosci.sql =====================
+-- MOVEYOU · formy płatności w ustawieniach trenera i dane do faktury. Uruchom po migracji 25. Można uruchamiać ponownie.
+--
+-- trainer_settings.data.payMethods: ["cash", "transfer", "invoice"] (Przelewy24 – wkrótce). Brak = gotówka i BLIK / przelew.
+-- request_package(…, p_invoice): klient wybiera tylko włączoną formę; przy fakturze podaje dane nabywcy
+-- (nazwa, NIP opcjonalnie, adres, e-mail), zapisywane w purchase.invoice zamówionego pakietu.
+
+drop function if exists public.request_package(text, text, text);
+create or replace function public.request_package(p_id text, p_offer_id text, p_method text, p_invoice jsonb default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  me record;
+  offer jsonb;
+  methods jsonb;
+  inv jsonb := null;
+  now_ms bigint := (extract(epoch from now()) * 1000)::bigint;
+  today text := to_char(now() at time zone 'Europe/Warsaw', 'YYYY-MM-DD');
+begin
+  select c.id, c.trainer_id into me from private.current_client() c;
+  if me.id is null then
+    raise exception 'Konto nie jest połączone z trenerem';
+  end if;
+  select coalesce(s.data -> 'payMethods', '["cash", "transfer"]'::jsonb) into methods from public.trainer_settings s where s.trainer_id = me.trainer_id;
+  methods := coalesce(methods, '["cash", "transfer"]'::jsonb);
+  if not (case p_method
+            when 'onsite' then methods ? 'cash'
+            when 'transfer' then methods ? 'transfer'
+            when 'blik' then methods ? 'transfer'
+            when 'invoice' then methods ? 'invoice'
+            else false end) then
+    raise exception 'Ta forma płatności nie jest dostępna';
+  end if;
+  if p_method = 'invoice' then
+    inv := jsonb_build_object(
+      'name', left(btrim(coalesce(p_invoice ->> 'name', '')), 200),
+      'nip', left(regexp_replace(coalesce(p_invoice ->> 'nip', ''), '[^0-9]', '', 'g'), 10),
+      'street', left(btrim(coalesce(p_invoice ->> 'street', '')), 200),
+      'postal', left(btrim(coalesce(p_invoice ->> 'postal', '')), 6),
+      'city', left(btrim(coalesce(p_invoice ->> 'city', '')), 100),
+      'email', left(btrim(coalesce(p_invoice ->> 'email', '')), 200));
+    if inv ->> 'name' = '' or inv ->> 'street' = '' or inv ->> 'city' = '' or inv ->> 'postal' !~ '^\d{2}-\d{3}$' then
+      raise exception 'Uzupełnij dane do faktury: nazwę, ulicę, kod pocztowy (00-000) i miasto';
+    end if;
+    if inv ->> 'nip' <> '' and length(inv ->> 'nip') <> 10 then
+      raise exception 'Nieprawidłowy NIP (10 cyfr)';
+    end if;
+  end if;
+  select o into offer
+    from public.trainer_settings s, jsonb_array_elements(coalesce(s.data -> 'offers', '[]'::jsonb)) o
+   where s.trainer_id = me.trainer_id and o ->> 'id' = p_offer_id
+   limit 1;
+  if offer is null then
+    raise exception 'Tego pakietu nie ma już w cenniku';
+  end if;
+  if (select count(*) from public.packages p where p.client_id = me.id and p.data ->> 'status' = 'pending') >= 3 then
+    raise exception 'Masz już zamówienia czekające na potwierdzenie. Poczekaj na trenera albo anuluj jedno z nich.';
+  end if;
+  insert into public.packages (id, trainer_id, client_id, data)
+  values (
+    p_id, me.trainer_id, me.id,
+    jsonb_build_object(
+      'id', p_id, 'clientId', me.id,
+      'name', offer ->> 'name', 'sessions', (offer ->> 'sessions')::int, 'kind', coalesce(offer ->> 'kind', '1:1'),
+      'price', (offer ->> 'price')::numeric, 'validDays', offer -> 'validDays',
+      'purchasedAt', today, 'validUntil', null, 'paid', false, 'paidAt', null, 'note', '',
+      'status', 'pending', 'createdAt', now_ms,
+      'purchase', jsonb_build_object('method', p_method, 'requestedAt', now_ms, 'by', 'client', 'offerId', p_offer_id)
+                  || case when inv is not null then jsonb_build_object('invoice', inv) else '{}'::jsonb end
+    )
+  );
+end $$;
+revoke all on function public.request_package(text, text, text, jsonb) from public, anon;
+grant execute on function public.request_package(text, text, text, jsonb) to authenticated;
+
+
+-- ===================== 20261128000027_trening_na_zywo.sql =====================
+-- MOVEYOU · trening na żywo: podopieczny i trener prowadzą ten sam trening jednocześnie. Uruchom po migracji 26.
+-- Można uruchamiać ponownie.
+--
+-- Scenariusz: podopieczny zaczyna trening w aplikacji, trener przychodzi, otwiera tryb sesji w panelu i kontynuuje.
+-- Serie zapisują obie strony; każda strona co kilka sekund pobiera stan i widzi serie drugiej.
+-- live_workouts: jeden trening w toku na klienta (data: logId, programId, trainingId, week, startedAt, sets, finished).
+-- live_put scala serie po (itemId, n): przy tej samej serii wygrywa nowsza zmiana (pole „at”, ms).
+-- live_end oznacza koniec (kto i id zapisanego treningu); druga strona dowiaduje się o tym przy następnym odczycie.
+
+create table if not exists public.live_workouts (
+  client_id text primary key references public.clients (id) on delete cascade,
+  trainer_id uuid not null references auth.users (id) on delete cascade,
+  data jsonb not null check (octet_length(data::text) < 200000),
+  updated_at timestamptz not null default now()
+);
+alter table public.live_workouts enable row level security;
+-- bez reguł: tylko przez funkcje poniżej
+revoke all on table public.live_workouts from anon, authenticated;
+
+/** Czy zalogowana osoba może prowadzić trening tego klienta (jego trener albo on sam). */
+create or replace function private.live_allowed(p_client text)
+returns uuid language sql stable security definer set search_path = public as $$
+  select c.trainer_id from public.clients c
+   where c.id = p_client
+     and ((c.trainer_id = auth.uid() and public.is_trainer()) or c.id in (select private.my_client_ids()))
+$$;
+revoke all on function private.live_allowed(text) from public;
+
+/**
+ * Scalenie serii: unia po (itemId, n); przy tej samej serii nowsza zmiana („at”).
+ * Cofnięta seria to wpis z removed = true (zostaje w stanie, żeby starsza kopia z drugiej strony jej nie przywróciła).
+ */
+create or replace function private.live_merge(a jsonb, b jsonb)
+returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(x.s order by x.s ->> 'itemId', (x.s ->> 'n')::int), '[]'::jsonb)
+    from (
+      select distinct on (s ->> 'itemId', (s ->> 'n')::int) s
+        from (select jsonb_array_elements(coalesce(a, '[]'::jsonb)) s union all select jsonb_array_elements(coalesce(b, '[]'::jsonb))) all_sets
+       order by s ->> 'itemId', (s ->> 'n')::int, coalesce((s ->> 'at')::bigint, 0) desc
+    ) x
+$$;
+
+create or replace function public.live_get(p_client text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  r record;
+begin
+  if private.live_allowed(p_client) is null then
+    raise exception 'Brak dostępu do tego treningu';
+  end if;
+  select l.data, l.updated_at into r from public.live_workouts l where l.client_id = p_client;
+  -- stary, nieskończony trening (ponad 12 h) nie jest już „na żywo”
+  if r.data is null or r.updated_at < now() - interval '12 hours' then
+    return null;
+  end if;
+  return r.data;
+end $$;
+
+/**
+ * Zapis stanu (serie, plan, tydzień). Nowy trening (inne logId, poprzedni zakończony albo przeterminowany) zastępuje stary;
+ * ten sam trening – serie scalane z zapisanymi. Zwraca stan po scaleniu.
+ */
+create or replace function public.live_put(p_client text, p_data jsonb, p_by text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  t uuid := private.live_allowed(p_client);
+  cur record;
+  now_ms bigint := (extract(epoch from now()) * 1000)::bigint;
+  merged jsonb;
+begin
+  if t is null then
+    raise exception 'Brak dostępu do tego treningu';
+  end if;
+  if p_by not in ('client', 'trainer') or coalesce(p_data ->> 'logId', '') = '' or jsonb_typeof(p_data -> 'sets') <> 'array' then
+    raise exception 'Nieprawidłowe dane treningu';
+  end if;
+  select l.data, l.updated_at into cur from public.live_workouts l where l.client_id = p_client for update;
+  if cur.data is null or cur.data ->> 'logId' is distinct from p_data ->> 'logId' then
+    -- trwa inny trening tego klienta (zaczęty przez drugą stronę): nie nadpisujemy go, wywołujący do niego dołącza
+    if cur.data is not null and cur.data -> 'finished' is null and cur.updated_at > now() - interval '12 hours' then
+      return cur.data;
+    end if;
+    merged := jsonb_build_object(
+      'logId', p_data ->> 'logId', 'clientId', p_client, 'programId', p_data ->> 'programId', 'trainingId', p_data ->> 'trainingId',
+      'week', coalesce((p_data ->> 'week')::int, 1), 'startedAt', coalesce((p_data ->> 'startedAt')::bigint, now_ms),
+      'startedBy', p_by, 'sets', private.live_merge('[]'::jsonb, p_data -> 'sets'), 'updatedAt', now_ms, 'updatedBy', p_by);
+    insert into public.live_workouts (client_id, trainer_id, data, updated_at) values (p_client, t, merged, now())
+    on conflict (client_id) do update set trainer_id = excluded.trainer_id, data = excluded.data, updated_at = now();
+    return merged;
+  end if;
+  if cur.data -> 'finished' is not null then
+    return cur.data;
+  end if;
+  merged := cur.data || jsonb_build_object(
+    'trainingId', coalesce(p_data ->> 'trainingId', cur.data ->> 'trainingId'),
+    'week', coalesce((p_data ->> 'week')::int, (cur.data ->> 'week')::int),
+    'sets', private.live_merge(cur.data -> 'sets', p_data -> 'sets'),
+    'updatedAt', now_ms, 'updatedBy', p_by)
+    || case when p_by = 'trainer' then jsonb_build_object('trainerJoinedAt', coalesce(cur.data -> 'trainerJoinedAt', to_jsonb(now_ms))) else '{}'::jsonb end;
+  update public.live_workouts set data = merged, updated_at = now() where client_id = p_client;
+  return merged;
+end $$;
+
+/** Koniec treningu: kto zakończył, id treningu i czy został zapisany (saved = false: przerwany bez zapisu). */
+create or replace function public.live_end(p_client text, p_log_id text, p_by text, p_saved boolean default true)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if private.live_allowed(p_client) is null then
+    raise exception 'Brak dostępu do tego treningu';
+  end if;
+  update public.live_workouts
+     set data = data || jsonb_build_object('finished', jsonb_build_object('by', p_by, 'at', (extract(epoch from now()) * 1000)::bigint, 'logId', p_log_id, 'saved', coalesce(p_saved, true))),
+         updated_at = now()
+   where client_id = p_client and data ->> 'logId' = p_log_id and data -> 'finished' is null;
+end $$;
+
+revoke all on function public.live_get(text) from public, anon;
+revoke all on function public.live_put(text, jsonb, text) from public, anon;
+revoke all on function public.live_end(text, text, text, boolean) from public, anon;
+grant execute on function public.live_get(text) to authenticated;
+grant execute on function public.live_put(text, jsonb, text) to authenticated;
+grant execute on function public.live_end(text, text, text, boolean) to authenticated;
+
 -- ===================== Lista trenerów =====================
 -- Zamień adresy na swoje i uruchom (możesz też osobno, w dowolnym momencie):
 -- insert into public.trainers (email, name) values

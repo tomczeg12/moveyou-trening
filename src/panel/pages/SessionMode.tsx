@@ -7,11 +7,15 @@ import { presentPeople } from "../../shared/domain/packages";
 import { go, href } from "../router";
 import { Empty } from "../components/ui";
 import { QUICK_REPLIES, appendReply } from "../quickReplies";
+import { liveEnd, liveGet, livePut } from "../../shared/live";
+import { liveSets, mergeSets, type LiveWorkout } from "../../shared/domain/live";
 
 interface Row {
   kg: string;
   reps: string;
   done: boolean;
+  /** Trening na żywo: kiedy zmieniono serię (ms) – przy tej samej serii wygrywa nowsza zmiana. */
+  at?: number;
 }
 /** Szkic jednej osoby: plan, tydzień, bieżące ćwiczenie, serie i komentarz. */
 interface PersonDraft {
@@ -20,6 +24,8 @@ interface PersonDraft {
   idx: number;
   rows: Record<string, Row[]>;
   comment: string;
+  /** Trening na żywo: id wspólnego treningu (z aplikacji podopiecznego albo zaczętego tutaj). */
+  logId?: string;
 }
 interface Draft {
   startedAt: number;
@@ -102,6 +108,42 @@ export function SessionMode({ id }: { id: string }) {
       /* ignoruj */
     }
   }, [draft, id]);
+  // ---------- trening na żywo: serie z aplikacji podopiecznego i z panelu w jednym treningu ----------
+  const [live, setLive] = useState<Record<string, LiveWorkout>>({});
+  const applyRef = useRef<(cid: string, w: LiveWorkout, first: boolean) => void>(() => undefined);
+  const payloadRef = useRef<() => { cid: string; body: Parameters<typeof livePut>[1] }[]>(() => []);
+  const pushedRef = useRef<Record<string, string>>({});
+  const idsKey = ids.join(",");
+  useEffect(() => {
+    let stop = false;
+    let first = true;
+    const tick = async () => {
+      for (const cid of idsKey ? idsKey.split(",") : []) {
+        const w = await liveGet(cid);
+        if (stop) return;
+        if (w) applyRef.current(cid, w, first);
+      }
+      first = false;
+    };
+    void tick();
+    const t = setInterval(() => document.visibilityState === "visible" && void tick(), 4000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [idsKey]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const { cid, body } of payloadRef.current()) {
+        const key = JSON.stringify(body);
+        if (pushedRef.current[cid] === key) continue;
+        pushedRef.current[cid] = key;
+        void livePut(cid, body, "trainer").then((w) => w && applyRef.current(cid, w, false));
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [draft]);
+
   const buzzed = useRef(false);
   useEffect(() => {
     if (!rest) return;
@@ -190,7 +232,18 @@ export function SessionMode({ id }: { id: string }) {
       return { kg: fmtKg(sg.kg), reps: String(sg.reps), done: false };
     });
   const rowsFor = (v: View, it: PlanItem): Row[] => v.d?.rows[it.id] ?? suggested(v, it);
-  const setRows = (v: View, it: PlanItem, rows: Row[]) => upd(v.client.id, (d) => ({ ...d, rows: { ...d.rows, [it.id]: rows } }));
+  /** Zmiana serii; zapisana albo cofnięta seria dostaje znacznik czasu (trening na żywo: nowsza zmiana wygrywa). */
+  const setRows = (v: View, it: PlanItem, rows: Row[]) =>
+    upd(v.client.id, (d) => {
+      const old = d.rows[it.id] ?? [];
+      const now = Date.now();
+      const stamped = rows.map((r, i) => {
+        const o = old[i];
+        if (o && o.kg === r.kg && o.reps === r.reps && o.done === r.done) return { ...r, at: o.at };
+        return r.done || o?.done ? { ...r, at: now } : r;
+      });
+      return { ...d, rows: { ...d.rows, [it.id]: stamped } };
+    });
   const doneOf = (v: View, it: PlanItem | undefined) => (it && v.d ? (v.d.rows[it.id] ?? []).filter((r) => r.done).length : 0);
 
   /** Postęp ćwiczenia na pasku (wszystkie osoby razem). */
@@ -217,15 +270,90 @@ export function SessionMode({ id }: { id: string }) {
     return { ...v, planned: v.items.reduce((n, it) => n + it.sets, 0), sets };
   });
 
+  /** Serie z wierszy (tylko te, które ktoś zapisał albo cofnął). */
+  const setsOf = (v: View): LoggedSet[] =>
+    v.d
+      ? v.items.flatMap((it) =>
+          (v.d!.rows[it.id] ?? [])
+            .map((r, i): LoggedSet | null =>
+              r.at || r.done
+                ? { itemId: it.id, exerciseId: it.exerciseId, n: i + 1, kg: Math.max(0, num(r.kg)), reps: Math.round(num(r.reps)), rir: null, at: r.at ?? 1, ...(r.done ? {} : { removed: true }) }
+                : null,
+            )
+            .filter((x): x is LoggedSet => !!x),
+        )
+      : [];
+  payloadRef.current = () =>
+    views
+      .filter((v) => v.program && v.training && v.d && (v.d.logId || setsOf(v).length))
+      .map((v) => ({
+        cid: v.client.id,
+        body: { logId: v.d!.logId ?? `${draft.startedAt.toString(36)}-${v.client.id}`, programId: v.program!.id, trainingId: v.training!.id, week: v.d!.week, startedAt: draft.startedAt, sets: setsOf(v) },
+      }));
+  applyRef.current = (cid, w, first) => {
+    setLive((l) => (JSON.stringify(l[cid]) === JSON.stringify(w) ? l : { ...l, [cid]: w }));
+    if (w.finished) return;
+    const v = views.find((x) => x.client.id === cid);
+    if (!v?.program) return;
+    setDraft((dr) => {
+      if (!dr) return dr;
+      const base = dr.people[cid] ?? fresh(cid);
+      if (!base) return dr;
+      const joining = base.logId !== w.logId;
+      const sameTraining = base.trainingId === w.trainingId && base.week === w.week;
+      let d: PersonDraft = joining ? { ...base, logId: w.logId, trainingId: w.trainingId, week: w.week, rows: sameTraining ? base.rows : {} } : base;
+      const tr = v.program!.trainings.find((t) => t.id === d.trainingId);
+      const items = tr ? itemsForWeek(tr, d.week) : [];
+      const rows = { ...d.rows };
+      let changed = joining;
+      for (const st of w.sets) {
+        const it = items.find((x) => x.id === st.itemId);
+        if (!it) continue;
+        const list = [...(rows[it.id] ?? suggested({ ...v, d, training: tr, items }, it))];
+        while (list.length < st.n) list.push({ kg: fmtKg(st.kg), reps: String(st.reps), done: false });
+        const cur = list[st.n - 1];
+        if ((st.at ?? 0) > (cur.at ?? 0) && (cur.done !== !st.removed || num(cur.kg) !== st.kg || num(cur.reps) !== st.reps)) {
+          list[st.n - 1] = { kg: fmtKg(st.kg), reps: String(st.reps), done: !st.removed, at: st.at };
+          rows[it.id] = list;
+          changed = true;
+        } else if ((st.at ?? 0) > (cur.at ?? 0)) {
+          list[st.n - 1] = { ...cur, at: st.at };
+          rows[it.id] = list;
+        }
+      }
+      if (!changed) return dr;
+      d = { ...d, rows };
+      // pierwsze otwarcie przy treningu z aplikacji: ćwiczenie, na którym jest podopieczny
+      if (first && joining) {
+        const at = items.findIndex((it) => (rows[it.id] ?? []).filter((r) => r.done).length < it.sets);
+        d = { ...d, idx: Math.max(0, at) };
+      }
+      return { ...dr, people: { ...dr.people, [cid]: d } };
+    });
+  };
+  const liveFrom = views.filter((v) => live[v.client.id] && !live[v.client.id].finished && (live[v.client.id].startedBy === "client" || live[v.client.id].updatedBy === "client"));
+  const doneInApp = views.filter((v) => live[v.client.id]?.finished?.by === "client" && live[v.client.id]?.finished?.saved && live[v.client.id]?.logId === v.d?.logId);
+
   async function finish() {
     if (!draft) return;
-    const toSave = summary.filter((x) => x.program && x.training && x.d && x.sets.length);
+    // trening na żywo: ostatnie serie z aplikacji (mogły dojść przed chwilą, przed kolejnym odczytem)
+    const withLive = await Promise.all(
+      summary.map(async (x) => {
+        if (!x.d?.logId) return x;
+        const w = await liveGet(x.client.id);
+        if (!w || w.logId !== x.d.logId) return x;
+        const sets = liveSets(mergeSets(setsOf(x), w.sets)).filter((st) => st.reps > 0 && x.items.some((it) => it.id === st.itemId));
+        return { ...x, sets: sets.map(({ at: _at, removed: _r, ...st }) => st) };
+      }),
+    );
+    const toSave = withLive.filter((x) => x.program && x.training && x.d && x.sets.length);
     if (!toSave.length) return s.toast("Zapisz co najmniej jedną serię", "error");
     const saved: WorkoutLog[] = [];
     let prCount = 0;
     for (const x of toSave) {
       const log: WorkoutLog = {
-        id: uid(),
+        // trening na żywo: to samo id co w aplikacji podopiecznego (jeden wpis, nie dwa)
+        id: x.d!.logId ?? uid(),
         clientId: x.client.id,
         programId: x.program!.id,
         trainingId: x.training!.id,
@@ -238,6 +366,7 @@ export function SessionMode({ id }: { id: string }) {
         source: "trainer",
       };
       await s.saveLog(log);
+      if (x.d!.logId) await liveEnd(x.client.id, log.id, "trainer", true);
       saved.push(log);
       prCount += prsInLog(log, [...x.logs, log]).length;
     }
@@ -276,6 +405,22 @@ export function SessionMode({ id }: { id: string }) {
           Zakończ
         </button>
       </header>
+
+      {liveFrom.length > 0 && (
+        <div className="ss-live" role="status">
+          <i aria-hidden />
+          <span>
+            <b>Na żywo z aplikacją:</b> {liveFrom.map((v) => v.client.name.split(" ")[0]).join(" i ")} {liveFrom.length > 1 ? "trenują" : "trenuje"} w aplikacji – serie z telefonu pojawiają się tutaj same, a Twoje od razu widać w aplikacji.
+          </span>
+        </div>
+      )}
+      {doneInApp.length > 0 && (
+        <div className="ss-live done" role="status">
+          <span>
+            <b>{doneInApp.map((v) => v.client.name.split(" ")[0]).join(" i ")}</b> {doneInApp.length > 1 ? "zakończyli" : "zakończył(a)"} trening w aplikacji – jest zapisany. „Zakończ” tutaj doda Twój komentarz i poprawki do tego samego treningu.
+          </span>
+        </div>
+      )}
 
       <div className="ss-plan">
         <span className="muted small">{planLine}</span>

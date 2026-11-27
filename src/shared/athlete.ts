@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { activeProgram, logsFor, uid } from "./domain/plan";
 import { canCancel, defaultAvailability, freeSlots } from "./domain/calendar";
 import { isMember, sessionPeople } from "./domain/packages";
-import type { Availability, Exercise, Id, Package, Program, PayMethod, Session, SessionSeries, WaitEntry, WorkoutLog } from "./domain/types";
+import type { Availability, Exercise, Id, InvoiceData, Package, Program, PayMethod, Session, SessionSeries, WaitEntry, WorkoutLog } from "./domain/types";
+import { allowedMethod, emptyInvoice, invoiceError } from "./domain/payment";
 import { toLocal, toMs } from "./domain/calendar";
 import { createLocalRepo } from "./local";
 import type { Intake } from "./domain/intake";
@@ -61,9 +62,9 @@ export interface AthleteBackend {
   requestSession(start: string, durationMin: number, note: string): Promise<void>;
   /**
    * Odwołanie sesji przez klienta: ponad cancelHours przed za darmo, później płatne (jak nieobecność).
-   * Sesja w parze: osoba odwołuje tylko siebie.
+   * Sesja w parze: domyślnie osoba odwołuje tylko siebie; both = odwołanie całej sesji (dla obojga).
    */
-  cancelSession(id: Id): Promise<void>;
+  cancelSession(id: Id, both?: boolean): Promise<void>;
   /** Prośba o stały termin (co tydzień ten dzień i godzina); trener potwierdza w panelu. */
   requestSeries(weekday: number, time: string, durationMin: number, note: string): Promise<void>;
   /** Zakończenie własnego stałego terminu (albo wycofanie prośby). */
@@ -72,7 +73,8 @@ export interface AthleteBackend {
   joinWaitlist(start: string, durationMin: number): Promise<void>;
   leaveWaitlist(id: Id): Promise<void>;
   /** Zakup pakietu z cennika trenera: zamówienie czeka na potwierdzenie wpłaty przez trenera. */
-  requestPackage(offerId: Id, method: PayMethod): Promise<void>;
+  /** Zamówienie pakietu; faktura: dane nabywcy. */
+  requestPackage(offerId: Id, method: PayMethod, invoice?: InvoiceData): Promise<void>;
   cancelPackageRequest(id: Id): Promise<void>;
   /** Przełączenie na inny profil tego samego konta (inny trener). */
   chooseProfile?(id: Id): Promise<void>;
@@ -166,7 +168,7 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
       const session: Session = { id: uid(), clientId: client.id, start, durationMin, kind: "1:1", status: "requested", note: note.trim(), createdBy: "client", updatedAt: Date.now() };
       await repo.save("sessions", session);
     },
-    async cancelSession(id) {
+    async cancelSession(id, both = false) {
       const s = await repo.loadAll();
       const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
       const x = s.sessions.find((q) => q.id === id);
@@ -177,6 +179,10 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
       const late = x.status !== "requested" && !canCancel(x, Date.now(), av.cancelHours);
       const now = Date.now();
       const people = sessionPeople(x);
+      if (people.length > 1 && x.status !== "requested" && both) {
+        await repo.save("sessions", { ...x, status: "cancelled", cancelledBy: "client", cancelledById: me, cancelledAt: now, lateCancel: late, updatedAt: now });
+        return;
+      }
       if (people.length > 1 && x.status !== "requested") {
         const absent = [...new Set([...(x.absentIds ?? []), me])];
         const lateIds = late ? [...new Set([...(x.lateCancelIds ?? []), me])] : x.lateCancelIds;
@@ -205,19 +211,23 @@ export function createDemoAthlete(): AthleteBackend & { clients(): Promise<{ id:
     async leaveWaitlist(id) {
       await repo.remove("waitlist", id);
     },
-    async requestPackage(offerId, method) {
+    async requestPackage(offerId, method, invoice) {
       const s = await repo.loadAll();
       const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
       const me = picked() ?? s.clients.find((c) => c.status === "active" && activeProgram(s.programs, c.id))?.id;
       const o = (av.offers ?? []).find((x) => x.id === offerId);
       if (!me) throw new Error("Brak klienta");
       if (!o) throw new Error("Tego pakietu nie ma już w cenniku");
-      if (method === "p24") throw new Error("Ta forma płatności nie jest jeszcze dostępna");
+      if (!allowedMethod(av, method)) throw new Error("Ta forma płatności nie jest dostępna");
+      if (method === "invoice") {
+        const bad = invoiceError(invoice ?? emptyInvoice());
+        if (bad) throw new Error(bad);
+      }
       const now = Date.now();
       await repo.save("packages", {
         id: uid(), clientId: me, name: o.name, sessions: o.sessions, kind: o.kind, price: o.price, validDays: o.validDays,
         purchasedAt: toLocal(now).slice(0, 10), validUntil: null, paid: false, paidAt: null, note: "", status: "pending", createdAt: now,
-        purchase: { method, requestedAt: now, by: "client", offerId },
+        purchase: { method, requestedAt: now, by: "client", offerId, ...(method === "invoice" && invoice ? { invoice } : {}) },
       } satisfies Package);
     },
     async cancelPackageRequest(id) {
@@ -328,8 +338,8 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const { error } = await sb.rpc("request_session", { p_id: uid(), p_start: start, p_duration: durationMin, p_note: note.trim() });
       if (error) throw new Error(error.message);
     },
-    async cancelSession(id) {
-      const { error } = await sb.rpc("cancel_my_session", { p_id: id });
+    async cancelSession(id, both = false) {
+      const { error } = await sb.rpc("cancel_my_session", { p_id: id, p_both: both });
       if (error) throw new Error(error.message);
     },
     async requestSeries(weekday, time, durationMin, note) {
@@ -348,8 +358,8 @@ export function createCloudAthlete(sb: SupabaseClient, email: string): AthleteBa
       const { error } = await sb.from("waitlist").delete().eq("id", id);
       if (error) throw new Error(error.message);
     },
-    async requestPackage(offerId, method) {
-      const { error } = await sb.rpc("request_package", { p_id: uid(), p_offer_id: offerId, p_method: method });
+    async requestPackage(offerId, method, invoice) {
+      const { error } = await sb.rpc("request_package", { p_id: uid(), p_offer_id: offerId, p_method: method, p_invoice: method === "invoice" ? (invoice ?? null) : null });
       if (error) throw new Error(error.message);
     },
     async cancelPackageRequest(id) {

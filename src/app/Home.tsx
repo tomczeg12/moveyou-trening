@@ -55,6 +55,31 @@ export function Home() {
 
   return (
     <div className="home">
+        {!act && app.liveNote && (
+          <div className="live-offer done" role="status">
+            <span>
+              <b>{app.liveNote}</b>
+            </span>
+            <button className="btn ghost small" onClick={app.clearLiveNote}>
+              OK
+            </button>
+          </div>
+        )}
+        {!act && app.liveOffer && (
+          <div className="live-offer" role="status">
+            <span>
+              <b>
+                <i aria-hidden /> Trener prowadzi Twój trening
+              </b>
+              <small>
+                {program.trainings.find((t) => t.id === app.liveOffer!.trainingId)?.name.split("·")[0].trim() ?? "Trening"} · tydzień {app.liveOffer.week} · zapisane serie: {app.liveOffer.sets.filter((x) => !x.removed).length}
+              </small>
+            </span>
+            <button className="btn primary block" onClick={app.joinLive}>
+              Dołącz do treningu
+            </button>
+          </div>
+        )}
       <div className="hero h-side">
         <div className="eyebrow">{notStarted ? "Plan startuje" : "Tydzień planu"}</div>
         <div className="weekrow">

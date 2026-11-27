@@ -735,3 +735,17 @@ s.gone { text-decoration: line-through; text-decoration-thickness: 2px; opacity:
 .gsync-status.bad { box-shadow: inset 2px 0 0 var(--danger); }
 .gsync-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--mist); }
 .gsync-ok { color: var(--accent); }
+
+/* formy płatności w ustawieniach */
+.pay-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.pay-option { align-items: flex-start; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.pay-option span { display: grid; gap: 2px; }
+.pay-option.soon { opacity: .55; }
+.invoice-data { display: block; margin: 4px 0 0; padding: 8px 10px; background: var(--surface-2); font-size: 12.5px; color: var(--mist); overflow-wrap: anywhere; }
+
+/* trening na żywo z aplikacją podopiecznego */
+.ss-live { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; font-size: 13px; background: rgba(200, 242, 124, 0.07); border: 1px solid rgba(200, 242, 124, 0.35); }
+.ss-live.done { background: var(--surface-2); border-color: var(--line); }
+.ss-live i { flex: none; width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; background: #ff5a4e; animation: sslive 1.6s infinite; }
+@keyframes sslive { 0% { box-shadow: 0 0 0 0 rgba(255, 90, 78, 0.6); } 70% { box-shadow: 0 0 0 8px rgba(255, 90, 78, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 90, 78, 0); } }
+@media (prefers-reduced-motion: reduce) { .ss-live i { animation: none; } }

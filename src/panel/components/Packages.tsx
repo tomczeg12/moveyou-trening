@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { defaultAvailability, fmtSessionDate } from "../../shared/domain/calendar";
+import { invoiceText } from "../../shared/domain/payment";
 import { addDaysISO, clientRemaining, confirmPurchase, daysBetweenISO, currentPackage, isMember, packageMembers, payMethodLabel, defaultOffers, fmtZl, packageUsage, sesje, type PackageBalance, type Usage } from "../../shared/domain/packages";
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Client, Package, PackageKind } from "../../shared/domain/types";
@@ -359,6 +360,23 @@ export function PendingOrders({ clientId }: { clientId?: string }) {
             <span>
               {!clientId && <b>{name(p.clientId)} · </b>}
               {p.name} <span className="muted small">· {fmtZl(p.price)} · {payMethodLabel(p.purchase?.method)} · zamówiony {new Date(p.purchase?.requestedAt ?? p.createdAt).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}</span>
+              {p.purchase?.invoice && (
+                <span className="invoice-data">
+                  <b>Faktura:</b> {invoiceText(p.purchase.invoice)}{" "}
+                  <button
+                    type="button"
+                    className="link small"
+                    onClick={() =>
+                      void navigator.clipboard
+                        ?.writeText(invoiceText(p.purchase!.invoice!).replace(/ · /g, "\n"))
+                        .then(() => s.toast("Skopiowano dane do faktury"))
+                        .catch(() => undefined)
+                    }
+                  >
+                    Kopiuj
+                  </button>
+                </span>
+              )}
             </span>
             <span className="actions">
               <button className="btn small" onClick={() => void s.savePackage(confirmPurchase(p, todayISO())).then(() => s.toast(`Potwierdzono: ${p.name} – ${name(p.clientId)}`))}>

@@ -88,6 +88,10 @@ export interface LoggedSet {
   kg: number;
   reps: number;
   rir: number | null;
+  /** Trening na żywo: kiedy zapisano/poprawiono serię (ms) – przy tej samej serii wygrywa nowsza zmiana. */
+  at?: number;
+  /** Trening na żywo: seria cofnięta (wpis zostaje, żeby starsza kopia z drugiej strony jej nie przywróciła). */
+  removed?: boolean;
 }
 
 export interface WorkoutLog {
@@ -138,6 +142,8 @@ export interface Session {
   /** Kto odwołał i kiedy (powiadomienie dla drugiej strony). */
   cancelledBy?: "client" | "trainer";
   cancelledAt?: number;
+  /** Sesja w parze odwołana przez jedną z osób dla obojga: kto odwołał. */
+  cancelledById?: Id;
   /** Trener odrzucił prośbę klienta o ten termin (a nie odwołał potwierdzoną sesję). */
   rejected?: boolean;
   /** Kiedy trener potwierdził prośbę klienta (powiadomienie w aplikacji). */
@@ -150,10 +156,28 @@ export interface Session {
 }
 
 /** Forma płatności: przelew, BLIK, na miejscu (potwierdza trener) albo Przelewy24 (automatycznie, docelowo). */
-export type PayMethod = "transfer" | "blik" | "onsite" | "p24";
+export type PayMethod = "transfer" | "blik" | "onsite" | "invoice" | "p24";
+
+/** Formy płatności, które trener udostępnia klientom (ustawienia trenera). */
+export type PayOption = "cash" | "transfer" | "invoice" | "p24";
+
+/** Dane do faktury podane przez klienta przy zakupie pakietu. */
+export interface InvoiceData {
+  /** Nazwa firmy albo imię i nazwisko. */
+  name: string;
+  /** NIP (firma); puste = faktura dla osoby prywatnej. */
+  nip: string;
+  street: string;
+  postal: string;
+  city: string;
+  /** Adres e-mail do wysłania faktury. */
+  email: string;
+}
 
 export interface PackagePurchase {
   method: PayMethod;
+  /** Faktura: dane nabywcy. */
+  invoice?: InvoiceData;
   requestedAt: number;
   by: "client" | "trainer";
   offerId?: Id;
@@ -218,6 +242,8 @@ export interface Availability {
   selfBooking: boolean;
   /** Cennik pakietów do szybkiej sprzedaży. */
   offers?: PackageOffer[];
+  /** Formy płatności dostępne dla klientów przy zakupie pakietu; brak = gotówka i BLIK / przelew. */
+  payMethods?: PayOption[];
   /** Czy nieobecność (lub odwołanie po terminie) zużywa sesję z pakietu. Domyślnie tak. */
   noShowCounts?: boolean;
   /** Ulubione szablony (własne i z biblioteki), wyświetlane na górze listy planów. */

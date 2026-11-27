@@ -519,3 +519,24 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .sheet-card.cal-link p { margin: 0; }
 .cal-link-actions { display: grid; gap: 8px; }
 .cal-link-url { width: 100%; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* faktura: dane nabywcy przy zakupie pakietu */
+.invoice-form{display:grid;gap:10px;margin:4px 0}
+.inv-field{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+.inv-field .input{width:100%}
+.invoice-row{display:grid;grid-template-columns:7.5em 1fr;gap:10px}
+
+/* trening na żywo z trenerem */
+.live-pill{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;font-size:12.5px;color:var(--fg);background:rgba(200,242,124,.08);border:1px solid rgba(200,242,124,.35)}
+.live-pill i,.live-offer i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5a4e;box-shadow:0 0 0 0 rgba(255,90,78,.6);animation:livepulse 1.6s infinite;flex:none}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(255,90,78,.6)}70%{box-shadow:0 0 0 8px rgba(255,90,78,0)}100%{box-shadow:0 0 0 0 rgba(255,90,78,0)}}
+.live-offer{display:grid;gap:10px;margin:0 0 12px;padding:14px;border:1px solid rgba(200,242,124,.45);background:rgba(200,242,124,.06)}
+.live-offer span{display:grid;gap:4px}
+.live-offer small{color:var(--muted);font-size:12px}
+.live-offer.done{grid-template-columns:1fr auto;align-items:center;border-color:var(--line);background:transparent}
+@media (prefers-reduced-motion:reduce){.live-pill i,.live-offer i{animation:none}}
+.home>.live-offer{grid-column:1/-1}
+/* propozycja „Dołącz do treningu”: zawsze widoczna nad dolnym menu, niezależnie od przewinięcia */
+.live-offer:not(.done){position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:25;margin:0;background:#141a0c;box-shadow:0 10px 30px rgba(0,0,0,.55);max-width:560px;margin-inline:auto}
+html[data-layout="wide"] .live-offer:not(.done){bottom:20px}
+.live-offer b i{margin-right:6px;vertical-align:middle}

@@ -9,7 +9,9 @@ import { applyClientEdit, CONSENT_VERSION, type AthleteBackend, type AthleteData
 import { ConsentScreen } from "./Consent";
 import type { Intake } from "../shared/domain/intake";
 import { currentWeek, itemsForWeek, uid } from "../shared/domain/plan";
-import type { PayMethod } from "../shared/domain/types";
+import { isLive, liveSets, mergeSets, sameSets, type LiveWorkout } from "../shared/domain/live";
+import { liveEnd, liveGet, livePut } from "../shared/live";
+import type { InvoiceData, PayMethod } from "../shared/domain/types";
 import type { Exercise, PlanItem, Training, WorkoutLog } from "../shared/domain/types";
 import { audioInit, keepAwake, loadLocal, releaseAwake, saveLocal, type ActiveWorkout, type LocalState } from "./util";
 import { Home } from "./Home";
@@ -41,17 +43,24 @@ interface AppCtx {
   startWorkout(trainingId: string, week: number): void;
   finishWorkout(note: string): void;
   discardWorkout(): void;
+  /** Trening na żywo: trener prowadzi trening tego podopiecznego (można dołączyć) / trener dołączył do trwającego. */
+  liveOffer: LiveWorkout | null;
+  joinLive(): void;
+  liveTrainer: boolean;
+  /** Komunikat po treningu zakończonym przez trenera. */
+  liveNote: string;
+  clearLiveNote(): void;
   /** Otwiera edycję zakończonego treningu. */
   editLog(id: string): void;
   saveEdit(log: WorkoutLog): void;
   deleteLog(id: string): void;
   requestSession(start: string, durationMin: number, note: string): Promise<void>;
-  cancelSession(id: string): Promise<void>;
+  cancelSession(id: string, both?: boolean): Promise<void>;
   requestSeries(weekday: number, time: string, durationMin: number, note: string): Promise<void>;
   endSeries(id: string): Promise<void>;
   joinWaitlist(start: string, durationMin: number): Promise<void>;
   leaveWaitlist(id: string): Promise<void>;
-  requestPackage(offerId: string, method: PayMethod): Promise<void>;
+  requestPackage(offerId: string, method: PayMethod, invoice?: InvoiceData): Promise<void>;
   cancelPackageRequest(id: string): Promise<void>;
   chooseProfile(id: string): Promise<void>;
   submitIntake(intake: Intake): Promise<void>;
@@ -145,6 +154,76 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
 
   const data = load?.kind === "ok" ? load.data : null;
 
+  // ---------- trening na żywo (z trenerem w panelu) ----------
+  const clientId = data?.client.id;
+  const programId = data?.program?.id;
+  const [liveOffer, setLiveOffer] = useState<LiveWorkout | null>(null);
+  const [liveTrainer, setLiveTrainer] = useState(false);
+  const [liveNote, setLiveNote] = useState("");
+  const pushed = useRef("");
+  /** Stan z serwera: trener zakończył trening, dołączamy do treningu trenera albo dopisujemy jego serie. */
+  const applyLive = useCallback(
+    (w: LiveWorkout) => {
+      const a = localRef.current.active;
+      if (!a) return;
+      if (w.finished) {
+        if (w.logId === a.id && w.finished.by === "trainer" && w.finished.saved) {
+          update((s) => ({ ...s, active: null, rest: null }));
+          releaseAwake();
+          setLiveTrainer(false);
+          setLiveNote("Trener zakończył i zapisał ten trening. Znajdziesz go w Historii.");
+          setView("home");
+          void refresh();
+        }
+        return;
+      }
+      setLiveTrainer(!!w.trainerJoinedAt || w.startedBy === "trainer");
+      update((s) => {
+        const cur = s.active;
+        if (!cur) return s;
+        if (w.logId !== cur.id)
+          // trening zaczął wcześniej trener: dołączamy do niego (jego plan, tydzień i serie)
+          return { ...s, active: { ...cur, id: w.logId, programId: w.programId || cur.programId, trainingId: w.trainingId, week: w.week, startedAt: w.startedAt, sets: liveSets(mergeSets(cur.sets, w.sets)) } };
+        const sets = liveSets(mergeSets(cur.sets, w.sets));
+        if (sameSets(sets, cur.sets) && cur.trainingId === w.trainingId && cur.week === w.week) return s;
+        return { ...s, active: { ...cur, trainingId: w.trainingId, week: w.week, sets } };
+      });
+    },
+    [update, refresh],
+  );
+  // wysyłka po każdej serii
+  useEffect(() => {
+    const a = local.active;
+    if (!a || !clientId) return;
+    const payload = JSON.stringify([a.id, a.trainingId, a.week, a.sets]);
+    if (payload === pushed.current) return;
+    const t = setTimeout(() => {
+      pushed.current = payload;
+      void livePut(clientId, { logId: a.id, programId: a.programId, trainingId: a.trainingId, week: a.week, startedAt: a.startedAt, sets: a.sets }, "client").then((w) => w && applyLive(w));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [local.active, clientId, applyLive]);
+  // odczyt co 4 s w trakcie treningu, co 15 s na ekranie głównym (czy trener nie zaczął)
+  const activeId = local.active?.id ?? null;
+  useEffect(() => {
+    if (!clientId) return;
+    let stop = false;
+    const tick = async () => {
+      const w = await liveGet(clientId);
+      if (stop) return;
+      if (localRef.current.active) {
+        setLiveOffer(null);
+        if (w) applyLive(w);
+      } else setLiveOffer(isLive(w) && w.startedBy === "trainer" && (!programId || w.programId === programId) ? w : null);
+    };
+    void tick();
+    const t = setInterval(() => document.visibilityState === "visible" && void tick(), activeId ? 4000 : 15000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [clientId, programId, activeId, applyLive]);
+
   const logs = useMemo(() => {
     if (!data) return [];
     const byId = new Map<string, WorkoutLog>();
@@ -208,6 +287,7 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         if (!data.program) return;
         const active: ActiveWorkout = { id: uid(), programId: data.program.id, trainingId, week, startedAt: Date.now(), exIdx: 0, sets: [], swaps: {} };
         update((s) => ({ ...s, active, rest: null }));
+        setLiveNote("");
         void keepAwake();
         go("workout");
       },
@@ -222,30 +302,53 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
           week: a.week,
           startedAt: a.startedAt,
           endedAt: Date.now(),
-          sets: a.sets,
+          sets: liveSets(a.sets),
           reviewed: false,
           trainerComment: "",
           clientNote: note.trim() || undefined,
           source: "app",
         };
         update((s) => ({ ...s, active: null, rest: null, queue: [...s.queue.filter((q) => q.id !== log.id), log] }));
+        void liveEnd(data.client.id, log.id, "client", true);
+        setLiveTrainer(false);
         releaseAwake();
         setFinishId(log.id);
         go("finish");
         setTimeout(() => void flush(), 0);
       },
       discardWorkout() {
+        if (local.active) void liveEnd(data.client.id, local.active.id, "client", false);
+        setLiveTrainer(false);
         update((s) => ({ ...s, active: null, rest: null }));
         releaseAwake();
         go("home");
+      },
+      liveOffer,
+      liveTrainer,
+      liveNote,
+      clearLiveNote: () => setLiveNote(""),
+      joinLive() {
+        const w = liveOffer;
+        if (!w || !data.program) return;
+        audioInit();
+        const tr = data.program.trainings.find((t) => t.id === w.trainingId);
+        const sets = liveSets(w.sets);
+        const items = tr ? itemsForWeek(tr, w.week) : [];
+        const first = items.findIndex((it) => sets.filter((x) => x.itemId === it.id).length < it.sets);
+        const active: ActiveWorkout = { id: w.logId, programId: w.programId || data.program.id, trainingId: w.trainingId, week: w.week, startedAt: w.startedAt, exIdx: Math.max(0, first), sets, swaps: {} };
+        update((s) => ({ ...s, active, rest: null }));
+        setLiveOffer(null);
+        setLiveTrainer(true);
+        void keepAwake();
+        go("workout");
       },
       editLog: (id) => setEditing(id),
       async requestSession(start, durationMin, note) {
         await backend.requestSession(start, durationMin, note);
         await refresh();
       },
-      async cancelSession(id) {
-        await backend.cancelSession(id);
+      async cancelSession(id, both) {
+        await backend.cancelSession(id, both);
         await refresh();
       },
       async requestSeries(weekday, time, durationMin, note) {
@@ -264,8 +367,8 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         await backend.leaveWaitlist(id);
         await refresh();
       },
-      async requestPackage(offerId, method) {
-        await backend.requestPackage(offerId, method);
+      async requestPackage(offerId, method, invoice) {
+        await backend.requestPackage(offerId, method, invoice);
         await refresh();
       },
       async cancelPackageRequest(id) {
@@ -302,7 +405,7 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
         setTimeout(() => void flush(), 0);
       },
     };
-  }, [data, logs, pending, local, update, view, go, finishId, email, onSignOut, demoSwitch, demoClients, refresh, backend, flush]);
+  }, [data, logs, pending, local, update, view, go, finishId, email, onSignOut, demoSwitch, demoClients, refresh, backend, flush, liveOffer, liveTrainer, liveNote]);
 
   if (error && !load)
     return (
