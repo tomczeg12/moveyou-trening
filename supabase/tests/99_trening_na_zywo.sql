@@ -57,3 +57,12 @@ insert into r values ('new', live_put('c3', jsonb_build_object('logId','L3','pro
 select pg_temp.ok((select v ->> 'logId' from r where k = 'new') = 'L3' and (select v -> 'finished' from r where k = 'new') is null, 'kolejny trening zaczyna się od nowa');
 reset role;
 delete from live_workouts;
+
+-- trening z ćwiczeniem spoza bazy trenera (plan sprzed przeniesienia klienta): ćwiczenie z planu po pozycji
+reset role;
+insert into exercises (id, trainer_id, data) values ('fx-ex', '11111111-1111-1111-1111-111111111111', '{"id":"fx-ex","name":"Ćwiczenie trenera"}') on conflict do nothing;
+insert into programs (id, trainer_id, client_id, data) values ('fx-p', '11111111-1111-1111-1111-111111111111', 'c3', '{"id":"fx-p","kind":"client","clientId":"c3","trainings":[{"id":"t","items":[{"id":"it1","exerciseId":"fx-ex"}]}]}') on conflict do nothing;
+insert into workout_logs (id, trainer_id, client_id, data) values ('fx-log', '11111111-1111-1111-1111-111111111111', 'c3', '{"id":"fx-log","programId":"fx-p","sets":[{"itemId":"it1","exerciseId":"stare-id","n":1,"kg":10,"reps":8},{"itemId":"brak","exerciseId":"inne","n":1,"kg":5,"reps":5}]}');
+select pg_temp.ok((select data -> 'sets' -> 0 ->> 'exerciseId' from workout_logs where id = 'fx-log') = 'fx-ex', 'seria ze starym ćwiczeniem dostaje ćwiczenie z planu');
+select pg_temp.ok((select data -> 'sets' -> 1 ->> 'exerciseId' from workout_logs where id = 'fx-log') = 'inne' and jsonb_array_length((select data -> 'sets' from workout_logs where id = 'fx-log')) = 2, 'seria spoza planu bez zmian, żadna nie ginie');
+delete from workout_logs where id = 'fx-log'; delete from programs where id = 'fx-p'; delete from exercises where id = 'fx-ex';
