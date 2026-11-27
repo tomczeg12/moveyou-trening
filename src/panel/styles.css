@@ -781,3 +781,7 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .cal-ev.tc.st-cancelled { box-shadow: inset 4px 0 0 var(--tc), inset 0 0 0 1px var(--line); }
 .agenda-ev.tc { box-shadow: inset 4px 0 0 var(--tc, transparent); padding-left: 14px; }
 .trainer-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.trainer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.member-reset { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; justify-items: start; }
+.member-reset h3 { margin: 0; font-size: 15px; }
+.member-reset p { margin: 0; }

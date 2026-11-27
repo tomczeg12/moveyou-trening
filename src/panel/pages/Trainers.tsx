@@ -1,8 +1,9 @@
 import { useOrg } from "../org";
 import { useCallback, useEffect, useState } from "react";
-import { addTrainer, listTrainers, removeTrainer, setStaffRoles, type TrainerRow } from "../../shared/auth";
+import { addTrainer, listTrainers, removeTrainer, setStaffRoles, staffSignOut, updateStaffMember, type TrainerRow } from "../../shared/auth";
+import { supabase } from "../../shared/supabase";
 import { useStore } from "../data/store";
-import { ConfirmButton, Empty, Field } from "../components/ui";
+import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
 
 /**
  * Zespół studia (administrator): osoby z dostępem do panelu i ich role.
@@ -19,6 +20,7 @@ export function Trainers({ me }: { me: string | null }) {
   const [asTrainer, setAsTrainer] = useState(true);
   const [asAdmin, setAsAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<TrainerRow | null>(null);
 
   const load = useCallback(() => {
     listTrainers()
@@ -120,6 +122,7 @@ export function Trainers({ me }: { me: string | null }) {
                     </div>
                     <span className="muted small">
                       {t.email}
+                      {t.phone ? ` · ${t.phone}` : ""}
                       {mine(t) ? " · to Ty" : ""}
                     </span>
                     <div className="role-checks small">
@@ -132,6 +135,10 @@ export function Trainers({ me }: { me: string | null }) {
                     </div>
                     {lastAdmin && <span className="muted small">Jedyny administrator – żeby oddać uprawnienia, najpierw zaznacz „Administrator” u innej osoby.</span>}
                   </div>
+                  <span className="trainer-actions">
+                  <button type="button" className="btn ghost small" onClick={() => setEditing(t)}>
+                    Edytuj
+                  </button>
                   {!lastAdmin && (
                     <ConfirmButton
                       className="btn ghost danger small"
@@ -148,6 +155,7 @@ export function Trainers({ me }: { me: string | null }) {
                       }
                     />
                   )}
+                  </span>
                 </div>
               </li>
             );
@@ -156,9 +164,85 @@ export function Trainers({ me }: { me: string | null }) {
       ) : (
         <Empty title="Brak osób" />
       )}
+      {editing && <MemberForm member={editing} self={mine(editing)} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), load())} />}
       <p className="muted small" style={{ margin: 0 }}>
         Odebranie dostępu albo roli trenera nie usuwa danych trenera ani jego klientów; po ponownym nadaniu wszystko wraca.
       </p>
     </div>
+  );
+}
+
+/** Edycja osoby z zespołu: imię i nazwisko, e-mail logowania, telefon; wylogowanie ze wszystkich urządzeń. */
+function MemberForm({ member, self, onClose, onSaved }: { member: TrainerRow; self: boolean; onClose: () => void; onSaved: () => void }) {
+  const s = useStore();
+  const [name, setName] = useState(member.name ?? "");
+  const [email, setEmail] = useState(member.email);
+  const [phone, setPhone] = useState(member.phone ?? "");
+  const [busy, setBusy] = useState(false);
+  const emailChanged = email.trim().toLowerCase() !== member.email;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await updateStaffMember(member.email, email, name, phone);
+      if (self && emailChanged) {
+        s.toast("Zapisano. Zaloguj się nowym adresem.");
+        await supabase()?.auth.signOut();
+        return;
+      }
+      s.toast(emailChanged ? `Zapisano. ${name.trim() || "Ta osoba"} loguje się teraz adresem ${email.trim().toLowerCase()}.` : "Zapisano dane");
+      onSaved();
+    } catch (x) {
+      s.toast((x as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={member.name || member.email} onClose={onClose}>
+      <form className="form" onSubmit={(e) => void save(e)}>
+        <Field label="Imię i nazwisko">
+          <input id="member-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <div className="grid2">
+          <Field label="E-mail (adres logowania)" hint={emailChanged ? "Konto przejdzie na nowy adres razem z klientami, planami i treningami." : "Tym adresem osoba loguje się do panelu"}>
+            <input id="member-email" type="email" inputMode="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label="Telefon">
+            <input id="member-phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+        </div>
+        {emailChanged && self && <p className="warn-text small">Zmieniasz własny adres – po zapisaniu zalogujesz się nowym adresem.</p>}
+        <div className="form-actions">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Anuluj
+          </button>
+          <button className="btn" disabled={busy}>
+            {busy ? "Zapisuję…" : "Zapisz"}
+          </button>
+        </div>
+      </form>
+      <section className="member-reset">
+        <h3>Reset konta</h3>
+        <p className="muted small">
+          Wylogowuje {self ? "Cię" : "tę osobę"} ze wszystkich urządzeń (np. po zgubieniu telefonu albo odejściu z pracy) i odłącza powiadomienia z tych urządzeń. Klienci, plany i treningi zostają; przy następnym wejściu trzeba zalogować się od nowa. Otwarty
+          panel wyloguje się najpóźniej w ciągu godziny.
+        </p>
+        <ConfirmButton
+          className="btn ghost danger"
+          label="Wyloguj ze wszystkich urządzeń"
+          confirmLabel="Tak, wyloguj wszędzie"
+          onConfirm={() =>
+            void staffSignOut(member.email)
+              .then(async () => {
+                s.toast(`Wylogowano ${member.name || member.email} ze wszystkich urządzeń`);
+                if (self) await supabase()?.auth.signOut();
+                else onClose();
+              })
+              .catch((e: Error) => s.toast(e.message, "error"))
+          }
+        />
+      </section>
+    </Modal>
   );
 }

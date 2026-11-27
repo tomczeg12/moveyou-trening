@@ -62,6 +62,7 @@ export async function isAdmin(): Promise<boolean> {
 export interface TrainerRow {
   email: string;
   name: string | null;
+  phone: string | null;
   is_admin: boolean;
   /** Prowadzi własnych klientów (panel trenera). Administrator nie musi być trenerem. */
   is_trainer: boolean;
@@ -84,6 +85,18 @@ export async function listTrainers(): Promise<TrainerRow[]> {
 
 export async function addTrainer(email: string, name: string, trainer = true, admin = false): Promise<void> {
   const { error } = await need().rpc("add_trainer", { p_email: email, p_name: name, p_trainer: trainer, p_admin: admin });
+  if (error) throw new Error(error.message);
+}
+
+/** Dane kontaktowe osoby z zespołu; e-mail to też adres logowania (konto przechodzi na nowy adres razem z danymi). */
+export async function updateStaffMember(email: string, newEmail: string, name: string, phone: string): Promise<void> {
+  const { error } = await need().rpc("update_staff_member", { p_email: email, p_new_email: newEmail, p_name: name, p_phone: phone });
+  if (error) throw new Error(error.message);
+}
+
+/** Wylogowanie osoby ze wszystkich urządzeń (dane zostają; przy następnym wejściu loguje się od nowa). */
+export async function staffSignOut(email: string): Promise<void> {
+  const { error } = await need().rpc("staff_sign_out", { p_email: email });
   if (error) throw new Error(error.message);
 }
 

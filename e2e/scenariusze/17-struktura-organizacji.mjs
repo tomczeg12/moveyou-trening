@@ -169,6 +169,38 @@ console.log("Bartek po przywróceniu: klienci", bBack);
 if (!bBack) problem("Bartek", "po przywróceniu dostępu trener nie widzi swoich klientów");
 void bBefore;
 
+// ---------- edycja osoby z zespołu: dane kontaktowe, nowy adres logowania, wylogowanie wszędzie ----------
+const B2 = "bartek.nowy@studio.test";
+const bClientsBefore = (await api(B, "GET", "/rest/v1/clients?select=id")).data.length;
+await open(a, "ustawienia-zespol", 1000);
+await a.page.locator(".trainer-list li", { hasText: B }).locator("button:has-text('Edytuj')").click();
+await a.page.fill("#member-name", "Bartłomiej Trener");
+await a.page.fill("#member-phone", "600 700 800");
+await a.page.fill("#member-email", B2);
+await a.page.screenshot({ path: `${SHOTS}172-edycja-osoby.png` });
+await a.page.click(".modal button.btn:has-text('Zapisz')");
+await a.page.waitForTimeout(1200);
+const rowText = (await a.page.locator(".trainer-list li", { hasText: B2 }).innerText().catch(() => "")).replace(/\n/g, " / ");
+console.log("po edycji:", rowText);
+if (!/Bartłomiej Trener/.test(rowText) || !/600 700 800/.test(rowText)) problem("Anna", "edycja osoby nie zapisała danych");
+const b2Clients = (await api(B2, "GET", "/rest/v1/clients?select=id")).data.length;
+console.log("Bartek nowym adresem: klienci", b2Clients, "(wcześniej", bClientsBefore + ")");
+if (b2Clients !== bClientsBefore) problem("Bartek", "po zmianie adresu logowania trener nie ma swoich klientów");
+await svc("POST", "/rest/v1/push_subscriptions", { endpoint: "https://push.test/bartek", user_id: (await api(B2, "GET", "/auth/v1/user")).data?.id, p256dh: "x", auth: "y" });
+await a.page.locator(".trainer-list li", { hasText: B2 }).locator("button:has-text('Edytuj')").click();
+await a.page.click("button:has-text('Wyloguj ze wszystkich urządzeń')");
+await a.page.click("button:has-text('Tak, wyloguj wszędzie')");
+await a.page.waitForTimeout(1000);
+const subs = await svc("GET", "/rest/v1/push_subscriptions?select=endpoint&endpoint=eq.https://push.test/bartek");
+console.log("wylogowanie wszędzie: powiadomienia na urządzeniach Bartka:", subs.length);
+if (subs.length) problem("Anna", "wylogowanie wszędzie nie odłączyło urządzeń");
+// przywrócenie adresu
+await open(a, "ustawienia-zespol", 1000);
+await a.page.locator(".trainer-list li", { hasText: B2 }).locator("button:has-text('Edytuj')").click();
+await a.page.fill("#member-email", B);
+await a.page.click(".modal button.btn:has-text('Zapisz')");
+await a.page.waitForTimeout(1000);
+
 // ---------- 9. dane bez zmian (poza dodanym klientem Cezarego) ----------
 const after = await counts();
 console.log("dane po:", JSON.stringify(after));
