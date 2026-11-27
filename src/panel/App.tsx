@@ -20,6 +20,8 @@ import { Packages } from "./pages/Packages";
 import { Trainers } from "./pages/Trainers";
 import { Studio } from "./pages/Studio";
 import { StudioClient, StudioClients } from "./pages/StudioClients";
+import { StudioCalendar } from "./pages/StudioCalendar";
+import { StudioSettingsPage } from "./pages/StudioSettings";
 import { FeedbackList } from "./pages/FeedbackList";
 import { FeedbackHost } from "./components/Feedback";
 import { SheetAccount, SideAccount } from "./components/Account";
@@ -36,17 +38,19 @@ const NAV: { route: Route; label: string }[] = [
 /** Część administratora: widok studia, klienci wszystkich trenerów (odczyt), zespół i zgłoszenia. */
 const ADMIN_NAV: { route: Route; label: string }[] = [
   { route: { page: "studio" }, label: "Studio" },
+  { route: { page: "studio-kalendarz" }, label: "Kalendarz studia" },
   { route: { page: "studio-klienci" }, label: "Klienci studia" },
+  { route: { page: "studio-ustawienia" }, label: "Ustawienia studia" },
   { route: { page: "trenerzy" }, label: "Zespół" },
   { route: { page: "zgloszenia" }, label: "Zgłoszenia" },
 ];
-const ADMIN_PAGES: Route["page"][] = ["studio", "studio-klienci", "studio-klient", "trenerzy", "zgloszenia"];
+const ADMIN_PAGES: Route["page"][] = ["studio", "studio-kalendarz", "studio-klienci", "studio-klient", "studio-ustawienia", "trenerzy", "zgloszenia"];
 
 const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page === "studio-klient" ? "studio-klienci" : r.page);
 
 /** Na telefonie w dolnym pasku są najczęstsze sekcje, reszta w „Więcej”. */
 const TRAINER_TABS = ["pulpit", "kalendarz", "klienci", "plany"];
-const ADMIN_TABS = ["studio", "studio-klienci", "trenerzy"];
+const ADMIN_TABS = ["studio", "studio-kalendarz", "studio-klienci"];
 
 export function App({ userEmail, admin = false, trainer = true, onSignOut }: { userEmail: string | null; admin?: boolean; trainer?: boolean; onSignOut?: () => void }) {
   const s = useStore();
@@ -167,6 +171,10 @@ function Page({ route, me, admin, trainer }: { route: Route; me: string | null; 
   // administrator bez roli trenera: tylko część studia
   if (!trainer && admin && !ADMIN_PAGES.includes(route.page)) return <Studio />;
   switch (route.page) {
+    case "studio-kalendarz":
+      return admin ? <StudioCalendar /> : <Dashboard />;
+    case "studio-ustawienia":
+      return admin ? <StudioSettingsPage /> : <Dashboard />;
     case "studio-klienci":
       return admin ? <StudioClients /> : <Dashboard />;
     case "studio-klient":

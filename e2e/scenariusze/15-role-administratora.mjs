@@ -18,7 +18,7 @@ await o.page.reload();
 await o.page.waitForTimeout(1500);
 const after = await nav(o);
 console.log("menu przed:", before, "\nmenu po:", after);
-if (/Kalendarz|Pakiety/i.test(after) || !/Klienci studia/i.test(after)) problem("Właściciel", "administrator bez roli trenera nadal ma menu trenera albo nie ma „Klienci studia”");
+if (/Pulpit|Pakiety|Ćwiczenia/i.test(after) || !/Klienci studia/i.test(after) || !/Kalendarz studia/i.test(after)) problem("Właściciel", "administrator bez roli trenera nadal ma menu trenera albo nie ma „Klienci studia”");
 if (await o.page.locator("button:has-text('+ Podopieczny')").count()) problem("Właściciel", "administrator bez roli trenera może dodać podopiecznego");
 const me = await api(OWNER, "POST", "/rest/v1/rpc/is_trainer", {});
 if (me.data !== false) problem("Właściciel", "baza nadal traktuje go jak trenera");

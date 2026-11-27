@@ -134,3 +134,30 @@ export async function loadStudioClient(id: string): Promise<StudioClientDetail |
   return (data as StudioClientDetail | null) ?? null;
 }
 const toLocalNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+/** Trenerzy i klienci (aktywni) do formularzy właściciela: kalendarz studia, własny cennik. */
+export interface StudioPeople {
+  trainers: { id: string; name: string }[];
+  clients: { id: string; name: string; trainerId: string }[];
+}
+export async function loadStudioPeople(): Promise<StudioPeople> {
+  const sb = supabase();
+  if (!sb) {
+    const s = await createLocalRepo().loadAll();
+    return { trainers: [{ id: "demo", name: "Ty (demo)" }], clients: s.clients.filter((c) => c.status !== "archived").map((c) => ({ id: c.id, name: c.name, trainerId: "demo" })) };
+  }
+  const { data, error } = await sb.rpc("studio_people");
+  if (error) throw new Error(error.message);
+  return data as StudioPeople;
+}
+
+/** Zapis sesji przez właściciela w kalendarzu dowolnego trenera (baza: reguła „wlasciciel_sesje”). */
+export async function saveStudioSession(trainerId: string, s: Session): Promise<void> {
+  const sb = supabase();
+  if (!sb) {
+    await createLocalRepo().save("sessions", s);
+    return;
+  }
+  const { error } = await sb.from("sessions").upsert({ id: s.id, trainer_id: trainerId, client_id: s.clientId, data: s });
+  if (error) throw new Error(error.message);
+}

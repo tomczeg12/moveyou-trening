@@ -5,6 +5,7 @@ import { clientRemaining, fmtZl, type PackageBalance } from "../../shared/domain
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Package, PackageKind, PackageOffer, PaymentInfo, PayOption } from "../../shared/domain/types";
 import { PAY_OPTIONS, defaultPayment, fmtIban, payOptions, paymentReminder } from "../../shared/domain/payment";
+import { useStudioRules } from "../../shared/studioSettings";
 import { whatsappUrl } from "../invite";
 import { href } from "../router";
 import { packageWho } from "../names";
@@ -18,6 +19,8 @@ const fmtDay = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00`).toLocaleDa
 
 export function Packages() {
   const s = useStore();
+  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
+  const studio = useStudioRules();
   const { usage, offers } = usePackages();
   const [filter, setFilter] = useState<Filter>("active");
   const [selling, setSelling] = useState(false);
@@ -157,9 +160,29 @@ export function Packages() {
         </section>
       )}
 
-      <PaymentSettings />
-
-      <PriceList offers={offers} />
+      {studio.centralPricing ? (
+        <section className="card">
+          <h2>Cennik i płatności</h2>
+          <p className="muted small" style={{ margin: 0 }}>
+            Cennik i formy płatności ustala właściciel studia – obowiązują u wszystkich trenerów. Pakiety sprzedajesz z cennika studia.
+          </p>
+          <ul className="rows">
+            {offers.map((o) => (
+              <li key={o.id} className="row-link static">
+                <span>
+                  <b>{o.name}</b> <span className="muted small">· {o.sessions} sesji{o.validDays ? ` · ważny ${o.validDays} dni` : ""}</span>
+                </span>
+                <span className="row-meta num">{fmtZl(o.price)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <>
+          <PaymentSettings payment={av.payment} payMethods={av.payMethods} onSave={(p) => s.saveAvailability({ ...av, ...p })} />
+          <PriceList offers={offers} noShowCounts={av.noShowCounts ?? true} onSave={(p) => s.saveAvailability({ ...av, ...p })} />
+        </>
+      )}
 
       {selling && <PackageForm usedCount={0} onClose={() => setSelling(false)} />}
       {editing && (
@@ -174,13 +197,12 @@ export function Packages() {
   );
 }
 
-/** Cennik pakietów: edycja pozycji i zasada liczenia nieobecności. */
-function PriceList({ offers }: { offers: PackageOffer[] }) {
+/** Cennik pakietów: edycja pozycji i zasada liczenia nieobecności (trener albo ustawienia studia). */
+export function PriceList({ offers, noShowCounts, onSave, note, unsaved = false }: { offers: PackageOffer[]; noShowCounts: boolean; onSave: (p: { offers: PackageOffer[]; noShowCounts: boolean }) => Promise<void>; note?: string; unsaved?: boolean }) {
   const s = useStore();
-  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
   const [rows, setRows] = useState<PackageOffer[]>(offers);
-  const [noShow, setNoShow] = useState(av.noShowCounts ?? true);
-  const dirty = JSON.stringify(rows) !== JSON.stringify(offers) || noShow !== (av.noShowCounts ?? true);
+  const [noShow, setNoShow] = useState(noShowCounts);
+  const dirty = unsaved || JSON.stringify(rows) !== JSON.stringify(offers) || noShow !== noShowCounts;
   const set = (i: number, patch: Partial<PackageOffer>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
     <section className="card">
@@ -189,12 +211,12 @@ function PriceList({ offers }: { offers: PackageOffer[] }) {
         <button
           className="btn small"
           disabled={!dirty}
-          onClick={() => s.saveAvailability({ ...av, offers: rows.filter((r) => r.name.trim() && r.sessions > 0), noShowCounts: noShow }).then(() => s.toast("Zapisano cennik"))}
+          onClick={() => void onSave({ offers: rows.filter((r) => r.name.trim() && r.sessions > 0), noShowCounts: noShow }).then(() => s.toast("Zapisano cennik")).catch((e: Error) => s.toast(e.message, "error"))}
         >
           {dirty ? "Zapisz cennik" : "Zapisano"}
         </button>
       </div>
-      <p className="muted small">Ceny startowe pochodzą z zakresu na stronie MOVEYOU (160–190 zł za 60 min, w parze 230–290 zł). Zmień je na swoje.</p>
+      <p className="muted small">{note ?? "Ceny startowe pochodzą z zakresu na stronie MOVEYOU (160–190 zł za 60 min, w parze 230–290 zł). Zmień je na swoje."}</p>
       <div className="table-wrap">
         <table className="table compact price-table stack-phone">
           <thead>
@@ -281,12 +303,13 @@ function RemindButton({ pkg }: { pkg: Package }) {
 }
 
 /** Dane do płatności: klient widzi je w aplikacji przy nieopłaconym pakiecie (tymczasowo, do czasu płatności online). */
-function PaymentSettings() {
+export function PaymentSettings({ payment, payMethods, onSave, unsaved = false }: { payment: PaymentInfo | undefined; payMethods: PayOption[] | undefined; onSave: (p: { payment: PaymentInfo; payMethods: PayOption[] }) => Promise<void>; unsaved?: boolean }) {
   const s = useStore();
-  const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
-  const [p, setP] = useState<PaymentInfo>(av.payment ?? defaultPayment());
-  const [methods, setMethods] = useState<PayOption[]>(payOptions(av));
-  const dirty = JSON.stringify(p) !== JSON.stringify(av.payment ?? defaultPayment()) || methods.join() !== payOptions(av).join();
+  const base = payment ?? defaultPayment();
+  const baseMethods = payOptions({ payMethods });
+  const [p, setP] = useState<PaymentInfo>(base);
+  const [methods, setMethods] = useState<PayOption[]>(baseMethods);
+  const dirty = unsaved || JSON.stringify(p) !== JSON.stringify(base) || methods.join() !== baseMethods.join();
   const set = <K extends keyof PaymentInfo>(k: K, v: string) => setP((x) => ({ ...x, [k]: v }));
   const toggle = (v: PayOption, on: boolean) => setMethods((m) => PAY_OPTIONS.map((o) => o.v).filter((x) => (x === v ? on : m.includes(x))));
   const needsAccount = (methods.includes("transfer") || methods.includes("invoice")) && !p.iban.trim() && !p.blik.trim();
@@ -297,7 +320,7 @@ function PaymentSettings() {
         <button
           className="btn small"
           disabled={!dirty || methods.length === 0}
-          onClick={() => void s.saveAvailability({ ...av, payment: p, payMethods: methods }).then(() => s.toast("Zapisano ustawienia płatności"))}
+          onClick={() => void onSave({ payment: p, payMethods: methods }).then(() => s.toast("Zapisano ustawienia płatności")).catch((e: Error) => s.toast(e.message, "error"))}
         >
           {dirty ? "Zapisz" : "Zapisano"}
         </button>
@@ -327,7 +350,7 @@ function PaymentSettings() {
       </p>
       <div className="grid2">
         <Field label="Odbiorca przelewu">
-          <input id="pay-recipient" value={p.recipient} placeholder="np. MOVEYOU Tomasz Szeląg" onChange={(e) => set("recipient", e.target.value)} />
+          <input id="pay-recipient" value={p.recipient} placeholder="np. MOVEYOU Studio Treningowe" onChange={(e) => set("recipient", e.target.value)} />
         </Field>
         <Field label="Numer konta (IBAN)" hint={p.iban.trim() ? fmtIban(p.iban) : undefined}>
           <input id="pay-iban" inputMode="numeric" value={p.iban} placeholder="PL00 0000 0000 0000 0000 0000 0000" onChange={(e) => set("iban", e.target.value)} />

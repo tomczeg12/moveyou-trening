@@ -28,6 +28,7 @@ import { isMember, pairPartners, sessionPeople, withPair } from "../../shared/do
 import { namesOf, sessionWho } from "../names";
 import { isoWeekday, SERIES_WEEKS, seriesLabel } from "../../shared/domain/series";
 import { GoogleSyncModal, useExternalBusy } from "../components/GoogleSync";
+import { useStudioRules } from "../../shared/studioSettings";
 import type { ExternalBusy } from "../../shared/calendarSync";
 
 const HOUR_PX = 44;
@@ -645,6 +646,8 @@ export function SessionForm({ session, onClose, googleBusy = [] }: { session: Se
 
 function AvailabilityForm({ value, onClose }: { value: Availability; onClose: () => void }) {
   const s = useStore();
+  const studio = useStudioRules();
+  const open = studio.openHours;
   const [a, setA] = useState<Availability>(value);
   const setDay = (k: (typeof DAY_KEYS)[number], w: [string, string] | undefined) => setA((p) => ({ ...p, days: { ...p.days, [k]: w } }));
   return (
@@ -655,10 +658,19 @@ function AvailabilityForm({ value, onClose }: { value: Availability; onClose: ()
           e.preventDefault();
           const days = Object.fromEntries(Object.entries(a.days).filter(([, w]) => w && minutesOf(w[1]) > minutesOf(w[0])));
           await s.saveAvailability({ ...a, days });
-          s.toast("Zapisano godziny pracy");
+          s.toast(open ? "Zapisano godziny pracy (w ramach godzin otwarcia studia)" : "Zapisano godziny pracy");
           onClose();
         }}
       >
+        {open && (
+          <p className="muted small" style={{ margin: 0 }}>
+            Godziny otwarcia studia:{" "}
+            {DAY_KEYS.map((k, i) => (open[k] ? `${WEEKDAYS[i]} ${open[k]![0]}–${open[k]![1]}` : null))
+              .filter(Boolean)
+              .join(", ")}
+            . Godziny pracy poza nimi zostaną przycięte.
+          </p>
+        )}
         <div className="hours-grid">
           {DAY_KEYS.map((k, i) => {
             const w = a.days[k];
@@ -696,17 +708,18 @@ function AvailabilityForm({ value, onClose }: { value: Availability; onClose: ()
             </select>
           </Field>
           <Field label="Rezerwacja do przodu" hint="dni">
-            <input id="av-days" type="number" min={1} max={60} value={a.bookingDays} onChange={(e) => setA({ ...a, bookingDays: Math.max(1, Number(e.target.value) || 14) })} />
+            <input id="av-days" type="number" min={1} max={60} disabled={studio.centralRules} value={a.bookingDays} onChange={(e) => setA({ ...a, bookingDays: Math.max(1, Number(e.target.value) || 14) })} />
           </Field>
         </div>
         <div className="grid2">
           <Field label="Najwcześniej przed sesją" hint="godzin wyprzedzenia przy prośbie">
-            <input id="av-notice" type="number" min={0} max={168} value={a.minNoticeHours} onChange={(e) => setA({ ...a, minNoticeHours: Math.max(0, Number(e.target.value) || 0) })} />
+            <input id="av-notice" type="number" min={0} max={168} disabled={studio.centralRules} value={a.minNoticeHours} onChange={(e) => setA({ ...a, minNoticeHours: Math.max(0, Number(e.target.value) || 0) })} />
           </Field>
           <Field label="Odwołanie przez klienta" hint="najpóźniej tyle godzin przed">
-            <input id="av-cancel" type="number" min={0} max={168} value={a.cancelHours} onChange={(e) => setA({ ...a, cancelHours: Math.max(0, Number(e.target.value) || 0) })} />
+            <input id="av-cancel" type="number" min={0} max={168} disabled={studio.centralRules} value={a.cancelHours} onChange={(e) => setA({ ...a, cancelHours: Math.max(0, Number(e.target.value) || 0) })} />
           </Field>
         </div>
+        {studio.centralRules && <p className="muted small" style={{ margin: 0 }}>Zasady rezerwacji i odwołań ustala właściciel studia (Ustawienia studia).</p>}
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>
             Anuluj

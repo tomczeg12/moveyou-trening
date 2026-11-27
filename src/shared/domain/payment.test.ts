@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allowedMethod, fmtIban, invoiceError, invoiceText, payOptions, paymentReminder, paymentTitle, validNip } from "./payment";
 
-const pay = { recipient: "MOVEYOU Tomasz Szeląg", iban: "61109010140000071219812874", blik: "600 100 200", title: "{pakiet} – {klient}", note: "" };
+const pay = { recipient: "MOVEYOU Studio", iban: "61109010140000071219812874", blik: "600 100 200", title: "{pakiet} – {klient}", note: "" };
 const pkg = { name: "Pakiet 8 sesji", price: 1400 };
 
 describe("dane do płatności", () => {
