@@ -56,7 +56,9 @@ export function studioStats(d: StudioData, now = Date.now()): Map<string, Traine
   for (const s of d.sessions) {
     if (!s.clientId) continue;
     const x = get(s.trainerId);
-    if (s.status === "done") x.done++;
+    // potwierdzona sesja, której czas minął, liczy się jak odbyta (tak samo jak w saldzie pakietów)
+    const ended = s.status === "confirmed" && Date.parse(s.start) + (s.durationMin ?? 60) * 60_000 <= now;
+    if (s.status === "done" || ended) x.done++;
     else if (s.status === "no-show") x.noShow++;
     else if (s.status === "cancelled") s.lateCancel ? x.cancelledLate++ : x.cancelledFree++;
     else if (s.status === "confirmed" && Date.parse(s.start) >= now - 864e5) x.planned++;

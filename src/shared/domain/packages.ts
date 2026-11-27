@@ -49,9 +49,17 @@ export interface Usage {
   unbilled: Session[];
 }
 
-/** Sesje, które zużywają pakiet: odbyte i (domyślnie) nieobecności; konsultacje nie. */
-export function consumes(s: Session, noShowCounts = true): boolean {
+/** Koniec sesji (ms). */
+const endMs = (s: Session) => toMs(s.start) + s.durationMin * 60_000;
+
+/**
+ * Sesje, które zużywają pakiet: odbyte i (domyślnie) nieobecności; konsultacje nie.
+ * Potwierdzona sesja, której czas już minął, liczy się jak odbyta (trener nie musi jej zamykać ręcznie;
+ * gdy klient nie przyszedł albo odwołał, trener zmienia status i saldo się poprawia).
+ */
+export function consumes(s: Session, noShowCounts = true, now?: number): boolean {
   if (!s.clientId || s.packageId === "none" || s.kind === "konsultacja") return false;
+  if (s.status === "confirmed") return now !== undefined && endMs(s) <= now;
   // odwołanie później niż cancelHours przed liczy się jak nieobecność
   return s.status === "done" || (noShowCounts && (s.status === "no-show" || (s.status === "cancelled" && !!s.lateCancel)));
 }
@@ -68,7 +76,7 @@ export function packageUsage(packages: Package[], sessions: Session[], now = Dat
   for (const p of packages)
     balances.set(p.id, { pkg: p, used: [], remaining: p.sessions - Math.max(0, p.usedBefore ?? 0), planned: 0, expired: !!p.validUntil && p.validUntil < today });
   const unbilled: Session[] = [];
-  const consumed = sessions.filter((s) => consumes(s, noShowCounts)).sort((a, b) => a.start.localeCompare(b.start));
+  const consumed = sessions.filter((s) => consumes(s, noShowCounts, now)).sort((a, b) => a.start.localeCompare(b.start));
 
   const take = (b: PackageBalance, s: Session) => {
     b.used.push(s);
@@ -90,7 +98,7 @@ export function packageUsage(packages: Package[], sessions: Session[], now = Dat
   // zaplanowane sesje: kolejno do pakietów z wolnym saldem
   const left = new Map([...balances].map(([id, b]) => [id, b.remaining]));
   for (const s of sessions
-    .filter((x) => x.clientId && x.status === "confirmed" && x.kind !== "konsultacja" && x.packageId !== "none" && toMs(x.start) >= now)
+    .filter((x) => x.clientId && x.status === "confirmed" && x.kind !== "konsultacja" && x.packageId !== "none" && endMs(x) > now)
     .sort((a, b) => a.start.localeCompare(b.start))) {
     const p = s.packageId ? packages.find((q) => q.id === s.packageId) : byAge.find((q) => isMember(q, s.clientId) && q.status === "active" && fits(q, s) && (left.get(q.id) ?? 0) > 0);
     if (p && (left.get(p.id) ?? 0) > 0) {

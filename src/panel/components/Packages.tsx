@@ -14,7 +14,9 @@ export function usePackages(): { usage: Usage; offers: ReturnType<typeof default
   const s = useStore();
   const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
   const noShowCounts = av.noShowCounts ?? true;
-  const usage = useMemo(() => packageUsage(s.packages, s.sessions, Date.now(), noShowCounts), [s.packages, s.sessions, noShowCounts]);
+  // co 5 minut na nowo: sesja, która właśnie się skończyła, schodzi z pakietu bez odświeżania strony
+  const tick = Math.floor(Date.now() / 300_000);
+  const usage = useMemo(() => packageUsage(s.packages, s.sessions, tick * 300_000 + 299_999, noShowCounts), [s.packages, s.sessions, noShowCounts, tick]);
   return { usage, offers: av.offers?.length ? av.offers : defaultOffers(), noShowCounts };
 }
 

@@ -136,3 +136,16 @@ describe("zakup pakietu w aplikacji", () => {
     expect(confirmPurchase(pending, "2026-11-26", 5)).toMatchObject({ status: "active", paid: true, paidAt: "2026-11-26", purchasedAt: "2026-11-26", validUntil: "2027-01-10", purchase: { confirmedAt: 5 } });
   });
 });
+
+describe("sesja, której czas minął", () => {
+  it("potwierdzona i zakończona schodzi z pakietu; trwająca i przyszła są zaplanowane", () => {
+    const pk = [pkg("p1", "2026-11-01", 8, { usedBefore: 1 })];
+    const at = toMs("2026-11-27T11:30");
+    const ss = [ses("dzis", "2026-11-27T10:00", "confirmed"), ses("trwa", "2026-11-27T11:00", "confirmed"), ses("jutro", "2026-11-28T10:00", "confirmed")];
+    const b = packageUsage(pk, ss, at).balances.get("p1")!;
+    expect(b.remaining).toBe(6);
+    expect(b.used.map((x) => x.id)).toEqual(["dzis"]);
+    expect(b.planned).toBe(2);
+    expect(consumes(ses("x", "2026-11-27T10:00", "confirmed"))).toBe(false);
+  });
+});
