@@ -10,6 +10,8 @@ import { namesOf } from "../names";
 import { InviteActions } from "../components/Invite";
 import { parsePeople } from "../invite";
 import { go } from "../router";
+import { useOrg } from "../org";
+import { adminCreateClients } from "../../shared/studio";
 
 const NO = "";
 const JOIN = "dolacz:";
@@ -49,6 +51,11 @@ const blank = (): Client => ({ id: uid(), name: "", email: "", phone: "", goal: 
  */
 export function AddClientModal({ onClose }: { onClose: () => void }) {
   const s = useStore();
+  const org = useOrg();
+  // trener prowadzący: domyślnie zalogowany trener; administrator może przypisać innemu (albo jedynemu trenerowi)
+  const [trainerId, setTrainerId] = useState(() => (org.trainer ? (org.me ?? "") : (org.trainers[0]?.id ?? "")));
+  const other = !!trainerId && (!org.trainer || trainerId !== org.me);
+  const chooseTrainer = org.admin && (org.trainers.length > 1 || !org.trainer);
   const { offers, usage } = usePackages();
   // pakiety w parze, do których można dopisać drugą osobę (bez nowego zakupu)
   const joinable = [...usage.balances.values()].filter((b) => b.pkg.kind === "para" && b.pkg.status === "active" && !b.expired && packageMembers(b.pkg).length < 2);
@@ -76,6 +83,21 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
   const set = <K extends keyof Client>(k: K, v: Client[K]) => setC((x) => ({ ...x, [k]: v }));
 
   async function create(list: Client[]) {
+    if (other) {
+      // klient innego trenera: dane podstawowe przez funkcję administratora; plan i pakiet ustala jego trener
+      setBusy(true);
+      try {
+        await adminCreateClients(trainerId, list);
+        org.reload();
+        s.toast(`Dodano: ${list.length === 1 ? list[0].name : `${list.length} ${osoby(list.length).replace("osobę", "osoby")}`} · trener ${org.trainerName(trainerId)}`);
+        setAdded(list);
+      } catch (e) {
+        s.toast((e as Error).message, "error");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const template = templates.find((t) => t.id === tpl);
     const o = offers.find((x) => x.id === offer);
     const join = offer.startsWith(JOIN) ? joinable.find((b) => b.pkg.id === offer.slice(JOIN.length))?.pkg : undefined;
@@ -158,7 +180,23 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
       </Modal>
     );
 
-  const planFields = (
+  const trainerField = chooseTrainer ? (
+    org.trainers.length ? (
+      <Field label="Trener prowadzący" hint={other ? "Plan i pakiet ustali trener prowadzący" : undefined}>
+        <select id="add-trainer" value={trainerId} onChange={(e) => setTrainerId(e.target.value)}>
+          {org.trainers.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.id === org.me ? `${t.name} (Ty)` : t.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+    ) : (
+      <p className="error-text small">W studiu nie ma jeszcze trenera. Dodaj go w Ustawienia → Zespół.</p>
+    )
+  ) : null;
+
+  const planFields = other ? null : (
     <div className="grid2">
       <Field label="Plan" hint={templates.length ? "Klient dostaje własną kopię szablonu" : "Brak szablonów – dodaj w zakładce Plany"}>
         <select id="add-template" value={tpl} onChange={(e) => setTpl(e.target.value)}>
@@ -221,6 +259,7 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
             void create([{ ...c, name: c.name.trim(), email: c.email.trim().toLowerCase(), phone: c.phone.trim() }]);
           }}
         >
+          {trainerField}
           <Field label="Imię i nazwisko">
             <input id="add-name" required autoFocus autoComplete="off" value={c.name} onChange={(e) => set("name", e.target.value)} />
           </Field>
@@ -265,6 +304,7 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
             void create(ok.map((p) => ({ ...blank(), id: uid(), name: p.name, email: p.email, phone: p.phone })));
           }}
         >
+          {trainerField}
           <Field label="Lista osób" hint="Jedna osoba w wierszu: imię i nazwisko, e-mail, telefon. Możesz wkleić kolumny z Excela.">
             <textarea
               id="add-paste"

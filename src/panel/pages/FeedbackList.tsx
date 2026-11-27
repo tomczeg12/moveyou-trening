@@ -1,3 +1,4 @@
+import { useOrg } from "../org";
 import { useCallback, useEffect, useState } from "react";
 import { loadFeedback, markFeedback, type FeedbackRow } from "../../shared/feedback";
 import { useStore } from "../data/store";
@@ -9,6 +10,7 @@ const KIND = { problem: "Problem", idea: "Pomysł", error: "Błąd" } as const;
 /** Zgłoszenia z aplikacji i panelu oraz automatycznie zebrane błędy (tylko administrator). */
 export function FeedbackList() {
   const s = useStore();
+  const org = useOrg();
   const [list, setList] = useState<FeedbackRow[] | null>(null);
   const [err, setErr] = useState("");
   const [filter, setFilter] = useState<Filter>("open");
@@ -72,7 +74,7 @@ export function FeedbackList() {
                   className={`btn small ${r.done ? "ghost" : ""}`}
                   onClick={() =>
                     void markFeedback(r, !r.done)
-                      .then(load)
+                      .then(() => (load(), org.reload()))
                       .catch((e: Error) => s.toast(e.message, "error"))
                   }
                 >

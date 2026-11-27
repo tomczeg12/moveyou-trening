@@ -1,3 +1,5 @@
+import { useOrg } from "../org";
+import { StudioClient } from "./StudioClients";
 import { sessionPeople } from "../../shared/domain/packages";
 import { InviteActions } from "../components/Invite";
 import { useEffect, useMemo, useState } from "react";
@@ -40,7 +42,10 @@ export function ClientDetail({ id }: { id: string }) {
   const program = activeProgram(s.programs, id);
   const exWithData = useMemo(() => [...new Set(logs.flatMap((l) => l.sets.filter((x) => x.kg > 0).map((x) => x.exerciseId)))], [logs]);
   const [chartEx, setChartEx] = useState<string | null>(null);
+  const org = useOrg();
 
+  // klient innego trenera: administrator widzi podgląd (dane z funkcji studia, tylko do odczytu)
+  if (!client && org.admin) return <StudioClient id={id} />;
   if (!client)
     return (
       <div className="page">

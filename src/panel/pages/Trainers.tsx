@@ -1,3 +1,4 @@
+import { useOrg } from "../org";
 import { useCallback, useEffect, useState } from "react";
 import { addTrainer, listTrainers, removeTrainer, setStaffRoles, type TrainerRow } from "../../shared/auth";
 import { useStore } from "../data/store";
@@ -10,6 +11,7 @@ import { ConfirmButton, Empty, Field } from "../components/ui";
  */
 export function Trainers({ me }: { me: string | null }) {
   const s = useStore();
+  const org = useOrg();
   const [list, setList] = useState<TrainerRow[] | null>(null);
   const [err, setErr] = useState("");
   const [email, setEmail] = useState("");
@@ -20,10 +22,10 @@ export function Trainers({ me }: { me: string | null }) {
 
   const load = useCallback(() => {
     listTrainers()
-      .then((x) => (setList(x), setErr("")))
+      .then((x) => (setList(x), setErr(""), org.reload()))
       .catch((e: Error) => setErr(e.message));
   }, []);
-  useEffect(load, [load]);
+  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = (t: TrainerRow) => t.email === me?.toLowerCase();
   const admins = (list ?? []).filter((t) => t.is_admin).length;
 
@@ -65,7 +67,7 @@ export function Trainers({ me }: { me: string | null }) {
       </header>
       <p className="muted small" style={{ margin: 0 }}>
         Do panelu wchodzą tylko osoby z tej listy. <b>Trener</b> prowadzi własnych podopiecznych i widzi tylko ich. <b>Administrator</b> zarządza zespołem i widzi klientów oraz treningi wszystkich trenerów
-        (Klienci studia). Administrator nie musi być trenerem.
+        (w Klienci i Kalendarz, z filtrem trenera). Administrator nie musi być trenerem.
       </p>
 
       <section className="card">

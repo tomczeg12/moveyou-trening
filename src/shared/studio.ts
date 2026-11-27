@@ -86,6 +86,8 @@ export interface StudioClientRow {
   logs: number;
   lastLog: number | null;
   nextSession: string | null;
+  toReview?: number;
+  plan?: { name: string; startDate: string | null; weeks: number } | null;
 }
 export interface StudioClientDetail {
   client: Client & { trainerId: string };
@@ -159,5 +161,16 @@ export async function saveStudioSession(trainerId: string, s: Session): Promise<
     return;
   }
   const { error } = await sb.from("sessions").upsert({ id: s.id, trainer_id: trainerId, client_id: s.clientId, data: s });
+  if (error) throw new Error(error.message);
+}
+
+/** Administrator dodaje podopiecznych przypisanych do wybranego trenera (dane podstawowe; plan i pakiet ustala trener). */
+export async function adminCreateClients(trainerId: string, list: Client[]): Promise<void> {
+  const sb = supabase();
+  if (!sb) throw new Error("Przypisywanie innym trenerom działa po połączeniu z chmurą");
+  const { error } = await sb.rpc("admin_create_clients", {
+    p_trainer: trainerId,
+    p_clients: list.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, goal: c.goal, injuries: c.injuries, notes: c.notes })),
+  });
   if (error) throw new Error(error.message);
 }

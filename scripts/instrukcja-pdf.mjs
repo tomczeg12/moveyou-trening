@@ -102,9 +102,9 @@ footer{display:flex;justify-content:space-between;color:#666;font-size:7.2pt;bor
   <section>
     <h2>Właściciel studia · <em>administrator</em></h2>
     <ul>
-      <li><b>Trenerzy</b>: dodawanie trenerów adresem e-mail, odbieranie dostępu. Każdy trener widzi tylko swoich klientów.</li>
-      <li><b>Studio</b>: sesje, odwołania i sprzedaż pakietów każdego trenera w miesiącu oraz wspólny kalendarz tygodnia.</li>
-      <li><b>Zgłoszenia</b>: „Zgłoś problem / pomysł” z aplikacji i panelu oraz automatycznie zebrane błędy.</li>
+      <li><b>Ta sama nawigacja co trener</b>: w Kalendarzu i Klientach widać wszystkich trenerów (filtr i kolor trenera); każdy trener widzi tylko swoich klientów.</li>
+      <li><b>Ustawienia</b>: Organizacja (cennik, płatności, zasady, godziny otwarcia), Zespół (role trener / administrator, odebranie dostępu), Zgłoszenia, Biblioteka ćwiczeń.</li>
+      <li><b>Pulpit</b>: wyniki studia w miesiącu – sesje, odwołania i sprzedaż każdego trenera.</li>
     </ul>
     <div class="box"><b>Coś nie działa albo masz pomysł?</b> W aplikacji i w panelu: menu konta → „Zgłoś problem / pomysł”. Ekran, wersja i urządzenie dołączają się same.</div>
     <div class="box"><b>Bezpieczeństwo:</b> dane na serwerach w UE (Frankfurt), logowanie bez haseł (Google albo link z e-maila), dostęp pilnowany regułami bazy danych.</div>

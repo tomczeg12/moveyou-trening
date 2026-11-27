@@ -1,3 +1,4 @@
+import { useOrg } from "../org";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { currentWeek, duplicateProgram, exerciseName, itemLabel, uid } from "../../shared/domain/plan";
@@ -29,7 +30,30 @@ type Tab = "mine" | "library" | "fav";
  * Plany: własne szablony, wspólna biblioteka MOVEYOU (szablony udostępnione przez trenerów)
  * i ulubione. Plany klientów poniżej.
  */
+/** Plany: trener układa plany; administrator bez roli trenera ogląda plany klientów w „Klienci”. */
 export function Programs() {
+  const org = useOrg();
+  if (!org.trainer)
+    return (
+      <div className="page">
+        <header className="page-head">
+          <div>
+            <span className="eyebrow">Administrator</span>
+            <h1>Plany</h1>
+          </div>
+        </header>
+        <section className="card">
+          <p style={{ margin: 0 }}>
+            Plany treningowe układają trenerzy dla swoich podopiecznych. Plan, tydzień i zapisane treningi każdego klienta zobaczysz w{" "}
+            <a href="#klienci">Klienci</a>. Bazę ćwiczeń studia zmienisz w <a href="#ustawienia-cwiczenia">Ustawienia → Biblioteka ćwiczeń</a>.
+          </p>
+        </section>
+      </div>
+    );
+  return <TrainerPrograms />;
+}
+
+function TrainerPrograms() {
   const s = useStore();
   const [importing, setImporting] = useState(false);
   const [tab, setTab] = useState<Tab>("mine");

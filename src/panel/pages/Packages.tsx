@@ -6,6 +6,8 @@ import { todayISO, uid } from "../../shared/domain/plan";
 import type { Package, PackageKind, PackageOffer, PaymentInfo, PayOption } from "../../shared/domain/types";
 import { PAY_OPTIONS, defaultPayment, fmtIban, payOptions, paymentReminder } from "../../shared/domain/payment";
 import { useStudioRules } from "../../shared/studioSettings";
+import { useOrg } from "../org";
+import { StudioSummary } from "../components/StudioSummary";
 import { whatsappUrl } from "../invite";
 import { href } from "../router";
 import { packageWho } from "../names";
@@ -17,10 +19,37 @@ type Filter = "active" | "ending" | "unpaid" | "all";
 /** „2027-01-09” → „9 sty 2027”. */
 const fmtDay = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00`).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" });
 
+/** Pakiety: trener sprzedaje i rozlicza pakiety; administrator bez roli trenera widzi cennik i sprzedaż studia. */
 export function Packages() {
+  const org = useOrg();
+  if (!org.trainer)
+    return (
+      <div className="page">
+        <header className="page-head">
+          <div>
+            <span className="eyebrow">Administrator</span>
+            <h1>Pakiety</h1>
+          </div>
+          <div className="actions">
+            <a className="btn ghost" href={href({ page: "ustawienia", tab: "organizacja" })}>
+              Cennik i płatności
+            </a>
+          </div>
+        </header>
+        <p className="muted small" style={{ margin: 0 }}>
+          Pakiety sprzedają i rozliczają trenerzy. Poniżej sprzedaż i saldo sesji studia w miesiącu; cennik i formy płatności zmienisz w Ustawieniach.
+        </p>
+        <StudioSummary />
+      </div>
+    );
+  return <TrainerPackages />;
+}
+
+function TrainerPackages() {
   const s = useStore();
   const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
   const studio = useStudioRules();
+  const org = useOrg();
   const { usage, offers } = usePackages();
   const [filter, setFilter] = useState<Filter>("active");
   const [selling, setSelling] = useState(false);
@@ -160,11 +189,22 @@ export function Packages() {
         </section>
       )}
 
-      {studio.centralPricing ? (
+      {studio.centralPricing || org.admin ? (
         <section className="card">
-          <h2>Cennik i płatności</h2>
+          <div className="card-head">
+            <h2>Cennik i płatności</h2>
+            {org.admin && (
+              <a className="btn ghost small" href={href({ page: "ustawienia", tab: "organizacja" })}>
+                Zmień w Ustawieniach
+              </a>
+            )}
+          </div>
           <p className="muted small" style={{ margin: 0 }}>
-            Cennik i formy płatności ustala właściciel studia – obowiązują u wszystkich trenerów. Pakiety sprzedajesz z cennika studia.
+            {org.admin
+              ? org.solo
+                ? "Cennik, formy płatności i dane do przelewu ustawiasz w Ustawieniach – klienci widzą je przy zakupie pakietu w aplikacji."
+                : "Cennik studia, formy płatności i dane do przelewu ustawiasz w Ustawieniach → Organizacja; obowiązują u wszystkich trenerów (poza tymi z własnym cennikiem)."
+              : "Cennik i formy płatności ustala właściciel studia – obowiązują u wszystkich trenerów. Pakiety sprzedajesz z cennika studia."}
           </p>
           <ul className="rows">
             {offers.map((o) => (

@@ -1,5 +1,6 @@
 // Role w studiu: właściciel zostaje samym administratorem (bez roli trenera), widzi klientów i treningi wszystkich
-// trenerów (tylko odczyt), trener nadal widzi tylko swoich. Właściciel przekazuje uprawnienia Annie i usuwa się z zespołu.
+// trenerów (tylko odczyt) w tej samej nawigacji co trener; trener nadal widzi tylko swoich.
+// Właściciel przekazuje uprawnienia Annie i usuwa się z zespołu.
 import { person, loginPanel, close, problems, problem, api, SHOTS } from "../lib.mjs";
 const W = "http://localhost:4173";
 const OWNER = "wlasciciel@studio.test";
@@ -9,7 +10,7 @@ const nav = async (p) => (await p.page.locator(".side nav").innerText()).replace
 // 1. właściciel odznacza u siebie rolę trenera
 const o = await person("Właściciel");
 await loginPanel(o, OWNER);
-await o.page.goto(`${W}/panel/#trenerzy`);
+await o.page.goto(`${W}/panel/#ustawienia-zespol`);
 await o.page.waitForTimeout(800);
 const before = await nav(o);
 await o.page.click(`[id="role-trainer-${OWNER}"]`);
@@ -18,20 +19,19 @@ await o.page.reload();
 await o.page.waitForTimeout(1500);
 const after = await nav(o);
 console.log("menu przed:", before, "\nmenu po:", after);
-const items = after.toLowerCase().split(" | ");
-if (["pulpit", "pakiety", "ćwiczenia", "kalendarz"].some((x) => items.includes(x)) || !items.includes("klienci studia") || !items.includes("kalendarz studia")) problem("Właściciel", "administrator bez roli trenera nadal ma menu trenera albo nie ma „Klienci studia”");
-if (await o.page.locator("button:has-text('+ Podopieczny')").count()) problem("Właściciel", "administrator bez roli trenera może dodać podopiecznego");
+const items = after.toLowerCase().split(" | ").map((x) => x.trim()).filter((x) => x && !/^\d+$/.test(x));
+if (items.join(",") !== "pulpit,kalendarz,klienci,pakiety,plany,ustawienia") problem("Właściciel", `menu inne niż jedna wspólna nawigacja: ${items.join(", ")}`);
 const me = await api(OWNER, "POST", "/rest/v1/rpc/is_trainer", {});
 if (me.data !== false) problem("Właściciel", "baza nadal traktuje go jak trenera");
 
 // 2. klienci studia: wszyscy trenerzy, szczegóły z treningami
-await o.page.goto(`${W}/panel/#studio-klienci`);
-await o.page.waitForTimeout(1200);
-const groups = await o.page.locator("main section.card h2").allInnerTexts();
-console.log("grupy:", groups.join(" | "));
-if (groups.length < 2) problem("Właściciel", "nie widać klientów wszystkich trenerów");
+await o.page.goto(`${W}/panel/#klienci`);
+await o.page.waitForTimeout(1500);
+const trainersCol = new Set((await o.page.locator("td.trainer-tag").allInnerTexts()).map((x) => x.trim()));
+console.log("trenerzy na liście klientów:", [...trainersCol].join(" | "));
+if (trainersCol.size < 2) problem("Właściciel", "nie widać klientów wszystkich trenerów");
 await o.page.screenshot({ path: `${SHOTS}150-klienci-studia.png`, fullPage: true });
-await o.page.locator("a.row-link", { hasText: "Ola" }).first().click();
+await o.page.locator("tr.clickable", { hasText: "Ola" }).first().click();
 await o.page.waitForTimeout(1200);
 const detail = await o.page.locator("main").innerText();
 console.log("szczegóły:", detail.slice(0, 300).replace(/\n/g, " / "));
@@ -47,7 +47,7 @@ const mineA = (await api(A, "GET", "/rest/v1/clients?select=trainer_id")).data;
 if (new Set(mineA.map((x) => x.trainer_id)).size !== 1) problem("Anna", "trener widzi cudzych klientów");
 
 // 4. przekazanie uprawnień: Anna administratorem, właściciel usuwa się z zespołu
-await o.page.goto(`${W}/panel/#trenerzy`);
+await o.page.goto(`${W}/panel/#ustawienia-zespol`);
 await o.page.waitForTimeout(800);
 if (!(await o.page.locator(`[id="role-admin-${OWNER}"]`).isDisabled())) problem("Właściciel", "jedyny administrator może odebrać sobie uprawnienia");
 await o.page.click(`[id="role-admin-${A}"]`);
@@ -65,7 +65,7 @@ const an = await person("Anna");
 await loginPanel(an, A);
 const annaNav = await nav(an);
 console.log("menu Anny:", annaNav);
-if (!/Pulpit/i.test(annaNav) || !/Klienci studia/i.test(annaNav)) problem("Anna", "trener z rolą administratora powinien mieć obie części menu");
+if (!/Pulpit/i.test(annaNav) || !/Ustawienia/i.test(annaNav) || /studia/i.test(annaNav)) problem("Anna", "trener z rolą administratora: jedna nawigacja (bez osobnych stron studia)");
 await close();
 console.log("PROBLEMY", problems.length, "\n" + problems.join("\n"));
 process.exitCode = problems.length ? 1 : 0;

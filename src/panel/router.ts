@@ -1,41 +1,47 @@
 import { useEffect, useState } from "react";
 
 /**
- * Prosty routing na hashu (#pulpit, #klienci, #klient-<id>, #plany, #plan-<id>, #cwiczenia).
+ * Routing na hashu. Jedna nawigacja dla trenera i studia:
+ *   Pulpit · Kalendarz · Klienci · Pakiety · Plany · Ustawienia (organizacja, zespół, zgłoszenia, biblioteka ćwiczeń).
+ * Stare adresy (#studio, #studio-kalendarz, #trenerzy, #cwiczenia…) przekierowują do nowych miejsc.
  * Tylko litery, cyfry i myślniki, więc linki działają też w podglądzie artefaktu.
  */
+export type SettingsTab = "organizacja" | "zespol" | "zgloszenia" | "cwiczenia";
 export type Route =
   | { page: "pulpit" }
   | { page: "klienci" }
   | { page: "klient"; id: string }
   | { page: "plany" }
   | { page: "plan"; id: string }
-  | { page: "cwiczenia" }
   | { page: "kalendarz" }
   | { page: "pakiety" }
-  /** Lista trenerów (tylko administrator). */
-  | { page: "trenerzy" }
-  /** Widok właściciela studia i zgłoszenia (tylko administrator). */
-  | { page: "studio" }
-  | { page: "zgloszenia" }
-  /** Klienci całego studia (administrator, tylko odczyt). */
-  | { page: "studio-klienci" }
-  | { page: "studio-klient"; id: string }
-  /** Kalendarz wszystkich trenerów i ustawienia studia (administrator). */
-  | { page: "studio-kalendarz" }
-  | { page: "studio-ustawienia" }
-  | { page: "studio-cwiczenia" }
+  | { page: "ustawienia"; tab?: SettingsTab }
   /** Tryb sesji: id sesji z kalendarza albo „klient-<id>” dla treningu bez sesji w kalendarzu. */
   | { page: "sesja"; id: string };
 
+const TABS: SettingsTab[] = ["organizacja", "zespol", "zgloszenia", "cwiczenia"];
+/** Dawne adresy → nowe miejsca (zakładki, zapisane linki, powiadomienia). */
+const OLD: Record<string, Route> = {
+  studio: { page: "pulpit" },
+  "studio-kalendarz": { page: "kalendarz" },
+  "studio-klienci": { page: "klienci" },
+  "studio-ustawienia": { page: "ustawienia", tab: "organizacja" },
+  "studio-cwiczenia": { page: "ustawienia", tab: "cwiczenia" },
+  cwiczenia: { page: "ustawienia", tab: "cwiczenia" },
+  trenerzy: { page: "ustawienia", tab: "zespol" },
+  zgloszenia: { page: "ustawienia", tab: "zgloszenia" },
+};
+
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, "");
-  if (h.startsWith("studio-klient-")) return { page: "studio-klient", id: h.slice(14) };
-  if (h === "studio-klienci" || h === "studio-kalendarz" || h === "studio-ustawienia" || h === "studio-cwiczenia") return { page: h };
+  if (h.startsWith("studio-klient-")) return { page: "klient", id: h.slice(14) };
   if (h.startsWith("klient-")) return { page: "klient", id: h.slice(7) };
   if (h.startsWith("plan-")) return { page: "plan", id: h.slice(5) };
   if (h.startsWith("sesja-")) return { page: "sesja", id: h.slice(6) };
-  if (h === "klienci" || h === "plany" || h === "cwiczenia" || h === "kalendarz" || h === "pakiety" || h === "trenerzy" || h === "studio" || h === "zgloszenia") return { page: h };
+  if (h === "ustawienia") return { page: "ustawienia" };
+  if (h.startsWith("ustawienia-") && TABS.includes(h.slice(11) as SettingsTab)) return { page: "ustawienia", tab: h.slice(11) as SettingsTab };
+  if (OLD[h]) return OLD[h];
+  if (h === "klienci" || h === "plany" || h === "kalendarz" || h === "pakiety") return { page: h };
   return { page: "pulpit" };
 }
 
@@ -43,7 +49,7 @@ export function href(r: Route): string {
   if (r.page === "klient") return `#klient-${r.id}`;
   if (r.page === "plan") return `#plan-${r.id}`;
   if (r.page === "sesja") return `#sesja-${r.id}`;
-  if (r.page === "studio-klient") return `#studio-klient-${r.id}`;
+  if (r.page === "ustawienia") return r.tab ? `#ustawienia-${r.tab}` : "#ustawienia";
   return `#${r.page}`;
 }
 

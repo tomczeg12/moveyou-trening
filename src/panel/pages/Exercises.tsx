@@ -7,6 +7,7 @@ import { ChoiceField } from "../components/Choice";
 import { canonical, exerciseVocab } from "../../shared/domain/catalog";
 import { seedExercises } from "../../shared/domain/seed";
 import { supabase } from "../../shared/supabase";
+import { useOrg } from "../org";
 
 const blank = (): Exercise => ({ id: uid(), name: "", aliases: [], muscles: [], pattern: "", equipment: "", unilateral: false, videoUrl: "", cues: "" });
 
@@ -14,15 +15,19 @@ const blank = (): Exercise => ({ id: uid(), name: "", aliases: [], muscles: [], 
  * Ćwiczenia. Trener: baza studia (tylko odczyt, zmienia właściciel) + własne ćwiczenia.
  * Właściciel (scope „studio”): baza ćwiczeń studia – dodawanie, edycja, połączenie duplikatów trenerów.
  */
-export function Exercises({ scope = "trainer", admin = false }: { scope?: "trainer" | "studio"; admin?: boolean }) {
+export function Exercises({ admin = false }: { admin?: boolean }) {
   const s = useStore();
+  const org = useOrg();
+  // samodzielny trener: bez podziału na bazę studia i własne (wszystko jest jego); trener widzi podział, gdy jest baza studia
+  const split = admin ? !org.solo : s.exercises.some((e) => e.studio);
   const [q, setQ] = useState("");
   const [muscle, setMuscle] = useState("");
   const [source, setSource] = useState<"" | "studio" | "own">("");
   const [edit, setEdit] = useState<Exercise | null>(null);
-  const studioPage = scope === "studio";
-  const pool = studioPage ? s.exercises.filter((e) => e.studio) : s.exercises;
-  const hasStudio = s.exercises.some((e) => e.studio);
+  const pool = s.exercises;
+  const hasStudio = split && s.exercises.some((e) => e.studio);
+  /** Nowe ćwiczenie administratora bez roli trenera trafia do bazy studia (nie ma „własnych”). */
+  const newStudio = admin && !org.trainer;
 
   const usage = useMemo(() => {
     const m = new Map<string, number>();
@@ -42,26 +47,29 @@ export function Exercises({ scope = "trainer", admin = false }: { scope?: "train
       <header className="page-head">
         <div>
           <span className="eyebrow">
-            {studioPage ? `${pool.length} w bazie studia` : hasStudio ? `${pool.filter((e) => e.studio).length} z bazy studia · ${pool.filter((e) => !e.studio).length} własnych` : `${pool.length} ćwiczeń`}
+            {hasStudio ? `${pool.filter((e) => e.studio).length} z bazy studia · ${pool.filter((e) => !e.studio).length} własnych` : `${pool.length} ćwiczeń`}
           </span>
-          <h1>{studioPage ? "Ćwiczenia studia" : "Ćwiczenia"}</h1>
+          <h1>Biblioteka ćwiczeń</h1>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setEdit({ ...blank(), ...(studioPage ? { studio: true } : {}) })}>
-            {studioPage ? "Dodaj do bazy studia" : "Dodaj własne ćwiczenie"}
+          <button className="btn" onClick={() => setEdit({ ...blank(), ...(newStudio ? { studio: true } : {}) })}>
+            {newStudio ? "Dodaj do bazy studia" : "Dodaj ćwiczenie"}
           </button>
         </div>
       </header>
-      {studioPage && <StudioBaseCard empty={!pool.length} />}
-      {!studioPage && hasStudio && (
+      {admin && split && <StudioBaseCard empty={!s.exercises.some((e) => e.studio)} />}
+      {hasStudio && (
         <p className="muted small" style={{ margin: 0 }}>
-          Ćwiczenia z bazy studia (oznaczone „studio”) są wspólne dla wszystkich trenerów – zmienia je właściciel studia. Własne ćwiczenia widzisz tylko Ty i Twoi podopieczni.
+          {admin
+            ? "Ćwiczenia z bazy studia (oznaczone „studio”) widzą wszyscy trenerzy i ich podopieczni – zmieniasz je tutaj. Ćwiczenia dodane bez zaznaczenia „baza studia” są tylko Twoje."
+            : "Ćwiczenia z bazy studia (oznaczone „studio”) są wspólne dla wszystkich trenerów – zmienia je właściciel studia. Własne ćwiczenia widzisz tylko Ty i Twoi podopieczni."}{" "}
+          Ćwiczenie dodasz też bezpośrednio podczas układania planu.
         </p>
       )}
 
       <div className="toolbar">
         <input id="ex-search" className="search" placeholder="Szukaj po nazwie, sprzęcie, wzorcu ruchu" value={q} onChange={(e) => setQ(e.target.value)} />
-        {!studioPage && hasStudio && (
+        {hasStudio && (
           <select id="ex-source" value={source} onChange={(e) => setSource(e.target.value as "" | "studio" | "own")} aria-label="Źródło">
             <option value="">Baza studia i własne</option>
             <option value="studio">Baza studia</option>
@@ -95,7 +103,7 @@ export function Exercises({ scope = "trainer", admin = false }: { scope?: "train
                 <tr key={e.id} className="clickable" onClick={() => setEdit(e)}>
                   <td>
                     <b>{e.name}</b>
-                    {e.studio && !studioPage && <span className="pill tiny">studio</span>}
+                    {e.studio && hasStudio && <span className="pill tiny">studio</span>}
                     {e.unilateral && <span className="pill ghost tiny">jednostronne</span>}
                     {e.aliases.length > 0 && <div className="muted small">{e.aliases.join(", ")}</div>}
                   </td>
@@ -124,7 +132,7 @@ export function Exercises({ scope = "trainer", admin = false }: { scope?: "train
         (edit.studio && !admin ? (
           <ExerciseView exercise={edit} onClose={() => setEdit(null)} />
         ) : (
-          <ExerciseForm exercise={edit} isNew={!s.exercises.some((x) => x.id === edit.id)} used={usage.get(edit.id) ?? 0} onClose={() => setEdit(null)} />
+          <ExerciseForm exercise={edit} isNew={!s.exercises.some((x) => x.id === edit.id)} used={usage.get(edit.id) ?? 0} studioChoice={admin && split && org.trainer} onClose={() => setEdit(null)} />
         ))}
     </div>
   );
@@ -192,7 +200,7 @@ function ExerciseView({ exercise: e, onClose }: { exercise: Exercise; onClose: (
   );
 }
 
-function ExerciseForm({ exercise, isNew, used, onClose }: { exercise: Exercise; isNew: boolean; used: number; onClose: () => void }) {
+function ExerciseForm({ exercise, isNew, used, onClose, studioChoice = false }: { exercise: Exercise; isNew: boolean; used: number; onClose: () => void; studioChoice?: boolean }) {
   const s = useStore();
   const [e, setE] = useState(exercise);
   const [aliases, setAliases] = useState(exercise.aliases.join(", "));
@@ -248,6 +256,12 @@ function ExerciseForm({ exercise, isNew, used, onClose }: { exercise: Exercise; 
         <Field label="Film z techniką" hint={badUrl ? "Link musi zaczynać się od https://" : "Link do YouTube albo nagrania studia"}>
           <input id="exf-video" type="url" value={e.videoUrl} placeholder="https://" onChange={(x) => set("videoUrl", x.target.value)} />
         </Field>
+        {studioChoice && isNew && (
+          <label className="check">
+            <input id="exf-studio" type="checkbox" checked={!!e.studio} onChange={(x) => set("studio", x.target.checked)} />
+            Baza studia (widzą wszyscy trenerzy)
+          </label>
+        )}
         <Field label="Wskazówki techniczne" hint="2–3 krótkie punkty widoczne dla klienta">
           <textarea id="exf-cues" rows={3} value={e.cues} onChange={(x) => set("cues", x.target.value)} />
         </Field>

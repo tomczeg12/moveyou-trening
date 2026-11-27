@@ -9,7 +9,7 @@ const bSettings = async () => (await api(B, "GET", "/rest/v1/trainer_settings?se
 
 const a = await person("Anna");
 await loginPanel(a, A);
-await a.page.goto(`${W}/panel/#studio-ustawienia`);
+await a.page.goto(`${W}/panel/#ustawienia-organizacja`);
 await a.page.waitForTimeout(1200);
 await a.page.screenshot({ path: `${SHOTS}160-ustawienia-studia.png`, fullPage: true });
 // zasady: odwołanie 12 h
@@ -52,12 +52,15 @@ console.log("Bartek z własnym cennikiem: edytor", ownEditor ? "tak" : "NIE");
 if (!ownEditor) problem("Bartek", "trener z własnym cennikiem nie może go edytować");
 
 // kalendarz studia: Anna dodaje sesję w kalendarzu Bartka
-await a.page.goto(`${W}/panel/#studio-kalendarz`);
+await a.page.goto(`${W}/panel/#kalendarz`);
 await a.page.waitForTimeout(1200);
 await a.page.click("button:has-text('Dodaj sesję')");
 await a.page.waitForTimeout(300);
-const bid = await a.page.locator("#sts-trainer option", { hasText: "Bartek" }).getAttribute("value");
-await a.page.selectOption("#sts-trainer", bid);
+// administrator-trener: nowa sesja w kalendarzu innego trenera (wybór trenera w oknie sesji)
+const bid = await a.page.locator("#ses-trainer option", { hasText: "Bartek" }).getAttribute("value");
+await a.page.selectOption("#ses-trainer", bid);
+await a.page.waitForTimeout(300);
+if ((await a.page.locator("#sts-trainer").inputValue()) !== bid) problem("Anna", "wybór trenera w oknie sesji nie przełącza na kalendarz trenera");
 const firstClient = await a.page.locator("#sts-client option").nth(1).getAttribute("value");
 await a.page.selectOption("#sts-client", firstClient);
 const d = new Date(Date.now() + 2 * 864e5);
@@ -76,7 +79,7 @@ await a.page.screenshot({ path: `${SHOTS}161-kalendarz-studia.png`, fullPage: tr
 
 // baza ćwiczeń studia: Anna tworzy bazę i łączy duplikaty trenerów
 const before = (await api(B, "GET", "/rest/v1/exercises?select=id,studio")).data;
-await a.page.goto(`${W}/panel/#studio-cwiczenia`);
+await a.page.goto(`${W}/panel/#ustawienia-cwiczenia`);
 await a.page.waitForTimeout(1000);
 await a.page.click("button:has-text('Utwórz bazę studia')");
 await a.page.waitForTimeout(3500);
@@ -87,7 +90,7 @@ const broken = bPlans.flatMap((p) => p.data.trainings.flatMap((t) => t.items.map
 console.log("Bartek ćwiczenia przed/po:", before.length, "własnych →", after.filter((e) => !e.studio).length, "własnych +", after.filter((e) => e.studio).length, "studia | plany bez ćwiczenia:", broken.length);
 if (!after.some((e) => e.studio) || after.filter((e) => !e.studio).length >= before.filter((e) => !e.studio).length) problem("Anna", "baza studia nie powstała albo duplikaty nie zostały połączone");
 if (broken.length) problem("Bartek", `plany wskazują na usunięte ćwiczenia (${broken.length})`);
-await b.page.goto(`${W}/panel/#cwiczenia`);
+await b.page.goto(`${W}/panel/#ustawienia-cwiczenia`);
 await b.page.reload();
 await b.page.waitForTimeout(1500);
 const pills = await b.page.locator("td .pill", { hasText: "studio" }).count();
@@ -102,7 +105,7 @@ await b.page.screenshot({ path: `${SHOTS}162-cwiczenia-trenera.png` });
 // telefon: strony studia bez przewijania w bok
 const ph = await person("Anna-tel", { phone: true });
 await loginPanel(ph, A);
-for (const sec of ["studio-ustawienia", "studio-kalendarz", "studio-klienci", "studio-cwiczenia", "trenerzy"]) {
+for (const sec of ["ustawienia-organizacja", "kalendarz", "klienci", "ustawienia-cwiczenia", "ustawienia-zespol", "ustawienia-zgloszenia"]) {
   await ph.page.goto(`${W}/panel/#${sec}`);
   await ph.page.waitForTimeout(800);
   await noHScroll(ph, sec);

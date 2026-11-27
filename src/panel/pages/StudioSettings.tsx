@@ -4,6 +4,7 @@ import { Field } from "../components/ui";
 import { PaymentSettings, PriceList } from "./Packages";
 import { loadStudioSettings, saveStudioSettings, type StudioSettings } from "../../shared/studioSettings";
 import { loadStudioPeople, type StudioPeople } from "../../shared/studio";
+import { useOrg } from "../org";
 import { defaultOffers } from "../../shared/domain/packages";
 import { WEEKDAYS, minutesOf } from "../../shared/domain/calendar";
 import type { Availability } from "../../shared/domain/types";
@@ -30,9 +31,15 @@ export function StudioSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [people, setPeople] = useState<StudioPeople | null>(null);
   const [err, setErr] = useState("");
+  const org = useOrg();
+  // pierwszy raz: wartości startowe z dotychczasowych ustawień trenera (cennik, płatności, zasady)
+  const mine = s.settings.find((x) => x.id === "availability") as (Availability & Partial<StudioSettings>) | undefined;
+  const fromTrainer: StudioSettings = mine
+    ? { offers: mine.offers, payment: mine.payment, payMethods: mine.payMethods, noShowCounts: mine.noShowCounts, cancelHours: mine.cancelHours, minNoticeHours: mine.minNoticeHours, bookingDays: mine.bookingDays }
+    : {};
   useEffect(() => {
     loadStudioSettings()
-      .then((x) => (setCur({ ...DEFAULTS, ...(x ?? {}) }), setSaved(!!x)))
+      .then((x) => (setCur({ ...DEFAULTS, ...Object.fromEntries(Object.entries(fromTrainer).filter(([, v]) => v !== undefined)), ...(x ?? {}) }), setSaved(!!x)))
       .catch((e: Error) => setErr(e.message));
     loadStudioPeople()
       .then(setPeople)
@@ -51,14 +58,22 @@ export function StudioSettingsPage() {
     <div className="page">
       <header className="page-head">
         <div>
-          <span className="eyebrow">Właściciel studia</span>
-          <h1>Ustawienia studia</h1>
+          <span className="eyebrow">{org.solo ? "Twoje zasady" : "Organizacja"}</span>
+          <h1>{org.solo ? "Cennik i zasady" : "Ustawienia studia"}</h1>
         </div>
       </header>
       {!saved && (
         <div className="notice">
           <span>
-            <b>Ustawienia studia nie są jeszcze zapisane</b> – na razie każdy trener używa swoich. Pierwszy zapis dowolnej sekcji ustawi cennik, płatności, zasady i godziny dla wszystkich trenerów (poniżej wartości startowe).
+            {org.solo ? (
+              <>
+                <b>Sprawdź i zapisz.</b> Poniżej Twoje obecne ustawienia (albo wartości startowe). Zapis ustawi cennik, płatności, zasady odwołań i godziny otwarcia.
+              </>
+            ) : (
+              <>
+                <b>Ustawienia studia nie są jeszcze zapisane</b> – na razie każdy trener używa swoich. Pierwszy zapis dowolnej sekcji ustawi cennik, płatności, zasady i godziny dla wszystkich trenerów (poniżej wartości startowe).
+              </>
+            )}
           </span>
         </div>
       )}
@@ -74,6 +89,7 @@ export function StudioSettingsPage() {
         onSave={(p) => save(p)}
       />
 
+      {org.trainers.length > 1 && (
       <section className="card">
         <h2>Własny cennik trenera</h2>
         <p className="muted small" style={{ margin: 0 }}>
@@ -103,6 +119,7 @@ export function StudioSettingsPage() {
           <p className="muted small">Brak trenerów w zespole.</p>
         )}
       </section>
+      )}
     </div>
   );
 }

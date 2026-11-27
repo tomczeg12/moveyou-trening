@@ -15,6 +15,8 @@ import { packageAlerts } from "../../shared/domain/packages";
 import { dateOf, fmtSessionDate, kindLabel, statusLabel, timeOf, toLocal, toMs } from "../../shared/domain/calendar";
 import { href } from "../router";
 import { Empty, Stat } from "../components/ui";
+import { useOrg } from "../org";
+import { StudioSummary } from "../components/StudioSummary";
 
 function weekStart(now: number) {
   const d = new Date(now);
@@ -25,6 +27,7 @@ function weekStart(now: number) {
 
 export function Dashboard() {
   const s = useStore();
+  const org = useOrg();
   const now = Date.now();
   const active = s.clients.filter((c) => c.status === "active");
   const clientName = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
@@ -79,6 +82,7 @@ export function Dashboard() {
 
       <PushNotice />
       <FirstSteps />
+      <AdminShortcuts />
 
       <div className="stats">
         <Stat label="Aktywni klienci" value={active.length} />
@@ -180,6 +184,40 @@ export function Dashboard() {
           </ul>
         </section>
       )}
+      {org.showLabels && <StudioSummary />}
+    </div>
+  );
+}
+
+/** Pulpit administratora bez roli trenera: skróty i wyniki studia. */
+export function AdminHome() {
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">{new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}</span>
+          <h1>Pulpit</h1>
+        </div>
+      </header>
+      <PushNotice />
+      <AdminShortcuts />
+      <StudioSummary />
+    </div>
+  );
+}
+
+/** Sprawy administratora wymagające uwagi: nowe zgłoszenia. */
+function AdminShortcuts() {
+  const org = useOrg();
+  if (!org.admin || !org.openRequests) return null;
+  return (
+    <div className="notice">
+      <span>
+        <b>Nowe zgłoszenia: {org.openRequests}.</b> Problemy i pomysły od trenerów i podopiecznych.
+      </span>
+      <a className="btn small" href={href({ page: "ustawienia", tab: "zgloszenia" })}>
+        Zobacz
+      </a>
     </div>
   );
 }

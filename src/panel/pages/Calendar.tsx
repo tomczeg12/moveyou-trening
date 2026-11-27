@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import {
   addDays,
@@ -29,6 +29,9 @@ import { namesOf, sessionWho } from "../names";
 import { isoWeekday, SERIES_WEEKS, seriesLabel } from "../../shared/domain/series";
 import { GoogleSyncModal, useExternalBusy } from "../components/GoogleSync";
 import { useStudioRules } from "../../shared/studioSettings";
+import { useOrg } from "../org";
+import { loadStudio, type StudioSession } from "../../shared/studio";
+import { StudioSessionForm } from "../components/StudioSessionForm";
 import type { ExternalBusy } from "../../shared/calendarSync";
 
 const HOUR_PX = 44;
@@ -42,26 +45,51 @@ export function Calendar() {
   const [hours, setHours] = useState(false);
   const [google, setGoogle] = useState(false);
   const ext = useExternalBusy();
+  // ---------- jeden kalendarz dla trenera i studia ----------
+  const org = useOrg();
+  const me = org.me ?? "";
+  /** Sesje innych trenerów (administrator); własne są w magazynie danych i edytuje się je jak dotąd. */
+  const [others, setOthers] = useState<StudioSession[]>([]);
+  const [sel, setSel] = useState<string[]>([]);
+  const [studioEdit, setStudioEdit] = useState<{ s: Session; trainerId: string } | null>(null);
+  const studioView = org.admin && org.showLabels;
+  const wFrom = toLocal(week).slice(0, 10);
+  const wTo = toLocal(addDays(week, 7)).slice(0, 10);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!studioView) return;
+    loadStudio(wFrom, wTo)
+      .then((d) => setOthers(d.sessions.filter((x) => x.trainerId !== me)))
+      .catch(() => setOthers([]));
+  }, [studioView, wFrom, wTo, me, tick]);
+  const shown = (trainerId: string) => !sel.length || sel.includes(trainerId);
+  const showOwn = org.trainer && shown(me);
+  const otherWeek = others.filter((x) => shown(x.trainerId));
+  const personName = (id: string | null) => (id ? (org.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
+  const otherWho = (x: StudioSession) => [x.clientName ?? personName(x.clientId), ...(x.partnerIds ?? []).map(personName)].join(" + ");
+  const tc = (trainerId: string) => (studioView ? ({ "--tc": org.color(trainerId) } as React.CSSProperties) : {});
   const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
   const who = (x: Session) => sessionWho(s.clients, x);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
-  const inWeek = s.sessions.filter((x) => {
-    const ms = toMs(x.start);
-    return ms >= week && ms < addDays(week, 7);
-  });
+  const inWeek = showOwn
+    ? s.sessions.filter((x) => {
+        const ms = toMs(x.start);
+        return ms >= week && ms < addDays(week, 7);
+      })
+    : [];
   // wydarzenia z kalendarza Google trenera w tym tygodniu (całodniowe osobno, nad siatką godzin)
   const extWeek = ext.busy.filter((b) => {
     const ms = toMs(b.start);
     return ms >= week && ms < addDays(week, 7);
   });
   const extTimed = extWeek.filter((b) => !b.allDay);
-  const showSunday = !!av.days["7"] || inWeek.some((x) => new Date(toMs(x.start)).getDay() === 0);
+  const showSunday = !!av.days["7"] || [...inWeek, ...otherWeek].some((x) => new Date(toMs(x.start)).getDay() === 0);
   const visible = showSunday ? days : days.slice(0, 6);
 
   // zakres godzin siatki: godziny pracy i sesje z tego tygodnia
-  const starts = [...Object.values(av.days).map((w) => minutesOf(w![0])), ...inWeek.map((x) => minutesOf(timeOf(x.start))), ...extTimed.map((x) => minutesOf(timeOf(x.start)))];
-  const ends = [...Object.values(av.days).map((w) => minutesOf(w![1])), ...inWeek.map((x) => minutesOf(timeOf(x.start)) + x.durationMin), ...extTimed.map((x) => Math.min(24 * 60, minutesOf(timeOf(x.start)) + x.durationMin))];
+  const starts = [...Object.values(av.days).map((w) => minutesOf(w![0])), ...inWeek.map((x) => minutesOf(timeOf(x.start))), ...otherWeek.map((x) => minutesOf(timeOf(x.start))), ...extTimed.map((x) => minutesOf(timeOf(x.start)))];
+  const ends = [...Object.values(av.days).map((w) => minutesOf(w![1])), ...inWeek.map((x) => minutesOf(timeOf(x.start)) + x.durationMin), ...otherWeek.map((x) => minutesOf(timeOf(x.start)) + x.durationMin), ...extTimed.map((x) => Math.min(24 * 60, minutesOf(timeOf(x.start)) + x.durationMin))];
   const h0 = Math.floor(Math.min(6 * 60, ...starts) / 60);
   const h1 = Math.ceil(Math.max(22 * 60, ...ends) / 60);
   const requests = s.sessions.filter((x) => x.status === "requested").sort((a, b) => a.start.localeCompare(b.start));
@@ -70,8 +98,14 @@ export function Calendar() {
   const activeSeries = s.series.filter((x) => x.status === "active").sort((a, b) => a.weekday - b.weekday || a.time.localeCompare(b.time));
   const today = toLocal(Date.now()).slice(0, 10);
 
-  const newAt = (date: string, minute: number) =>
-    setEdit({ id: uid(), clientId: null, start: `${date}T${hhmm(minute)}`, durationMin: av.slotMin, kind: "1:1", status: "confirmed", note: "", createdBy: "trainer", updatedAt: Date.now() });
+  /** Nowa sesja: własna (trener) albo w kalendarzu innego trenera (administrator bez roli trenera / wybrany filtr). */
+  const newAt = (date: string, minute: number) => {
+    const blank: Session = { id: uid(), clientId: null, start: `${date}T${hhmm(minute)}`, durationMin: av.slotMin, kind: "1:1", status: "confirmed", note: "", createdBy: "trainer", updatedAt: Date.now() };
+    const target = sel.length === 1 ? sel[0] : org.trainer ? me : org.trainers[0]?.id;
+    if (!target) return s.toast("W studiu nie ma jeszcze trenera – dodaj go w Ustawienia → Zespół", "error");
+    if (target === me && org.trainer) setEdit(blank);
+    else setStudioEdit({ s: blank, trainerId: target });
+  };
 
   const label = `${new Date(week).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} – ${new Date(addDays(week, 6)).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" })}`;
 
@@ -92,10 +126,12 @@ export function Calendar() {
           <button className="btn ghost small" onClick={() => setWeek(addDays(week, 7))} aria-label="Następny tydzień">
             ›
           </button>
-          <button className="btn ghost" onClick={() => setHours(true)}>
-            Godziny pracy
-          </button>
-          <button className={`btn ghost ${ext.cal?.lastError ? "warn" : ""}`} onClick={() => setGoogle(true)} title={ext.cal ? (ext.cal.lastError ? "Błąd synchronizacji z Google" : "Połączono z Google") : "Synchronizacja z Google Calendar"}>
+          {org.trainer && (
+            <button className="btn ghost" onClick={() => setHours(true)}>
+              Godziny pracy
+            </button>
+          )}
+          <button hidden={!org.trainer} className={`btn ghost ${ext.cal?.lastError ? "warn" : ""}`} onClick={() => setGoogle(true)} title={ext.cal ? (ext.cal.lastError ? "Błąd synchronizacji z Google" : "Połączono z Google") : "Synchronizacja z Google Calendar"}>
             {ext.cal ? (ext.cal.lastError ? "Google: błąd" : "Google ✓") : "Kalendarz Google"}
           </button>
           <button
@@ -112,6 +148,27 @@ export function Calendar() {
           </button>
         </div>
       </header>
+
+      {org.showFilters && (
+        <div className="legend trainer-filter" role="group" aria-label="Trenerzy">
+          {org.trainers.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`legend-btn ${sel.includes(t.id) ? "on" : ""}`}
+              aria-pressed={sel.includes(t.id)}
+              onClick={() => setSel((x) => (x.includes(t.id) ? x.filter((y) => y !== t.id) : [...x, t.id]))}
+            >
+              <span className="dot" style={{ background: org.color(t.id) }} /> {t.id === me ? `${t.name} (Ty)` : t.name}
+            </button>
+          ))}
+          {sel.length > 0 && (
+            <button type="button" className="link small" onClick={() => setSel([])}>
+              Wszyscy
+            </button>
+          )}
+        </div>
+      )}
 
       {(requests.length > 0 || seriesRequests.length > 0) && (
         <section className="card requests">
@@ -220,12 +277,27 @@ export function Calendar() {
                   // nakładające się sesje (np. odwołana i nowa o tej samej godzinie) i wydarzenia z Google obok siebie
                   const day = inWeek.filter((x) => dateOf(x.start) === date);
                   const extDay = extTimed.filter((b) => dateOf(b.start) === date);
-                  const lanes = eventLanes([...day, ...extDay.map((b) => ({ id: `ext-${b.id}`, start: b.start, durationMin: b.durationMin }))]);
+                  const otherDay = otherWeek.filter((x) => dateOf(x.start) === date);
+                  const lanes = eventLanes([...day, ...otherDay, ...extDay.map((b) => ({ id: `ext-${b.id}`, start: b.start, durationMin: b.durationMin }))]);
                   const laneStyle = (id: string) => {
                     const ln = lanes.get(id) ?? { col: 0, cols: 1 };
                     return ln.cols > 1 ? { left: `calc(3px + (100% - 6px) * ${ln.col / ln.cols})`, right: "auto", width: `calc((100% - 6px) / ${ln.cols} - 2px)` } : {};
                   };
                   return [
+                    ...otherDay.map((x) => (
+                      <button
+                        key={`o-${x.id}`}
+                        className={`cal-ev tc st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`}
+                        style={{ ...tc(x.trainerId), top: y(minutesOf(timeOf(x.start))), height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2), ...laneStyle(x.id) }}
+                        onClick={() => setStudioEdit({ s: x, trainerId: x.trainerId })}
+                        title={`${timeOf(x.start)} ${otherWho(x)} · ${org.trainerName(x.trainerId)} · ${statusLabel(x.status)}`}
+                      >
+                        <span className="cal-ev-who">
+                          <b className="num">{timeOf(x.start)}</b> {otherWho(x)}
+                        </span>
+                        {x.durationMin >= 45 && <small>{org.trainerName(x.trainerId)}</small>}
+                      </button>
+                    )),
                     ...extDay.map((b) => (
                       <div
                         key={`ext-${b.id}`}
@@ -243,8 +315,9 @@ export function Calendar() {
                     return (
                     <button
                       key={x.id}
-                      className={`cal-ev st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`}
+                      className={`cal-ev ${studioView ? "tc" : ""} st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`}
                       style={{
+                        ...tc(me),
                         top: y(minutesOf(timeOf(x.start))),
                         height: Math.max(22, (x.durationMin / 60) * HOUR_PX - 2),
                         ...laneStyle(x.id),
@@ -271,7 +344,9 @@ export function Calendar() {
       <div className="agenda">
         {visible.map((d) => {
           const date = toLocal(d).slice(0, 10);
-          const list = inWeek.filter((x) => dateOf(x.start) === date).sort((a, b) => a.start.localeCompare(b.start));
+          const list = inWeek.filter((x) => dateOf(x.start) === date);
+          const oList = otherWeek.filter((x) => dateOf(x.start) === date);
+          const merged = [...list.map((x) => ({ x, own: true as const })), ...oList.map((x) => ({ x, own: false as const }))].sort((a, b) => a.x.start.localeCompare(b.x.start));
           const extList = extWeek.filter((b) => dateOf(b.start) === date);
           return (
             <section key={date} className={`agenda-day ${date === today ? "today" : ""}`}>
@@ -288,20 +363,34 @@ export function Calendar() {
                   ))}
                 </ul>
               )}
-              {list.length ? (
+              {merged.length ? (
                 <ul className="rows">
-                  {list.map((x) => (
-                    <li key={x.id}>
-                      <button className={`row-link agenda-ev st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`} onClick={() => setEdit(x)}>
-                        <span>
-                          <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={s.clients} s={x} />
-                        </span>
-                        <span className="muted small">
-                          {x.status === "confirmed" && (x.absentIds?.length ?? 0) > 0 ? `${absentNames(s.clients, x)} nie przyjdzie` : x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  {merged.map(({ x, own }) =>
+                    own ? (
+                      <li key={x.id}>
+                        <button className={`row-link agenda-ev ${studioView ? "tc" : ""} st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`} style={tc(me)} onClick={() => setEdit(x)}>
+                          <span>
+                            <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={s.clients} s={x} />
+                          </span>
+                          <span className="muted small">
+                            {studioView ? `${org.trainerName(me)} · ` : ""}
+                            {x.status === "confirmed" && (x.absentIds?.length ?? 0) > 0 ? `${absentNames(s.clients, x)} nie przyjdzie` : x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}
+                          </span>
+                        </button>
+                      </li>
+                    ) : (
+                      <li key={`o-${x.id}`}>
+                        <button className={`row-link agenda-ev tc st-${x.status}`} style={tc((x as StudioSession).trainerId)} onClick={() => setStudioEdit({ s: x, trainerId: (x as StudioSession).trainerId })}>
+                          <span>
+                            <b className="num">{timeOf(x.start)}</b> {otherWho(x as StudioSession)}
+                          </span>
+                          <span className="muted small">
+                            {org.trainerName((x as StudioSession).trainerId)} · {x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}
+                          </span>
+                        </button>
+                      </li>
+                    ),
+                  )}
                 </ul>
               ) : (
                 !extList.length && <p className="muted small">Brak sesji</p>
@@ -352,14 +441,36 @@ export function Calendar() {
 
       {!s.sessions.length && <Empty title="Pusty kalendarz">Kliknij w siatce albo użyj „Dodaj sesję”.</Empty>}
 
-      {edit && <SessionForm session={edit} onClose={() => setEdit(null)} googleBusy={ext.busy} />}
+      {edit && (
+        <SessionForm
+          session={edit}
+          onClose={() => setEdit(null)}
+          googleBusy={ext.busy}
+          // administrator w studiu: nowa sesja może trafić do kalendarza innego trenera
+          otherTrainers={org.showFilters && !s.sessions.some((x) => x.id === edit.id) ? org.trainers.filter((t) => t.id !== me) : []}
+          onOtherTrainer={(trainerId, draft) => (setEdit(null), setStudioEdit({ s: { ...draft, clientId: null, partnerIds: undefined }, trainerId }))}
+        />
+      )}
+      {studioEdit && <StudioSessionForm value={studioEdit} onClose={() => setStudioEdit(null)} onSaved={() => (setStudioEdit(null), setTick((t) => t + 1))} />}
       {hours && <AvailabilityForm value={av} onClose={() => setHours(false)} />}
       {google && <GoogleSyncModal cal={ext.cal} onChanged={ext.reload} onClose={() => setGoogle(false)} />}
     </div>
   );
 }
 
-export function SessionForm({ session, onClose, googleBusy = [] }: { session: Session; onClose: () => void; googleBusy?: ExternalBusy[] }) {
+export function SessionForm({
+  session,
+  onClose,
+  googleBusy = [],
+  otherTrainers = [],
+  onOtherTrainer,
+}: {
+  session: Session;
+  onClose: () => void;
+  googleBusy?: ExternalBusy[];
+  otherTrainers?: { id: string; name: string }[];
+  onOtherTrainer?: (trainerId: string, draft: Session) => void;
+}) {
   const s = useStore();
   const isNew = !s.sessions.some((x) => x.id === session.id);
   const today = toLocal(Date.now()).slice(0, 10);
@@ -447,6 +558,18 @@ export function SessionForm({ session, onClose, googleBusy = [] }: { session: Se
               Potwierdź termin
             </button>
           </div>
+        )}
+        {otherTrainers.length > 0 && onOtherTrainer && (
+          <Field label="Trener">
+            <select id="ses-trainer" value="" onChange={(e) => e.target.value && onOtherTrainer(e.target.value, x)}>
+              <option value="">Ty (Twój kalendarz)</option>
+              {otherTrainers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
         )}
         <Field label="Klient">
           <select id="ses-client" value={x.clientId ?? ""} onChange={(e) => setKindOrClient({ clientId: e.target.value || null })}>
@@ -647,6 +770,7 @@ export function SessionForm({ session, onClose, googleBusy = [] }: { session: Se
 function AvailabilityForm({ value, onClose }: { value: Availability; onClose: () => void }) {
   const s = useStore();
   const studio = useStudioRules();
+  const org = useOrg();
   const open = studio.openHours;
   const [a, setA] = useState<Availability>(value);
   const setDay = (k: (typeof DAY_KEYS)[number], w: [string, string] | undefined) => setA((p) => ({ ...p, days: { ...p.days, [k]: w } }));
@@ -719,7 +843,11 @@ function AvailabilityForm({ value, onClose }: { value: Availability; onClose: ()
             <input id="av-cancel" type="number" min={0} max={168} disabled={studio.centralRules} value={a.cancelHours} onChange={(e) => setA({ ...a, cancelHours: Math.max(0, Number(e.target.value) || 0) })} />
           </Field>
         </div>
-        {studio.centralRules && <p className="muted small" style={{ margin: 0 }}>Zasady rezerwacji i odwołań ustala właściciel studia (Ustawienia studia).</p>}
+        {studio.centralRules && (
+          <p className="muted small" style={{ margin: 0 }}>
+            {org.admin ? "Zasady rezerwacji i odwołań zmienisz w Ustawieniach (wspólne dla wszystkich trenerów)." : "Zasady rezerwacji i odwołań ustala właściciel studia."}
+          </p>
+        )}
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>
             Anuluj

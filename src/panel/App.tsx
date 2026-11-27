@@ -8,61 +8,52 @@ import { uid } from "../shared/domain/plan";
 import { defaultAvailability } from "../shared/domain/calendar";
 import { defaultOffers } from "../shared/domain/packages";
 import { href, useRoute, type Route } from "./router";
-import { Dashboard } from "./pages/Dashboard";
+import { Dashboard, AdminHome } from "./pages/Dashboard";
+import { Settings } from "./pages/Settings";
+import { OrgProvider, useOrg } from "./org";
 import { Clients } from "./pages/Clients";
 import { ClientDetail } from "./pages/ClientDetail";
 import { Programs } from "./pages/Programs";
 import { ProgramEditor } from "./pages/ProgramEditor";
-import { Exercises } from "./pages/Exercises";
 import { Calendar } from "./pages/Calendar";
 import { SessionMode } from "./pages/SessionMode";
 import { Packages } from "./pages/Packages";
-import { Trainers } from "./pages/Trainers";
-import { Studio } from "./pages/Studio";
-import { StudioClient, StudioClients } from "./pages/StudioClients";
-import { StudioCalendar } from "./pages/StudioCalendar";
-import { StudioSettingsPage } from "./pages/StudioSettings";
-import { FeedbackList } from "./pages/FeedbackList";
 import { FeedbackHost } from "./components/Feedback";
 import { SheetAccount, SideAccount } from "./components/Account";
 
+/** Jedna nawigacja dla samodzielnego trenera i studia; widoki zależą od ról (useOrg), nie od osobnych stron. */
 const NAV: { route: Route; label: string }[] = [
   { route: { page: "pulpit" }, label: "Pulpit" },
   { route: { page: "kalendarz" }, label: "Kalendarz" },
   { route: { page: "klienci" }, label: "Klienci" },
   { route: { page: "pakiety" }, label: "Pakiety" },
   { route: { page: "plany" }, label: "Plany" },
-  { route: { page: "cwiczenia" }, label: "Ćwiczenia" },
+  { route: { page: "ustawienia" }, label: "Ustawienia" },
 ];
 
-/** Część administratora: widok studia, klienci wszystkich trenerów (odczyt), zespół i zgłoszenia. */
-const ADMIN_NAV: { route: Route; label: string }[] = [
-  { route: { page: "studio" }, label: "Studio" },
-  { route: { page: "studio-kalendarz" }, label: "Kalendarz studia" },
-  { route: { page: "studio-klienci" }, label: "Klienci studia" },
-  { route: { page: "studio-cwiczenia" }, label: "Ćwiczenia studia" },
-  { route: { page: "studio-ustawienia" }, label: "Ustawienia studia" },
-  { route: { page: "trenerzy" }, label: "Zespół" },
-  { route: { page: "zgloszenia" }, label: "Zgłoszenia" },
-];
-const ADMIN_PAGES: Route["page"][] = ["studio", "studio-kalendarz", "studio-klienci", "studio-klient", "studio-ustawienia", "studio-cwiczenia", "trenerzy", "zgloszenia"];
-
-const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page === "studio-klient" ? "studio-klienci" : r.page);
+const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page);
 
 /** Na telefonie w dolnym pasku są najczęstsze sekcje, reszta w „Więcej”. */
-const TRAINER_TABS = ["pulpit", "kalendarz", "klienci", "plany"];
-const ADMIN_TABS = ["studio", "studio-kalendarz", "studio-klienci"];
+const PHONE_TABS: string[] = ["pulpit", "kalendarz", "klienci", "plany"];
 
 export function App({ userEmail, admin = false, trainer = true, onSignOut }: { userEmail: string | null; admin?: boolean; trainer?: boolean; onSignOut?: () => void }) {
+  return (
+    <OrgProvider admin={admin} trainer={trainer}>
+      <Shell userEmail={userEmail} admin={admin} trainer={trainer} onSignOut={onSignOut} />
+    </OrgProvider>
+  );
+}
+
+function Shell({ userEmail, admin, trainer, onSignOut }: { userEmail: string | null; admin: boolean; trainer: boolean; onSignOut?: () => void }) {
   const s = useStore();
+  const org = useOrg();
   const route = useRoute();
   const { layout } = useDevice();
   const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const newVersion = useNewVersion();
-  const nav = [...(trainer ? NAV : []), ...(admin ? ADMIN_NAV : [])];
-  const PHONE_TABS = trainer ? TRAINER_TABS : ADMIN_TABS;
-  const home = trainer ? "#pulpit" : "#studio";
+  const nav = NAV;
+  const home = "#pulpit";
   const toReview = s.logs.filter((l) => !l.reviewed && l.endedAt).length;
   const requests = s.sessions.filter((x) => x.status === "requested").length;
 
@@ -72,7 +63,15 @@ export function App({ userEmail, admin = false, trainer = true, onSignOut }: { u
   if (!s.ready) return <div className="boot">Ładuję dane…</div>;
 
   const badge = (page: Route["page"]) =>
-    page === "pulpit" && toReview > 0 ? <span className="badge num">{toReview}</span> : page === "kalendarz" && requests > 0 ? <span className="badge num">{requests}</span> : null;
+    page === "pulpit" && toReview > 0 ? (
+      <span className="badge num">{toReview}</span>
+    ) : page === "kalendarz" && requests > 0 ? (
+      <span className="badge num">{requests}</span>
+    ) : page === "ustawienia" && org.openRequests > 0 ? (
+      <span className="badge num" title="Nowe zgłoszenia">
+        {org.openRequests}
+      </span>
+    ) : null;
   const phone = layout === "phone";
   // tryb sesji na telefonie: pełny ekran bez nawigacji
   const focus = phone && route.page === "sesja";
@@ -85,24 +84,20 @@ export function App({ userEmail, admin = false, trainer = true, onSignOut }: { u
             <a className="brand" href={home}>
               Move<b>you</b>
             </a>
-            {trainer && (
-              <button className="btn small" onClick={openAddClient}>
-                + Podopieczny
-              </button>
-            )}
+            <button className="btn small" onClick={openAddClient}>
+              + Podopieczny
+            </button>
           </header>
         )
       ) : (
         <aside className="side">
           <a className="brand" href={home}>
             Move<b>you</b>
-            <small>{trainer ? "Panel trenera" : "Panel studia"}</small>
+            <small>{org.showLabels ? "Panel studia" : "Panel trenera"}</small>
           </a>
-          {trainer && (
-            <button className="btn block add-btn" onClick={openAddClient}>
-              + Podopieczny
-            </button>
-          )}
+          <button className="btn block add-btn" onClick={openAddClient}>
+            + Podopieczny
+          </button>
           <nav aria-label="Sekcje">
             {nav.map((n) => (
               <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page ? "page" : undefined}>
@@ -127,7 +122,7 @@ export function App({ userEmail, admin = false, trainer = true, onSignOut }: { u
         )}
         {s.repo.mode === "demo" && <DemoBanner />}
         {s.loadError && <div className="notice error">{s.loadError}</div>}
-        {trainer && s.repo.mode === "cloud" && !s.loadError && !s.exercises.some((e) => !e.studio) && !s.programs.some((p) => p.kind === "template") && !ADMIN_PAGES.includes(route.page) && <StarterPrompt />}
+        {trainer && s.repo.mode === "cloud" && !s.loadError && !s.exercises.some((e) => !e.studio) && !s.programs.some((p) => p.kind === "template") && route.page !== "ustawienia" && <StarterPrompt />}
         <Page route={route} me={userEmail} admin={admin} trainer={trainer} />
       </main>
       {phone && !focus && (
@@ -169,25 +164,9 @@ export function App({ userEmail, admin = false, trainer = true, onSignOut }: { u
 }
 
 function Page({ route, me, admin, trainer }: { route: Route; me: string | null; admin: boolean; trainer: boolean }) {
-  // administrator bez roli trenera: tylko część studia
-  if (!trainer && admin && !ADMIN_PAGES.includes(route.page)) return <Studio />;
   switch (route.page) {
-    case "studio-kalendarz":
-      return admin ? <StudioCalendar /> : <Dashboard />;
-    case "studio-cwiczenia":
-      return admin ? <Exercises scope="studio" admin /> : <Dashboard />;
-    case "studio-ustawienia":
-      return admin ? <StudioSettingsPage /> : <Dashboard />;
-    case "studio-klienci":
-      return admin ? <StudioClients /> : <Dashboard />;
-    case "studio-klient":
-      return admin ? <StudioClient id={route.id} /> : <Dashboard />;
-    case "trenerzy":
-      return admin ? <Trainers me={me} /> : <Dashboard />;
-    case "studio":
-      return admin ? <Studio /> : <Dashboard />;
-    case "zgloszenia":
-      return admin ? <FeedbackList /> : <Dashboard />;
+    case "ustawienia":
+      return <Settings tab={route.tab} me={me} admin={admin} />;
     case "klienci":
       return <Clients />;
     case "klient":
@@ -196,8 +175,6 @@ function Page({ route, me, admin, trainer }: { route: Route; me: string | null; 
       return <Programs />;
     case "plan":
       return <ProgramEditor id={route.id} />;
-    case "cwiczenia":
-      return <Exercises admin={admin} />;
     case "kalendarz":
       return <Calendar />;
     case "sesja":
@@ -205,7 +182,7 @@ function Page({ route, me, admin, trainer }: { route: Route; me: string | null; 
     case "pakiety":
       return <Packages />;
     default:
-      return <Dashboard />;
+      return trainer ? <Dashboard /> : <AdminHome />;
   }
 }
 

@@ -1,86 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { loadStudioClient, loadStudioClients, type StudioClientDetail, type StudioClientRow } from "../../shared/studio";
+import { useEffect, useState } from "react";
+import { loadStudioClient, type StudioClientDetail } from "../../shared/studio";
 import { activeProgram, currentWeek, fmtDate, fmtKg, itemLabel, volume } from "../../shared/domain/plan";
 import { fmtSessionDate, kindLabel, statusLabel } from "../../shared/domain/calendar";
 import { clientRemaining, currentPackage, fmtZl, packageUsage } from "../../shared/domain/packages";
-import { href } from "../router";
 import { Empty } from "../components/ui";
-
-/** Klienci wszystkich trenerów studia (administrator): lista z trenerem, liczbą treningów i najbliższą sesją. */
-export function StudioClients() {
-  const [list, setList] = useState<StudioClientRow[] | null>(null);
-  const [err, setErr] = useState("");
-  const [q, setQ] = useState("");
-  const [trainer, setTrainer] = useState("");
-  useEffect(() => {
-    loadStudioClients()
-      .then(setList)
-      .catch((e: Error) => setErr(e.message));
-  }, []);
-  const trainers = useMemo(() => [...new Map((list ?? []).map((c) => [c.trainerId, c.trainerName ?? "Trener"])).entries()], [list]);
-  const shown = (list ?? []).filter((c) => (!trainer || c.trainerId === trainer) && (!q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase())));
-  const groups = trainers.filter(([id]) => shown.some((c) => c.trainerId === id));
-
-  return (
-    <div className="page">
-      <header className="page-head">
-        <div>
-          <span className="eyebrow">Administrator · podgląd</span>
-          <h1>Klienci studia</h1>
-        </div>
-      </header>
-      <p className="muted small" style={{ margin: 0 }}>
-        Klienci wszystkich trenerów z planami i treningami – tylko do odczytu. Zmiany wprowadza trener prowadzący.
-      </p>
-      <div className="toolbar">
-        <input id="studio-q" className="search" type="search" placeholder="Szukaj klienta" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select id="studio-trainer" value={trainer} onChange={(e) => setTrainer(e.target.value)} aria-label="Trener">
-          <option value="">Wszyscy trenerzy</option>
-          {trainers.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </div>
-      {err ? (
-        <div className="notice error">{err}</div>
-      ) : !list ? (
-        <p className="muted">Ładuję…</p>
-      ) : !shown.length ? (
-        <Empty title="Brak klientów" />
-      ) : (
-        groups.map(([id, name]) => (
-          <section key={id} className="card">
-            <h2>
-              {name} <span className="muted small">· {shown.filter((c) => c.trainerId === id).length}</span>
-            </h2>
-            <ul className="rows">
-              {shown
-                .filter((c) => c.trainerId === id)
-                .map((c) => (
-                  <li key={c.id}>
-                    <a className="row-link" href={href({ page: "studio-klient", id: c.id })}>
-                      <span>
-                        <b>{c.name}</b>
-                        {c.status !== "active" && <span className="pill ghost">{c.status === "paused" ? "przerwa" : "archiwum"}</span>}
-                        {c.goal && <span className="muted small"> · {c.goal}</span>}
-                      </span>
-                      <span className="row-meta small">
-                        {c.logs} {c.logs === 1 ? "trening" : c.logs % 10 >= 2 && c.logs % 10 <= 4 && (c.logs % 100 < 10 || c.logs % 100 >= 20) ? "treningi" : "treningów"}
-                        {c.lastLog ? ` · ostatni ${fmtDate(c.lastLog)}` : ""}
-                        {c.nextSession ? ` · sesja ${fmtSessionDate(c.nextSession)}` : ""}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ))
-      )}
-    </div>
-  );
-}
 
 /** Szczegóły klienta dowolnego trenera (administrator, tylko odczyt). */
 export function StudioClient({ id }: { id: string }) {
@@ -109,8 +32,8 @@ export function StudioClient({ id }: { id: string }) {
 
   return (
     <div className="page">
-      <a className="back" href="#studio-klienci">
-        ‹ Klienci studia
+      <a className="back" href="#klienci">
+        ‹ Klienci
       </a>
       <header className="page-head">
         <div>
