@@ -19,7 +19,7 @@ export interface DemoAccount {
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   { email: "anna@demo.moveyou.pl", name: "Anna Kowalska", who: "trenerka · 5 klientów, para, prośby", trainer: true },
   { email: "bartek@demo.moveyou.pl", name: "Bartek Zieliński", who: "trener · 2 klientów", trainer: true },
-  { email: "studio@demo.moveyou.pl", name: "Studio MOVEYOU", who: "właściciel · podsumowanie studia", trainer: true },
+  { email: "studio@demo.moveyou.pl", name: "Studio MOVEYOU", who: "właściciel · klienci i kalendarz całego studia", trainer: true },
   { email: "kasia@demo.moveyou.pl", name: "Kasia Nowak", who: "podopieczna · plan, treningi, pakiet", trainer: false },
   { email: "ewa@demo.moveyou.pl", name: "Ewa Dąbrowska", who: "podopieczna · trening w parze", trainer: false },
   { email: "piotr@demo.moveyou.pl", name: "Piotr Mazur", who: "podopieczny trenera Bartka", trainer: false },

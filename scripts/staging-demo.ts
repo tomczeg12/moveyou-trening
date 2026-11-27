@@ -239,8 +239,9 @@ sql(`  else
     insert into auth.users (id, email) values ${USERS.map((u) => `(${q(u.id)}, ${q(u.email)})`).join(", ")} on conflict (id) do nothing;
   end if;
 end $$;`);
-sql(`insert into public.trainers (email, name, is_admin) values ${USERS.filter((u) => u.role !== "client").map((u) => `(${q(u.email)}, ${q(u.name)}, ${u.role === "admin"})`).join(", ")}
-  on conflict (email) do update set name = excluded.name, is_admin = excluded.is_admin;`);
+// właściciel studia: administrator bez roli trenera (nie prowadzi klientów, widzi całe studio)
+sql(`insert into public.trainers (email, name, is_admin, is_trainer) values ${USERS.filter((u) => u.role !== "client").map((u) => `(${q(u.email)}, ${q(u.name)}, ${u.role === "admin"}, ${u.role === "trainer"})`).join(", ")}
+  on conflict (email) do update set name = excluded.name, is_admin = excluded.is_admin, is_trainer = excluded.is_trainer;`);
 const ORDER = ["exercises", "trainer_settings", "clients", "programs", "workout_logs", "packages", "sessions"];
 for (const table of ORDER) {
   for (const r of rows.filter((x) => x.table === table)) {

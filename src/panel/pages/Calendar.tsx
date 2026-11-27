@@ -68,7 +68,12 @@ export function Calendar() {
   const personName = (id: string | null) => (id ? (org.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
   const otherWho = (x: StudioSession) => [x.clientName ?? personName(x.clientId), ...(x.partnerIds ?? []).map(personName)].join(" + ");
   const tc = (trainerId: string) => (studioView ? ({ "--tc": org.color(trainerId) } as React.CSSProperties) : {});
-  const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? "Klient") : "Blokada");
+  // administrator widzi też prośby klientów innych trenerów (nie ma ich w magazynie danych trenera)
+  const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? personName(id)) : "Blokada");
+  const trainerOf = (id: string | null) => {
+    const t = studioView && id ? org.clients.find((c) => c.id === id)?.trainerId : undefined;
+    return t ? ` · trener: ${org.trainerName(t)}` : "";
+  };
   const who = (x: Session) => sessionWho(s.clients, x);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
@@ -177,7 +182,7 @@ export function Calendar() {
             {seriesRequests.map((r) => (
               <li key={r.id} className="row-link static">
                 <span>
-                  <b>{clientName(r.clientId)}</b> <span className="muted">· stały termin {seriesLabel(r)}</span>
+                  <b>{clientName(r.clientId)}</b> <span className="muted">· stały termin {seriesLabel(r)}{trainerOf(r.clientId)}</span>
                   {r.note && <span className="muted small"> · „{r.note}”</span>}
                 </span>
                 <span className="actions">
@@ -201,7 +206,7 @@ export function Calendar() {
             {requests.map((r) => (
               <li key={r.id} className="row-link static">
                 <span>
-                  <b>{clientName(r.clientId)}</b> <span className="muted">· {fmtSessionDate(r.start)}</span>
+                  <b>{clientName(r.clientId)}</b> <span className="muted">· {fmtSessionDate(r.start)}{trainerOf(r.clientId)}</span>
                   {r.note && <span className="muted small"> · „{r.note}”</span>}
                 </span>
                 <span className="actions">
