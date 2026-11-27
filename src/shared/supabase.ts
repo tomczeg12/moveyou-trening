@@ -61,15 +61,21 @@ export function createSupabaseRepo(sb: SupabaseClient): Repo {
       client_id: col === "clients" ? doc.id : ((doc as unknown as { clientId?: string | null }).clientId ?? null),
       data,
       updated_at: new Date().toISOString(),
+      // ćwiczenie z bazy studia (zapisuje je tylko właściciel; reguła w bazie)
+      ...(col === "exercises" && (doc as unknown as { studio?: boolean }).studio ? { studio: true } : {}),
     };
   };
 
   async function list<T>(col: Collection): Promise<T[]> {
-    const cols = col === "clients" ? "id, data, user_id" : "id, data";
+    const cols = col === "clients" ? "id, data, user_id" : col === "exercises" ? "id, data, studio" : "id, data";
     const { data, error } = await sb.from(TABLE[col]).select(cols).limit(5000);
     if (error) throw new Error(`Nie udało się wczytać (${col}): ${error.message}`);
-    return ((data ?? []) as unknown as { id: string; data: T; user_id?: string | null }[]).map((r) =>
-      col === "clients" ? ({ ...r.data, id: r.id, appLinked: !!r.user_id } as T) : ({ ...r.data, id: r.id } as T),
+    return ((data ?? []) as unknown as { id: string; data: T; user_id?: string | null; studio?: boolean }[]).map((r) =>
+      col === "clients"
+        ? ({ ...r.data, id: r.id, appLinked: !!r.user_id } as T)
+        : col === "exercises"
+          ? ({ ...r.data, id: r.id, studio: !!r.studio } as T)
+          : ({ ...r.data, id: r.id } as T),
     );
   }
 

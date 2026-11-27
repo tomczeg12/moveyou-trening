@@ -24,13 +24,14 @@ export type Route =
   /** Kalendarz wszystkich trenerów i ustawienia studia (administrator). */
   | { page: "studio-kalendarz" }
   | { page: "studio-ustawienia" }
+  | { page: "studio-cwiczenia" }
   /** Tryb sesji: id sesji z kalendarza albo „klient-<id>” dla treningu bez sesji w kalendarzu. */
   | { page: "sesja"; id: string };
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, "");
   if (h.startsWith("studio-klient-")) return { page: "studio-klient", id: h.slice(14) };
-  if (h === "studio-klienci" || h === "studio-kalendarz" || h === "studio-ustawienia") return { page: h };
+  if (h === "studio-klienci" || h === "studio-kalendarz" || h === "studio-ustawienia" || h === "studio-cwiczenia") return { page: h };
   if (h.startsWith("klient-")) return { page: "klient", id: h.slice(7) };
   if (h.startsWith("plan-")) return { page: "plan", id: h.slice(5) };
   if (h.startsWith("sesja-")) return { page: "sesja", id: h.slice(6) };

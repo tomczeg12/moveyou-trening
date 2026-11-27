@@ -11,6 +11,8 @@ export interface Exercise {
   unilateral: boolean;
   videoUrl: string;
   cues: string;
+  /** Ćwiczenie z bazy studia: widzą je wszyscy trenerzy, zmienia tylko właściciel. */
+  studio?: boolean;
 }
 
 /**

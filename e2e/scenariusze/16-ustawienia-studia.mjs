@@ -74,10 +74,35 @@ if (bSes.length !== 1) problem("Anna", "sesja dodana przez właściciela nie tra
 if (!note.some((t) => t === "Nowa sesja od właściciela studia")) problem("Bartek", "trener nie dostał powiadomienia o sesji od właściciela");
 await a.page.screenshot({ path: `${SHOTS}161-kalendarz-studia.png`, fullPage: true });
 
+// baza ćwiczeń studia: Anna tworzy bazę i łączy duplikaty trenerów
+const before = (await api(B, "GET", "/rest/v1/exercises?select=id,studio")).data;
+await a.page.goto(`${W}/panel/#studio-cwiczenia`);
+await a.page.waitForTimeout(1000);
+await a.page.click("button:has-text('Utwórz bazę studia')");
+await a.page.waitForTimeout(3500);
+const after = (await api(B, "GET", "/rest/v1/exercises?select=id,studio")).data;
+const bPlans = (await api(B, "GET", "/rest/v1/programs?select=data")).data;
+const ids = new Set(after.map((e) => e.id));
+const broken = bPlans.flatMap((p) => p.data.trainings.flatMap((t) => t.items.map((i) => i.exerciseId))).filter((x) => !ids.has(x));
+console.log("Bartek ćwiczenia przed/po:", before.length, "własnych →", after.filter((e) => !e.studio).length, "własnych +", after.filter((e) => e.studio).length, "studia | plany bez ćwiczenia:", broken.length);
+if (!after.some((e) => e.studio) || after.filter((e) => !e.studio).length >= before.filter((e) => !e.studio).length) problem("Anna", "baza studia nie powstała albo duplikaty nie zostały połączone");
+if (broken.length) problem("Bartek", `plany wskazują na usunięte ćwiczenia (${broken.length})`);
+await b.page.goto(`${W}/panel/#cwiczenia`);
+await b.page.reload();
+await b.page.waitForTimeout(1500);
+const pills = await b.page.locator("td .pill", { hasText: "studio" }).count();
+await b.page.locator("tr.clickable", { has: b.page.locator(".pill", { hasText: "studio" }) }).first().click();
+await b.page.waitForTimeout(300);
+const readOnly = (await b.page.locator(".modal #exf-name").count()) === 0 && (await b.page.locator(".modal", { hasText: "bazy studia" }).count()) > 0;
+console.log("Bartek: ćwiczenia studia oznaczone:", pills, "| podgląd tylko do odczytu:", readOnly);
+if (!pills || !readOnly) problem("Bartek", "ćwiczenia studia nie są oznaczone albo trener może je edytować");
+await b.page.keyboard.press("Escape");
+await b.page.screenshot({ path: `${SHOTS}162-cwiczenia-trenera.png` });
+
 // telefon: strony studia bez przewijania w bok
 const ph = await person("Anna-tel", { phone: true });
 await loginPanel(ph, A);
-for (const sec of ["studio-ustawienia", "studio-kalendarz", "studio-klienci", "trenerzy"]) {
+for (const sec of ["studio-ustawienia", "studio-kalendarz", "studio-klienci", "studio-cwiczenia", "trenerzy"]) {
   await ph.page.goto(`${W}/panel/#${sec}`);
   await ph.page.waitForTimeout(800);
   await noHScroll(ph, sec);

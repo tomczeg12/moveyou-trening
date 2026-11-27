@@ -3,7 +3,7 @@ import { useStore } from "./data/store";
 import { useDevice } from "../shared/device";
 import { useNewVersion } from "../shared/update";
 import { AddClientModal, onOpenAddClient, openAddClient } from "./pages/AddClient";
-import { seedExercises, starterFor } from "../shared/domain/seed";
+import { seedExercises, seedTemplate, starterFor } from "../shared/domain/seed";
 import { uid } from "../shared/domain/plan";
 import { defaultAvailability } from "../shared/domain/calendar";
 import { defaultOffers } from "../shared/domain/packages";
@@ -40,11 +40,12 @@ const ADMIN_NAV: { route: Route; label: string }[] = [
   { route: { page: "studio" }, label: "Studio" },
   { route: { page: "studio-kalendarz" }, label: "Kalendarz studia" },
   { route: { page: "studio-klienci" }, label: "Klienci studia" },
+  { route: { page: "studio-cwiczenia" }, label: "Ćwiczenia studia" },
   { route: { page: "studio-ustawienia" }, label: "Ustawienia studia" },
   { route: { page: "trenerzy" }, label: "Zespół" },
   { route: { page: "zgloszenia" }, label: "Zgłoszenia" },
 ];
-const ADMIN_PAGES: Route["page"][] = ["studio", "studio-kalendarz", "studio-klienci", "studio-klient", "studio-ustawienia", "trenerzy", "zgloszenia"];
+const ADMIN_PAGES: Route["page"][] = ["studio", "studio-kalendarz", "studio-klienci", "studio-klient", "studio-ustawienia", "studio-cwiczenia", "trenerzy", "zgloszenia"];
 
 const section = (r: Route) => (r.page === "klient" ? "klienci" : r.page === "plan" ? "plany" : r.page === "sesja" ? "kalendarz" : r.page === "studio-klient" ? "studio-klienci" : r.page);
 
@@ -126,7 +127,7 @@ export function App({ userEmail, admin = false, trainer = true, onSignOut }: { u
         )}
         {s.repo.mode === "demo" && <DemoBanner />}
         {s.loadError && <div className="notice error">{s.loadError}</div>}
-        {trainer && s.repo.mode === "cloud" && !s.loadError && s.exercises.length === 0 && !ADMIN_PAGES.includes(route.page) && <StarterPrompt />}
+        {trainer && s.repo.mode === "cloud" && !s.loadError && !s.exercises.some((e) => !e.studio) && !s.programs.some((p) => p.kind === "template") && !ADMIN_PAGES.includes(route.page) && <StarterPrompt />}
         <Page route={route} me={userEmail} admin={admin} trainer={trainer} />
       </main>
       {phone && !focus && (
@@ -173,6 +174,8 @@ function Page({ route, me, admin, trainer }: { route: Route; me: string | null; 
   switch (route.page) {
     case "studio-kalendarz":
       return admin ? <StudioCalendar /> : <Dashboard />;
+    case "studio-cwiczenia":
+      return admin ? <Exercises scope="studio" admin /> : <Dashboard />;
     case "studio-ustawienia":
       return admin ? <StudioSettingsPage /> : <Dashboard />;
     case "studio-klienci":
@@ -194,7 +197,7 @@ function Page({ route, me, admin, trainer }: { route: Route; me: string | null; 
     case "plan":
       return <ProgramEditor id={route.id} />;
     case "cwiczenia":
-      return <Exercises />;
+      return <Exercises admin={admin} />;
     case "kalendarz":
       return <Calendar />;
     case "sesja":
@@ -231,16 +234,22 @@ function StarterPrompt() {
   const s = useStore();
   // jedno kliknięcie = jedna baza (podwójne kliknięcie dodałoby ćwiczenia dwa razy)
   const [busy, setBusy] = useState(false);
+  // baza ćwiczeń studia: tylko szablon planu na ćwiczeniach studia (bez własnej kopii ćwiczeń)
+  const studio = new Set(s.exercises.filter((e) => e.studio).map((e) => e.id));
+  const useStudio = studio.size > 0 && seedTemplate.trainings.every((t) => t.items.every((i) => studio.has(i.exerciseId)));
   return (
     <div className="notice">
       <span>
-        Baza jest pusta. Wczytaj {seedExercises.length} ćwiczeń startowych, szablon planu 12-tygodniowego z arkusza trenera, domyślne godziny pracy i cennik.
+        {useStudio
+          ? "Na start wczytaj szablon planu 12-tygodniowego (na ćwiczeniach z bazy studia) i domyślne godziny pracy."
+          : `Baza jest pusta. Wczytaj ${seedExercises.length} ćwiczeń startowych, szablon planu 12-tygodniowego z arkusza trenera, domyślne godziny pracy i cennik.`}
       </span>
       <button
         className="btn small"
         disabled={busy}
         onClick={() => {
-          const starter = starterFor(uid().slice(0, 6));
+          const tag = uid().slice(0, 6);
+          const starter = useStudio ? { exercises: [], template: { ...seedTemplate, id: `${seedTemplate.id}-${tag}`, updatedAt: Date.now() } } : starterFor(tag);
           setBusy(true);
           return s
             .importStarter(starter.exercises, [starter.template])

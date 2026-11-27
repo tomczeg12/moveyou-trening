@@ -5,14 +5,24 @@ import type { Exercise } from "../../shared/domain/types";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
 import { ChoiceField } from "../components/Choice";
 import { canonical, exerciseVocab } from "../../shared/domain/catalog";
+import { seedExercises } from "../../shared/domain/seed";
+import { supabase } from "../../shared/supabase";
 
 const blank = (): Exercise => ({ id: uid(), name: "", aliases: [], muscles: [], pattern: "", equipment: "", unilateral: false, videoUrl: "", cues: "" });
 
-export function Exercises() {
+/**
+ * Ćwiczenia. Trener: baza studia (tylko odczyt, zmienia właściciel) + własne ćwiczenia.
+ * Właściciel (scope „studio”): baza ćwiczeń studia – dodawanie, edycja, połączenie duplikatów trenerów.
+ */
+export function Exercises({ scope = "trainer", admin = false }: { scope?: "trainer" | "studio"; admin?: boolean }) {
   const s = useStore();
   const [q, setQ] = useState("");
   const [muscle, setMuscle] = useState("");
+  const [source, setSource] = useState<"" | "studio" | "own">("");
   const [edit, setEdit] = useState<Exercise | null>(null);
+  const studioPage = scope === "studio";
+  const pool = studioPage ? s.exercises.filter((e) => e.studio) : s.exercises;
+  const hasStudio = s.exercises.some((e) => e.studio);
 
   const usage = useMemo(() => {
     const m = new Map<string, number>();
@@ -20,9 +30,10 @@ export function Exercises() {
     return m;
   }, [s.programs]);
 
-  const muscles = useMemo(() => [...new Set(s.exercises.flatMap((e) => e.muscles))].filter(Boolean).sort((a, b) => a.localeCompare(b, "pl")), [s.exercises]);
+  const muscles = useMemo(() => [...new Set(pool.flatMap((e) => e.muscles))].filter(Boolean).sort((a, b) => a.localeCompare(b, "pl")), [pool]);
   const query = q.trim().toLowerCase();
-  const list = s.exercises
+  const list = pool
+    .filter((e) => !source || (source === "studio") === !!e.studio)
     .filter((e) => (!muscle || e.muscles.includes(muscle)) && (!query || [e.name, ...e.aliases, e.equipment, e.pattern].some((x) => x.toLowerCase().includes(query))))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
 
@@ -30,18 +41,33 @@ export function Exercises() {
     <div className="page">
       <header className="page-head">
         <div>
-          <span className="eyebrow">{s.exercises.length} ćwiczeń</span>
-          <h1>Ćwiczenia</h1>
+          <span className="eyebrow">
+            {studioPage ? `${pool.length} w bazie studia` : hasStudio ? `${pool.filter((e) => e.studio).length} z bazy studia · ${pool.filter((e) => !e.studio).length} własnych` : `${pool.length} ćwiczeń`}
+          </span>
+          <h1>{studioPage ? "Ćwiczenia studia" : "Ćwiczenia"}</h1>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setEdit(blank())}>
-            Dodaj ćwiczenie
+          <button className="btn" onClick={() => setEdit({ ...blank(), ...(studioPage ? { studio: true } : {}) })}>
+            {studioPage ? "Dodaj do bazy studia" : "Dodaj własne ćwiczenie"}
           </button>
         </div>
       </header>
+      {studioPage && <StudioBaseCard empty={!pool.length} />}
+      {!studioPage && hasStudio && (
+        <p className="muted small" style={{ margin: 0 }}>
+          Ćwiczenia z bazy studia (oznaczone „studio”) są wspólne dla wszystkich trenerów – zmienia je właściciel studia. Własne ćwiczenia widzisz tylko Ty i Twoi podopieczni.
+        </p>
+      )}
 
       <div className="toolbar">
         <input id="ex-search" className="search" placeholder="Szukaj po nazwie, sprzęcie, wzorcu ruchu" value={q} onChange={(e) => setQ(e.target.value)} />
+        {!studioPage && hasStudio && (
+          <select id="ex-source" value={source} onChange={(e) => setSource(e.target.value as "" | "studio" | "own")} aria-label="Źródło">
+            <option value="">Baza studia i własne</option>
+            <option value="studio">Baza studia</option>
+            <option value="own">Własne</option>
+          </select>
+        )}
         <select id="ex-muscle" value={muscle} onChange={(e) => setMuscle(e.target.value)} aria-label="Partia mięśniowa">
           <option value="">Wszystkie partie</option>
           {muscles.map((m) => (
@@ -69,6 +95,7 @@ export function Exercises() {
                 <tr key={e.id} className="clickable" onClick={() => setEdit(e)}>
                   <td>
                     <b>{e.name}</b>
+                    {e.studio && !studioPage && <span className="pill tiny">studio</span>}
                     {e.unilateral && <span className="pill ghost tiny">jednostronne</span>}
                     {e.aliases.length > 0 && <div className="muted small">{e.aliases.join(", ")}</div>}
                   </td>
@@ -93,8 +120,75 @@ export function Exercises() {
         <Empty title="Nic nie pasuje">Zmień wyszukiwanie albo dodaj nowe ćwiczenie.</Empty>
       )}
 
-      {edit && <ExerciseForm exercise={edit} isNew={!s.exercises.some((x) => x.id === edit.id)} used={usage.get(edit.id) ?? 0} onClose={() => setEdit(null)} />}
+      {edit &&
+        (edit.studio && !admin ? (
+          <ExerciseView exercise={edit} onClose={() => setEdit(null)} />
+        ) : (
+          <ExerciseForm exercise={edit} isNew={!s.exercises.some((x) => x.id === edit.id)} used={usage.get(edit.id) ?? 0} onClose={() => setEdit(null)} />
+        ))}
     </div>
+  );
+}
+
+/** Baza studia: utworzenie z ćwiczeń startowych MOVEYOU i połączenie duplikatów trenerów (ta sama nazwa). */
+function StudioBaseCard({ empty }: { empty: boolean }) {
+  const s = useStore();
+  const [busy, setBusy] = useState(false);
+  const sb = supabase();
+  if (!sb) return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      const { data, error } = await sb.rpc("studio_build_exercise_base", { p_seed: seedExercises.map(({ studio: _s, ...e }) => e) });
+      if (error) throw new Error(error.message);
+      const r = data as { studio: number; merged: number; updated: number };
+      s.toast(`Baza studia: ${r.studio} ćwiczeń · połączono ${r.merged} duplikatów trenerów (${r.updated} planów i treningów)`);
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) {
+      s.toast((e as Error).message, "error");
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card">
+      <h2>{empty ? "Utwórz bazę studia" : "Połącz duplikaty trenerów"}</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        {empty
+          ? `Baza studia powstanie z ${seedExercises.length} ćwiczeń startowych MOVEYOU. `
+          : "Uruchom po dodaniu ćwiczeń do bazy studia albo nowego trenera. "}
+        Ćwiczenia trenerów o tej samej nazwie co ćwiczenie studia zostaną zastąpione ćwiczeniem studia w ich planach i treningach (kopie zostaną usunięte, a baza zachowa kopię zapasową). Własne ćwiczenia o innych nazwach zostają bez zmian.
+      </p>
+      <div className="form-actions">
+        <button className="btn" disabled={busy} onClick={() => void run()}>
+          {busy ? "Łączę…" : empty ? "Utwórz bazę studia" : "Połącz duplikaty"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Ćwiczenie z bazy studia u trenera: podgląd (zmienia właściciel studia). */
+function ExerciseView({ exercise: e, onClose }: { exercise: Exercise; onClose: () => void }) {
+  return (
+    <Modal title={e.name} onClose={onClose}>
+      <dl className="kv">
+        {e.aliases.length > 0 && (<><dt>Inne nazwy</dt><dd>{e.aliases.join(", ")}</dd></>)}
+        <dt>Partie</dt>
+        <dd>{e.muscles.join(", ") || "–"}</dd>
+        <dt>Sprzęt</dt>
+        <dd>{e.equipment || "–"}</dd>
+        <dt>Wzorzec</dt>
+        <dd>{e.pattern || "–"}</dd>
+        {e.videoUrl.startsWith("https://") && (<><dt>Film</dt><dd><a href={e.videoUrl} target="_blank" rel="noopener">Otwórz ↗</a></dd></>)}
+        {e.cues && (<><dt>Wskazówki</dt><dd>{e.cues}</dd></>)}
+      </dl>
+      <p className="muted small">Ćwiczenie z bazy studia – zmienia je właściciel studia. Potrzebujesz innej wersji? Dodaj własne ćwiczenie.</p>
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Zamknij
+        </button>
+      </div>
+    </Modal>
   );
 }
 
