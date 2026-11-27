@@ -34,7 +34,7 @@ ${face("M", 600, "normal", "montserrat", "montserrat")}
 ${face("M", 700, "normal", "montserrat", "montserrat")}
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
-body{margin:0;font:400 9.7pt/1.45 M,Arial,sans-serif;color:#1a1a1c;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:400 9.1pt/1.4 M,Arial,sans-serif;color:#1a1a1c;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .page{width:210mm;height:297mm;padding:11mm 12mm 9mm;display:flex;flex-direction:column;gap:5mm}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:8mm;border-bottom:2.5pt solid #0a0a0b;padding-bottom:3.5mm}
 .logo{font:800 italic 30pt/0.9 B;text-transform:uppercase;letter-spacing:.01em}
@@ -49,7 +49,7 @@ h1{font:800 italic 15pt/1 B;text-transform:uppercase;margin:2mm 0 0}
 section{display:flex;flex-direction:column;gap:1.5mm}
 h2{font:700 11.5pt/1 B;text-transform:uppercase;letter-spacing:.04em;margin:0 0 .6mm;padding:1.2mm 2mm;background:#0a0a0b;color:#fff}
 h2 em{color:#c8f27c;font-style:normal}
-ol,ul{margin:0;padding-left:4.6mm;display:flex;flex-direction:column;gap:1.4mm}
+ol,ul{margin:0;padding-left:4.6mm;display:flex;flex-direction:column;gap:1.1mm}
 li b{font-weight:700}
 .where{color:#666}
 .box{border:1pt solid #d9d9d4;padding:2mm 2.6mm;background:#f6f6f2}
@@ -84,6 +84,7 @@ footer{display:flex;justify-content:space-between;color:#666;font-size:7.2pt;bor
       <li><b>Prowadź trening</b>: na telefonie, serie z podpowiedzią ciężaru, przerwa; w parze przełączasz osoby.</li>
       <li><b>Pakiety</b>: saldo liczy się z kalendarza; pakiet w parze ma wspólne saldo. „Przypomnij” wysyła dane do przelewu.</li>
       <li><b>Plany</b>: kreator jak w Excelu (A1/A2 rotują co tydzień), biblioteka MOVEYOU – udostępniaj i kopiuj plany innych trenerów.</li>
+      <li><b>Kalendarz Google</b> <span class="where">(Kalendarz → Kalendarz Google)</span>: „Dodaj do Google Calendar” – sesje MOVEYOU w Twoim kalendarzu (Google odświeża je co kilka godzin). Wklej „Adres prywatny w formacie iCal” swojego kalendarza <span class="where">(Google Calendar na komputerze → Ustawienia → Twój kalendarz → Integracja kalendarza)</span> – prywatne wydarzenia (basen, lekarz, urlop) co 15 min trafiają do panelu jako zajęte, a klienci nie zarezerwują tych godzin (nie widzą tytułów).</li>
     </ul>
   </section>
   <section>
@@ -95,6 +96,7 @@ footer{display:flex;justify-content:space-between;color:#666;font-size:7.2pt;bor
       <li><b>Sesje</b>: rezerwacja wolnego terminu, stały termin, odwołanie (bezpłatnie do 24 h przed, później schodzi z pakietu), lista oczekujących na zajęte godziny.</li>
       <li><b>Pakiet</b>: saldo sesji; przy nieopłaconym – dane do przelewu z przyciskami „Kopiuj”.</li>
       <li><b>Postępy</b>: statystyki, rekordy, historia z poprawianiem wpisów.</li>
+      <li><b>Konto</b> (kółko z inicjałami): powiadomienia, wywiad dla trenera, <b>„Treningi w moim kalendarzu”</b> – sesje w Google Calendar albo kalendarzu iPhone’a.</li>
     </ul>
   </section>
   <section>
@@ -104,7 +106,7 @@ footer{display:flex;justify-content:space-between;color:#666;font-size:7.2pt;bor
       <li><b>Studio</b>: sesje, odwołania i sprzedaż pakietów każdego trenera w miesiącu oraz wspólny kalendarz tygodnia.</li>
       <li><b>Zgłoszenia</b>: „Zgłoś problem / pomysł” z aplikacji i panelu oraz automatycznie zebrane błędy.</li>
     </ul>
-    <div class="box"><b>Coś nie działa albo masz pomysł?</b> W aplikacji: Historia → „Zgłoś problem / pomysł”; w panelu: menu → „Zgłoś problem / pomysł”. Ekran, wersja i urządzenie dołączają się same.</div>
+    <div class="box"><b>Coś nie działa albo masz pomysł?</b> W aplikacji i w panelu: menu konta → „Zgłoś problem / pomysł”. Ekran, wersja i urządzenie dołączają się same.</div>
     <div class="box"><b>Bezpieczeństwo:</b> dane na serwerach w UE (Frankfurt), logowanie bez haseł (Google albo link z e-maila), dostęp pilnowany regułami bazy danych.</div>
   </section>
 </div>
