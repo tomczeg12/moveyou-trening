@@ -230,7 +230,7 @@ Osobna kopia MOVEYOU do testów i prezentacji: **https://staging.trening.moveyou
 2. Do `.env.staging` wpisz Project URL i klucz publishable nowego projektu (Settings → API Keys); to dane publiczne.
 3. Supabase (staging) → Authentication → URL Configuration: Site URL `https://staging.trening.moveyou.pl`,
    Redirect URLs: `https://staging.trening.moveyou.pl/**`.
-4. GitHub → Settings → Secrets and variables → Actions → sekret `STAGING_DB_URL` = Supabase (staging) → Connect →
+4. GitHub → Settings → Secrets and variables → Actions → sekret `STAGING_DB_URL` = Supabase (staging) → Connect → Direct →
    „Session pooler” → URI (z hasłem bazy). Opcjonalnie `STAGING_SUPABASE_TOKEN` (Account → Access Tokens), żeby
    workflow wdrażał też funkcje serwera (kalendarz, push-send) na stagingu.
 5. Cloudflare → Workers & Pages → Create → Import a repository → to samo repozytorium; nazwa Workera

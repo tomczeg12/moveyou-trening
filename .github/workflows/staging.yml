@@ -3,7 +3,7 @@
 # Uruchamia się po zmianie na gałęzi `staging`, co noc i ręcznie (Actions → Staging → Run workflow).
 #
 # Sekrety (GitHub → Settings → Secrets and variables → Actions):
-#   STAGING_DB_URL         – Supabase (projekt STAGING) → Connect → „Session pooler” → URI z hasłem bazy.
+#   STAGING_DB_URL         – Supabase (projekt STAGING) → Connect → Direct → „Session pooler” → URI z hasłem bazy.
 #   STAGING_SUPABASE_TOKEN – opcjonalny: token dostępu Supabase do wdrażania funkcji (kalendarz, push-send) na stagingu.
 # Bez STAGING_DB_URL workflow tylko przypomina, co ustawić, i kończy się sukcesem.
 name: Staging
