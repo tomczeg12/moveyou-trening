@@ -5,7 +5,7 @@ import { person, loginPanel, close, problems, problem, api, SHOTS } from "../lib
 const W = "http://localhost:4173";
 const OWNER = "wlasciciel@studio.test";
 const A = "anna@studio.test";
-const nav = async (p) => (await p.page.locator(".side nav").innerText()).replace(/\n/g, " | ");
+const nav = async (p) => (await p.page.locator(".side nav > a").allInnerTexts()).join(" | ").replace(/\n/g, " | ");
 
 // 1. właściciel odznacza u siebie rolę trenera
 const o = await person("Właściciel");

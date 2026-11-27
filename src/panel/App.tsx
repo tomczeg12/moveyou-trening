@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useStore } from "./data/store";
 import { useDevice } from "../shared/device";
 import { useNewVersion } from "../shared/update";
@@ -9,7 +9,7 @@ import { defaultAvailability } from "../shared/domain/calendar";
 import { defaultOffers } from "../shared/domain/packages";
 import { href, useRoute, type Route } from "./router";
 import { Dashboard, AdminHome } from "./pages/Dashboard";
-import { Settings } from "./pages/Settings";
+import { Settings, settingsItems, currentSetting } from "./pages/Settings";
 import { OrgProvider, useOrg } from "./org";
 import { Clients } from "./pages/Clients";
 import { ClientDetail } from "./pages/ClientDetail";
@@ -73,6 +73,8 @@ function Shell({ userEmail, admin, trainer, onSignOut }: { userEmail: string | n
       </span>
     ) : null;
   const phone = layout === "phone";
+  const subItems = settingsItems(org, admin);
+  const subCur = currentSetting(subItems, route.page === "ustawienia" ? route.tab : undefined);
   // tryb sesji na telefonie: pełny ekran bez nawigacji
   const focus = phone && route.page === "sesja";
 
@@ -99,12 +101,29 @@ function Shell({ userEmail, admin, trainer, onSignOut }: { userEmail: string | n
             + Podopieczny
           </button>
           <nav aria-label="Sekcje">
-            {nav.map((n) => (
-              <a key={n.label} href={href(n.route)} aria-current={section(route) === n.route.page ? "page" : undefined}>
-                {n.label}
-                {badge(n.route.page)}
-              </a>
-            ))}
+            {nav.map((n) => {
+              const here = section(route) === n.route.page;
+              // podstrony ustawień rozwijają się w menu pod „Ustawienia” (zamiast osobnego paska na stronie)
+              const sub = n.route.page === "ustawienia" && here && subItems.length > 1;
+              return (
+                <Fragment key={n.label}>
+                  <a href={href(n.route)} className={sub ? "nav-parent" : undefined} aria-current={here && !sub ? "page" : undefined}>
+                    {n.label}
+                    {!sub && badge(n.route.page)}
+                  </a>
+                  {sub && (
+                    <div className="nav-sub" aria-label="Ustawienia">
+                      {subItems.map((t) => (
+                        <a key={t.v} href={href({ page: "ustawienia", tab: t.v })} aria-current={subCur === t.v ? "page" : undefined}>
+                          {t.label}
+                          {!!t.badge && <span className="badge num">{t.badge}</span>}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
           </nav>
           <SideAccount email={userEmail} onSignOut={onSignOut} />
         </aside>

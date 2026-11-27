@@ -67,7 +67,8 @@ jobs:
       - name: Schemat bazy (wszystkie migracje)
         if: steps.cfg.outputs.ready == '1'
         run: |
-          psql "$DB_URL" -q -v ON_ERROR_STOP=1 -f supabase/setup.sql
+          # jedna transakcja: błąd w połowie nie zostawia bazy z mieszanką starych i nowych funkcji
+          psql "$DB_URL" -q -v ON_ERROR_STOP=1 --single-transaction -f supabase/setup.sql
           # funkcje serwera stagingu (powiadomienia, kalendarz) zamiast produkcyjnych
           psql "$DB_URL" -q -v ON_ERROR_STOP=1 -c "insert into private.settings (key, value) values ('functions_url', '${{ steps.cfg.outputs.url }}/functions/v1') on conflict (key) do update set value = excluded.value"
 

@@ -28,6 +28,8 @@ revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to authenticated;
 
 -- Lista trenerów z informacją, czy dana osoba już się zalogowała.
+-- (drop: późniejsze migracje zmieniają zwracane kolumny; bez tego ponowne uruchomienie setup.sql się wywraca)
+drop function if exists public.list_trainers();
 create or replace function public.list_trainers()
 returns table (email text, name text, is_admin boolean, created_at timestamptz, joined boolean)
 language plpgsql stable security definer set search_path = public as $$

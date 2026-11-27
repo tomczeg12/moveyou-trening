@@ -19,7 +19,7 @@ const counts = async () => {
   for (const t of ["clients", "sessions", "packages", "programs", "workout_logs"]) out[t] = (await svc("GET", `/rest/v1/${t}?select=id`)).length;
   return out;
 };
-const nav = async (p) => (await p.page.locator(".side nav").innerText()).toLowerCase().split("\n").map((x) => x.trim()).filter((x) => x && !/^\d+$/.test(x));
+const nav = async (p) => (await p.page.locator(".side nav > a").allInnerTexts()).join("\n").toLowerCase().split("\n").map((x) => x.trim()).filter((x) => x && !/^\d+$/.test(x));
 const NAV = "pulpit,kalendarz,klienci,pakiety,plany,ustawienia";
 const has = async (p, sel) => (await p.page.locator(sel).count()) > 0;
 const open = async (p, hash, wait = 1200) => {
@@ -48,9 +48,11 @@ const chips = await a.page.locator(".trainer-filter .legend-btn").count();
 console.log("Anna – kalendarz, filtr trenerów:", chips);
 if (chips < 2) problem("Anna", "kalendarz bez filtra trenerów");
 await a.page.screenshot({ path: `${SHOTS}170-kalendarz-studio.png`, fullPage: true });
-const tabsA = (await a.page.goto(`${W}/panel/#ustawienia`), await a.page.waitForTimeout(800), await a.page.locator(".settings-tabs a").allInnerTexts()).map((x) => x.replace(/\d+/, "").trim().toLowerCase());
-console.log("Anna – ustawienia:", tabsA.join(", "));
-if (tabsA.join(",") !== "organizacja,zespół,zgłoszenia,biblioteka ćwiczeń") problem("Anna", `zakładki ustawień: ${tabsA.join(", ")}`);
+const tabsA = (await a.page.goto(`${W}/panel/#ustawienia`), await a.page.waitForTimeout(800), await a.page.locator(".side .nav-sub a").allInnerTexts()).map((x) => x.replace(/\d+/, "").trim().toLowerCase());
+console.log("Anna – ustawienia (menu boczne):", tabsA.join(", "));
+if (tabsA.join(",") !== "organizacja,zespół,biblioteka ćwiczeń,zgłoszenia") problem("Anna", `podstrony ustawień w menu: ${tabsA.join(", ")}`);
+if (await has(a, ".settings-tabs")) problem("Anna", "na komputerze nad ustawieniami nadal jest osobny pasek zakładek");
+await a.page.screenshot({ path: `${SHOTS}173-ustawienia-menu.png` });
 
 const b = await person("Bartek");
 await loginPanel(b, B);
@@ -61,8 +63,9 @@ await open(b, "kalendarz");
 if (await has(b, ".trainer-filter")) problem("Bartek", "trener widzi filtr trenerów w kalendarzu");
 await b.page.goto(`${W}/panel/#ustawienia`);
 await b.page.waitForTimeout(800);
-const tabsB = (await b.page.locator(".settings-tabs a").allInnerTexts()).map((x) => x.trim().toLowerCase());
-if (tabsB.join(",") !== "biblioteka ćwiczeń") problem("Bartek", `trener widzi zakładki administratora: ${tabsB.join(", ")}`);
+const tabsB = (await b.page.locator(".side .nav-sub a").allInnerTexts()).map((x) => x.trim().toLowerCase());
+const libB = await b.page.locator("main h1", { hasText: "Biblioteka ćwiczeń" }).count();
+if (tabsB.length || !libB) problem("Bartek", `trener widzi podstrony administratora (${tabsB.join(", ")}) albo nie widzi biblioteki ćwiczeń`);
 // 8. cudze dane
 const aId = (await svc("GET", "/rest/v1/clients?select=trainer_id")).find(() => true);
 const bClients = (await api(B, "GET", "/rest/v1/clients?select=trainer_id")).data;
@@ -140,7 +143,7 @@ const soloCol = await has(a, "td.trainer-tag");
 await open(a, "kalendarz", 1500);
 const soloChips = await has(a, ".trainer-filter");
 await open(a, "ustawienia", 1000);
-const soloTabs = (await a.page.locator(".settings-tabs a").allInnerTexts()).map((x) => x.replace(/\d+/, "").trim().toLowerCase());
+const soloTabs = (await a.page.locator(".side .nav-sub a").allInnerTexts()).map((x) => x.replace(/\d+/, "").trim().toLowerCase());
 console.log("samodzielna trenerka: filtr", soloClients, "| kolumna", soloCol, "| kalendarz-filtr", soloChips, "| ustawienia:", soloTabs.join(", "));
 if (soloClients || soloCol || soloChips) problem("Anna", "samodzielny trener widzi filtry albo etykiety trenerów");
 if (soloTabs[0] !== "cennik i zasady") problem("Anna", "samodzielny trener: ustawienia mówią o organizacji zamiast o cenniku i zasadach");
