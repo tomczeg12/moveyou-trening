@@ -43,7 +43,14 @@ jobs:
           elif echo "$url" | grep -q ivxydmpklovbxsbnfqjc; then
             echo "::error::.env.staging wskazuje na projekt PRODUKCYJNY. Przerywam."
             exit 1
+          elif echo "$STAGING_DB_URL" | grep -q ivxydmpklovbxsbnfqjc; then
+            echo "::error::STAGING_DB_URL wskazuje na bazę PRODUKCYJNĄ. Przerywam."
+            exit 1
           else
+            # adres wklejony do sekretu często ma na końcu Enter albo spację – bez nich nazwa bazy jest błędna
+            db=$(printf '%s' "$STAGING_DB_URL" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+            echo "::add-mask::$db"
+            echo "DB_URL=$db" >> "$GITHUB_ENV"
             echo "ready=1" >> "$GITHUB_OUTPUT"
           fi
 
@@ -60,15 +67,15 @@ jobs:
       - name: Schemat bazy (wszystkie migracje)
         if: steps.cfg.outputs.ready == '1'
         run: |
-          psql "$STAGING_DB_URL" -q -v ON_ERROR_STOP=1 -f supabase/setup.sql
+          psql "$DB_URL" -q -v ON_ERROR_STOP=1 -f supabase/setup.sql
           # funkcje serwera stagingu (powiadomienia, kalendarz) zamiast produkcyjnych
-          psql "$STAGING_DB_URL" -q -v ON_ERROR_STOP=1 -c "insert into private.settings (key, value) values ('functions_url', '${{ steps.cfg.outputs.url }}/functions/v1') on conflict (key) do update set value = excluded.value"
+          psql "$DB_URL" -q -v ON_ERROR_STOP=1 -c "insert into private.settings (key, value) values ('functions_url', '${{ steps.cfg.outputs.url }}/functions/v1') on conflict (key) do update set value = excluded.value"
 
       - name: Dane demo (konta z hasłem, studio z klientami)
         if: steps.cfg.outputs.ready == '1'
         run: |
           npm run -s staging:demo > demo.sql
-          psql "$STAGING_DB_URL" -q -v ON_ERROR_STOP=1 -f demo.sql
+          psql "$DB_URL" -q -v ON_ERROR_STOP=1 -f demo.sql
 
       - name: Funkcje serwera (kalendarz, push-send)
         if: steps.cfg.outputs.ready == '1' && env.STAGING_SUPABASE_TOKEN != ''
