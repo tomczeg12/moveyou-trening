@@ -137,6 +137,19 @@ await a.page.waitForTimeout(1500);
 const czClients = (await api(C, "GET", "/rest/v1/clients?select=data")).data.map((x) => x.data.name);
 console.log("Cezary – klienci:", czClients.join(", "));
 if (!czClients.includes("Klient Cezarego")) problem("Anna", "klient dodany przez administratora nie trafił do wybranego trenera");
+// administrator archiwizuje i usuwa klienta innego trenera (RODO)
+const czId = (await api(C, "GET", "/rest/v1/clients?select=id,data")).data.find((x) => x.data.name === "Klient Cezarego")?.id;
+await open(a, `klient-${czId}`, 1500);
+await a.page.click("button:has-text('Przenieś do archiwum')");
+await a.page.click("button:has-text('Tak, archiwizuj')");
+await a.page.waitForTimeout(1500);
+const archivedNow = (await svc("GET", `/rest/v1/clients?select=data&id=eq.${czId}`))[0]?.data?.status;
+await a.page.click("button:has-text('Usuń na stałe')");
+await a.page.click("button:has-text('Usuń klienta i wszystkie jego dane')");
+await a.page.waitForTimeout(2000);
+const goneNow = (await svc("GET", `/rest/v1/clients?select=id&id=eq.${czId}`)).length === 0;
+console.log("administrator – klient Cezarego:", archivedNow, "→ usunięty:", goneNow, "| widok:", a.page.url().split("#")[1]);
+if (archivedNow !== "archived" || !goneNow) problem("Anna", "administrator nie może zarchiwizować i usunąć klienta innego trenera");
 await open(a, "pulpit", 1200);
 if (!(await has(a, ".studio-summary"))) problem("Anna", "pulpit administratora bez wyników studia");
 
@@ -226,11 +239,11 @@ await a.page.fill("#member-email", B);
 await a.page.click(".modal button.btn:has-text('Zapisz')");
 await a.page.waitForTimeout(1000);
 
-// ---------- 9. dane bez zmian (poza dodanym klientem Cezarego) ----------
+// ---------- 9. dane bez zmian (klient Cezarego dodany i usunięty przez administratora) ----------
 const after = await counts();
 console.log("dane po:", JSON.stringify(after));
 for (const t of Object.keys(before)) {
-  const exp = before[t] + (t === "clients" ? 1 : 0);
+  const exp = before[t];
   if (after[t] !== exp) problem("dane", `${t}: było ${before[t]}, jest ${after[t]} (oczekiwano ${exp})`);
 }
 await close();

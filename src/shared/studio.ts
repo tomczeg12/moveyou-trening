@@ -190,3 +190,18 @@ export async function loadStudioStats(): Promise<StudioStats | null> {
   if (error) throw new Error(error.message);
   return data as StudioStats;
 }
+
+/** Administrator: status klienta dowolnego trenera (aktywny / pauza / archiwum). */
+export async function adminSetClientStatus(clientId: string, status: "active" | "paused" | "archived"): Promise<void> {
+  const sb = supabase();
+  if (!sb) throw new Error("Tylko w wersji z bazą danych");
+  const { error } = await sb.rpc("admin_set_client_status", { p_client: clientId, p_status: status });
+  if (error) throw new Error(error.message);
+}
+/** Administrator: usunięcie klienta na stałe (RODO) – tylko z archiwum. */
+export async function adminDeleteClient(clientId: string): Promise<void> {
+  const sb = supabase();
+  if (!sb) throw new Error("Tylko w wersji z bazą danych");
+  const { error } = await sb.rpc("admin_delete_client", { p_client: clientId });
+  if (error) throw new Error(error.message);
+}

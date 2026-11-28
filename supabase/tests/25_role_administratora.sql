@@ -37,6 +37,23 @@ select pg_temp.fails($$insert into clients (id, client_id, data) values ('szef-x
 set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
 select pg_temp.fails($$select studio_clients()$$, 'trener nie widzi klientów innych trenerów', '%tylko dla administratora%');
 select pg_temp.fails($$select studio_client_stats()$$, 'trener nie dostaje danych całego studia', '%administrator%');
+
+-- administrator archiwizuje i usuwa klienta innego trenera (para u drugiego klienta zostaje bez tej osoby)
+set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
+insert into clients (id, client_id, data) values ('del-1', 'del-1', '{"name":"Do usunięcia","status":"active"}'), ('del-2', 'del-2', '{"name":"Zostaje","status":"active"}');
+insert into packages (id, client_id, data) values ('del-pk', 'del-2', '{"name":"Para","sessions":8,"partnerIds":["del-1"]}'), ('del-pk1', 'del-1', '{"name":"Własny","sessions":4}');
+select pg_temp.fails($$select admin_delete_client('del-1')$$, 'trener nie użyje funkcji administratora', '%administrator%');
+set request.jwt.claims = '{"sub":"88888888-8888-8888-8888-888888888888","email":"szef@moveyou.test"}';
+select pg_temp.fails($$select admin_delete_client('del-1')$$, 'aktywnego klienta nie da się usunąć bez archiwum', '%archiwum%');
+select admin_set_client_status('del-1', 'archived');
+select pg_temp.ok((studio_clients('del-1') -> 'client' ->> 'status') = 'archived', 'administrator przeniósł klienta innego trenera do archiwum');
+select admin_delete_client('del-1');
+reset role;
+select pg_temp.ok(not exists (select 1 from clients where id = 'del-1') and not exists (select 1 from packages where id = 'del-pk1'), 'klient i jego dane usunięte');
+select pg_temp.ok((select data -> 'partnerIds' from packages where id = 'del-pk') = '[]'::jsonb, 'wspólny pakiet drugiej osoby zostaje, bez usuniętej osoby');
+delete from packages where id = 'del-pk'; delete from clients where id = 'del-2';
+set role authenticated;
+set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
 select pg_temp.fails($$select set_staff_roles('trener@moveyou.test', true, true)$$, 'trener nie nada sobie uprawnień', '%Tylko administrator%');
 
 -- przekazanie uprawnień: admin oddaje rolę, szef usuwa admina; ostatni administrator zostaje

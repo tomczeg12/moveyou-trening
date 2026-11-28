@@ -1,24 +1,31 @@
 import { useEffect, useState } from "react";
-import { loadStudioClient, type StudioClientDetail } from "../../shared/studio";
+import { adminDeleteClient, adminSetClientStatus, loadStudioClient, type StudioClientDetail } from "../../shared/studio";
 import { activeProgram, currentWeek, fmtDate, fmtKg, itemLabel, volume } from "../../shared/domain/plan";
 import { fmtSessionDate, kindLabel, statusLabel } from "../../shared/domain/calendar";
 import { clientRemaining, currentPackage, fmtZl, packageUsage } from "../../shared/domain/packages";
-import { Empty } from "../components/ui";
+import { ConfirmButton, Empty } from "../components/ui";
+import { useStore } from "../data/store";
+import { useOrg } from "../org";
+import { go } from "../router";
 
 /** Szczegóły klienta dowolnego trenera (administrator, tylko odczyt). */
 export function StudioClient({ id }: { id: string }) {
   const [d, setD] = useState<StudioClientDetail | null | undefined>(undefined);
   const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0);
+  const st = useStore();
+  const org = useOrg();
   useEffect(() => {
     loadStudioClient(id)
       .then(setD)
       .catch((e: Error) => setErr(e.message));
-  }, [id]);
+  }, [id, tick]);
   if (err) return <div className="page"><div className="notice error">{err}</div></div>;
   if (d === undefined) return <div className="page"><p className="muted">Ładuję…</p></div>;
   if (!d) return <div className="page"><Empty title="Nie ma takiego klienta" /></div>;
 
   const c = d.client;
+  const archived = c.status === "archived";
   const name = new Map(d.exercises.map((e) => [e.id, e.name]));
   const exName = (exId: string) => name.get(exId) ?? "Ćwiczenie";
   const plan = activeProgram(d.programs, c.id);
@@ -37,7 +44,10 @@ export function StudioClient({ id }: { id: string }) {
       </a>
       <header className="page-head">
         <div>
-          <span className="eyebrow">Trener: {d.trainerName ?? "—"} · tylko podgląd</span>
+          <span className="eyebrow">
+            Trener: {d.trainerName ?? "—"}
+            {archived ? " · w archiwum" : ""}
+          </span>
           <h1>{c.name}</h1>
         </div>
       </header>
@@ -163,6 +173,37 @@ export function StudioClient({ id }: { id: string }) {
           <dd>{c.appLinked ? "połączona" : "jeszcze nie zalogowany"}</dd>
         </dl>
       </section>
+
+      {/* administrator: archiwum i usunięcie na stałe (RODO), tak jak u trenera */}
+      <div className="danger-zone">
+        <ConfirmButton
+          label={archived ? "Przywróć klienta" : "Przenieś do archiwum"}
+          confirmLabel={archived ? "Tak, przywróć" : "Tak, archiwizuj"}
+          className="btn ghost small"
+          onConfirm={() =>
+            void adminSetClientStatus(c.id, archived ? "active" : "archived")
+              .then(() => (st.toast(archived ? `Przywrócono ${c.name}` : `${c.name} w archiwum`), org.reload(), setTick((t) => t + 1)))
+              .catch((e: Error) => st.toast(e.message, "error"))
+          }
+        />
+        {archived && (
+          <ConfirmButton
+            label="Usuń na stałe"
+            confirmLabel="Usuń klienta i wszystkie jego dane"
+            className="btn ghost danger small"
+            onConfirm={() =>
+              void adminDeleteClient(c.id)
+                .then(() => (st.toast(`Usunięto ${c.name} i wszystkie dane`), org.reload(), go({ page: "klienci" })))
+                .catch((e: Error) => st.toast(e.message, "error"))
+            }
+          />
+        )}
+      </div>
+      {archived && (
+        <p className="muted small" style={{ textAlign: "right", margin: 0 }}>
+          „Usuń na stałe” kasuje profil, plany, treningi, sesje i pakiety (RODO: na prośbę klienta). Tego nie da się cofnąć.
+        </p>
+      )}
     </div>
   );
 }
