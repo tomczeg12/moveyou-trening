@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import { useStore } from "../data/store";
 import { assignTemplate, currentWeek, duplicateProgram, fmtRest, itemLabel, todayISO, uid, variantForWeek, nameWithMode, trainingMode } from "../../shared/domain/plan";
 import type { Exercise, PlanItem, Program, Training, Variant, TrainingMode } from "../../shared/domain/types";
@@ -116,7 +116,7 @@ export function ProgramEditor({ id }: { id: string }) {
           </Field>
         )}
         <Field label="Opis dla klienta">
-          <textarea id="plan-desc" rows={1} value={draft.description} onChange={(e) => set({ description: e.target.value })} />
+          <AutoGrowTextarea id="plan-desc" value={draft.description} onChange={(v) => set({ description: v })} />
         </Field>
       </div>
 
@@ -382,4 +382,16 @@ function AssignFromTemplate({ template, dirty, onClose }: { template: Program; d
       )}
     </Modal>
   );
+}
+
+/** Pole tekstowe, które rośnie z treścią: jedna linijka ma wysokość zwykłego pola, kolejne linijki je powiększają. */
+function AutoGrowTextarea({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+  }, [value]);
+  return <textarea ref={ref} id={id} rows={1} value={value} onChange={(e) => onChange(e.target.value)} />;
 }

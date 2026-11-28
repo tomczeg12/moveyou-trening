@@ -194,10 +194,9 @@ a.row-link:hover b { color: var(--accent); }
 .plan-settings > * { flex: 0 0 150px; min-width: 0; }
 .plan-settings > :has(#plan-start) { flex-basis: 190px; }
 .plan-settings > :has(#plan-desc) { flex: 1 1 320px; }
-/* opis: jedna linia tej samej wysokości co liczba tygodni (dłuższy tekst kończy się „…”); po kliknięciu rośnie z treścią */
-#plan-weeks, #plan-desc { height: 42px; }
-#plan-desc { display: block; line-height: 24px; resize: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#plan-desc:focus { white-space: pre-wrap; overflow-y: auto; height: auto; min-height: 42px; max-height: 200px; field-sizing: content; }
+/* opis: jedna linijka = wysokość pola „Liczba tygodni”; dłuższy tekst – pole rośnie z treścią (AutoGrow) */
+#plan-weeks { height: 42px; }
+#plan-desc { display: block; min-height: 42px; line-height: 24px; resize: none; overflow-y: hidden; }
 .training { gap: 10px; }
 .training-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .training-name { flex: 1 1 260px; font-family: var(--display); font-weight: 700; font-size: 24px; text-transform: uppercase; background: none; border: 0; border-bottom: 1px solid transparent; padding: 2px 0; }
