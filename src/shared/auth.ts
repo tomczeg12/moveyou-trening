@@ -50,7 +50,14 @@ export async function sendEmailCode(email: string, redirectTo: string = back()):
   const sb = supabase();
   if (!sb) throw new Error("Brak konfiguracji Supabase");
   const { error } = await sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: native() ? NATIVE_REDIRECT : redirectTo, shouldCreateUser: true } });
-  if (error) throw new Error(error.message);
+  if (error)
+    throw new Error(
+      /rate limit/i.test(error.message)
+        ? "Wysłaliśmy ostatnio zbyt wiele maili z kodem. Spróbuj za kilka minut – albo zaloguj się hasłem, jeśli je masz."
+        : /security purposes|after \d+ seconds/i.test(error.message)
+          ? "Kod został właśnie wysłany. Nowy możesz zamówić za minutę – sprawdź skrzynkę (także spam)."
+          : error.message,
+    );
 }
 
 /** Potwierdza kod z e-maila i zakłada sesję. */
