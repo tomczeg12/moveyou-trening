@@ -133,17 +133,24 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
 
   if (added)
     return (
-      <Modal title={added.length === 1 ? "Gotowe – zaproś do aplikacji" : `Dodano ${added.length} ${osoby(added.length).replace("osobę", "osoba")}`} onClose={onClose} wide={added.length > 1}>
+      <Modal title={added.length === 1 ? "Gotowe – zaproś do aplikacji" : `Dodano ${added.length} ${osoby(added.length).replace("osobę", "osoba")}`} onClose={onClose} wide>
         {added.length === 1 ? (
           <div className="stack">
-            <p className="muted small">
-              <b style={{ color: "var(--fg)" }}>{added[0].name}</b>
-              {added[0].email ? (
-                <> zaloguje się adresem {added[0].email} i od razu zobaczy plan. Wyślij zaproszenie:</>
-              ) : (
-                <> nie ma e-maila. Dopisz go w profilu, żeby klient mógł się zalogować. Zaproszenie możesz wysłać już teraz:</>
-              )}
-            </p>
+            <div className="invite-lead">
+              <p>
+                <b>Kliknij jedną z opcji poniżej, żeby od razu wysłać zaproszenie.</b> Otworzy się WhatsApp, SMS albo e-mail z gotową
+                wiadomością i linkiem do aplikacji – wystarczy ją wysłać.
+              </p>
+              <p className="muted small">
+                {added[0].email ? (
+                  <>
+                    {added[0].name} zaloguje się adresem <b>{added[0].email}</b> i od razu zobaczy swój plan.
+                  </>
+                ) : (
+                  <>{added[0].name} nie ma jeszcze e-maila – dopisz go w profilu, żeby mógł się zalogować. Zaproszenie możesz wysłać już teraz.</>
+                )}
+              </p>
+            </div>
             <InviteActions client={added[0]} />
           </div>
         ) : (

@@ -536,7 +536,7 @@ html[data-layout="phone"] .sm-people { top: env(safe-area-inset-top, 0px); }
 .row-link.st-cancelled { opacity: 0.5; }
 .feedback-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .feedback-list li.done { opacity: 0.55; }
-.stack { white-space: pre-wrap; font-size: 11px; color: var(--muted); max-height: 220px; overflow: auto; background: var(--bg); padding: 8px; margin: 6px 0 0; }
+.feedback-list pre.stack { white-space: pre-wrap; font-size: 11px; color: var(--muted); max-height: 220px; overflow: auto; background: var(--bg); padding: 8px; margin: 6px 0 0; }
 .sheet .link.sheet-link { padding: 12px 4px 0; text-align: left; }
 
 /* zwijane karty (stałe terminy, lista oczekujących): strzałka po lewej, w jednej linii z tytułem */
@@ -813,3 +813,13 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .range button[aria-pressed="true"] { background: var(--fg); color: var(--accent-ink); font-weight: 600; box-shadow: none; }
 /* niezapisane zmiany w karcie ustawień (przycisk „Zapisz”) */
 .unsaved-hint { margin-left: auto; margin-right: 10px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--warn, #f5b14c); }
+/* zaproszenie do aplikacji: opis u góry i równorzędne kafelki opcji */
+.invite-lead { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--surface-2); border-left: 2px solid var(--accent); }
+.invite-lead p { margin: 0; }
+.invite-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.invite-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; min-height: 72px; text-align: left; text-decoration: none; color: var(--fg); background: var(--bg); border: 1px solid var(--line); cursor: pointer; font: inherit; }
+.invite-tile b { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.invite-tile small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.invite-tile:hover, .invite-tile:focus-visible { border-color: var(--accent); }
+.invite-tile[aria-expanded="true"] { border-color: var(--accent); }
+.invite-text textarea { width: 100%; }
