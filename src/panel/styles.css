@@ -811,3 +811,5 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .range button { padding: 6px 11px; font-size: 12px; color: var(--mist); background: none; border: 0; white-space: nowrap; cursor: pointer; }
 .range button + button { box-shadow: inset 1px 0 0 var(--line); }
 .range button[aria-pressed="true"] { background: var(--fg); color: var(--accent-ink); font-weight: 600; box-shadow: none; }
+/* niezapisane zmiany w karcie ustawień (przycisk „Zapisz”) */
+.unsaved-hint { margin-left: auto; margin-right: 10px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--warn, #f5b14c); }

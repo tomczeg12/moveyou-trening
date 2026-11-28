@@ -60,6 +60,17 @@ export function resetLocal() {
 }
 
 let ac: AudioContext | null = null;
+let wired = false;
+/** Wznowienie dźwięku. iPhone po zablokowaniu ekranu, rozmowie albo innym dźwięku przełącza go w stan „interrupted”
+ *  (nie tylko „suspended”) i bez wznowienia sygnał przerwy milknie do końca treningu. */
+function wake() {
+  if (!ac) return;
+  if (ac.state === "closed") {
+    ac = null;
+    return audioInit();
+  }
+  if (ac.state !== "running") void ac.resume().catch(() => undefined);
+}
 export function audioInit() {
   try {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -68,24 +79,44 @@ export function audioInit() {
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== "playback") session.type = "playback";
     ac ??= new Ctor();
-    if (ac.state === "suspended") void ac.resume();
+    wake();
+    if (!wired) {
+      wired = true;
+      // każde dotknięcie i powrót do aplikacji wznawiają dźwięk (przeglądarka pozwala tylko po geście użytkownika)
+      const again = () => wake();
+      window.addEventListener("pointerdown", again, { capture: true, passive: true });
+      window.addEventListener("touchend", again, { capture: true, passive: true });
+      document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wake());
+      window.addEventListener("pageshow", again);
+    }
   } catch {
     /* brak dźwięku */
   }
 }
 
+function tone(freq: number, dur: number) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = "sine";
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ac.destination);
+  o.start(t);
+  o.stop(t + dur + 0.03);
+}
+
 export function beep(freq = 880, dur = 0.14) {
   if (!ac) return;
   try {
-    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-    o.type = "sine";
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(ac.destination);
-    o.start(t);
-    o.stop(t + dur + 0.03);
+    if (ac.state === "running") return tone(freq, dur);
+    // dźwięk wstrzymany (np. po zablokowaniu ekranu): najpierw wznowienie, potem sygnał
+    if (ac.state === "closed") wake();
+    void ac
+      ?.resume()
+      .then(() => tone(freq, dur))
+      .catch(() => undefined);
   } catch {
     /* ignoruj */
   }

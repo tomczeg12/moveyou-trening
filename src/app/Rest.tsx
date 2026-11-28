@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "./AthleteApp";
 import { audioInit, beep, fmtT, notify, vibrate } from "./util";
 import { cancelRestEnd, hapticRestEnd, hapticTick, scheduleRestEnd } from "./native";
+import { cancelRestPush, scheduleRestPush } from "../shared/push";
 
 const C = 565.5; // obwód okręgu r=90
 
@@ -16,11 +17,20 @@ export function RestOverlay() {
     fired.current = {};
   }, [rest.endAt]);
 
-  // iPhone: system pokaże powiadomienie o końcu przerwy, nawet gdy aplikacja jest w tle
+  // powiadomienie o końcu przerwy, nawet gdy aplikacja jest w tle: aplikacja natywna – lokalne, przeglądarka
+  // i iPhone z ekranu początkowego – push z serwera (strona w tle jest uśpiona i sama go nie pokaże)
   useEffect(() => {
-    void scheduleRestEnd(rest.endAt, "Czas na serię", `${title}${body ? ` · ${body}` : ""}`);
+    const text = `${title}${body ? ` · ${body}` : ""}`;
+    void scheduleRestEnd(rest.endAt, "Czas na serię", text);
+    void scheduleRestPush(rest.endAt, text);
   }, [rest.endAt, title, body]);
-  useEffect(() => () => void cancelRestEnd(), []);
+  useEffect(
+    () => () => {
+      void cancelRestEnd();
+      void cancelRestPush();
+    },
+    [],
+  );
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 200);
@@ -46,6 +56,8 @@ export function RestOverlay() {
       vibrate([250, 120, 250]);
       void hapticRestEnd();
       if (document.visibilityState === "hidden") void notify("Czas na serię", `${title}${body ? ` · ${body}` : ""}`);
+      // aplikacja na ekranie: sygnał już był, push z serwera niepotrzebny
+      else void cancelRestPush();
     }
   }, [go, left, local.sound, title, body]);
 

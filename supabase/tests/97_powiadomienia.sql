@@ -66,6 +66,16 @@ insert into sessions (id, trainer_id, client_id, data) values ('pn-jutro', '1111
 select queue_session_reminders();
 select queue_session_reminders();
 select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Jutro trening') = 1, 'przypomnienie o jutrzejszej sesji, bez duplikatów');
+-- 2 dni przed; prośba o termin: informacja o oczekiwaniu na potwierdzenie, a trener dzień przed – przypomnienie o prośbie
+insert into sessions (id, trainer_id, client_id, data) values
+  ('pn-pojutrze', '11111111-1111-1111-1111-111111111111', 'c3', jsonb_build_object('id','pn-pojutrze','clientId','c3','start', to_char((now() at time zone 'Europe/Warsaw')::date + 2, 'YYYY-MM-DD') || 'T08:00','durationMin',60,'status','confirmed','createdBy','trainer','seriesId','s')),
+  ('pn-prosba', '11111111-1111-1111-1111-111111111111', 'c3', jsonb_build_object('id','pn-prosba','clientId','c3','start', to_char((now() at time zone 'Europe/Warsaw')::date + 1, 'YYYY-MM-DD') || 'T07:00','durationMin',60,'status','requested','createdBy','client','seriesId','s'));
+select queue_session_reminders();
+select queue_session_reminders();
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Pojutrze trening') = 1, 'przypomnienie 2 dni przed, bez duplikatów');
+select pg_temp.ok(pg_temp.got('77777777-7777-7777-7777-777777777777', 'Jutro trening') = 2, 'dzień przed: sesja potwierdzona i prośba o termin');
+select pg_temp.ok(exists (select 1 from notifications where user_id = '77777777-7777-7777-7777-777777777777' and title = 'Jutro trening' and body like '%czeka jeszcze na potwierdzenie%'), 'przy prośbie – informacja, że czeka na potwierdzenie trenera');
+select pg_temp.ok(pg_temp.got('11111111-1111-1111-1111-111111111111', 'Prośba na jutro czeka') = 1, 'trener dostaje przypomnienie o niepotwierdzonej prośbie na jutro');
 
 -- dostęp
 set role authenticated;
@@ -108,4 +118,24 @@ select remove_push_subscription('fcm:dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_tok
 select save_fcm_token('dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_token', 'Android');
 reset role;
 select pg_temp.ok((select kind from push_subscriptions where endpoint = 'fcm:dGVzdC10b2tlbi1maXJlYmFzZQ:APA91bH-test_token') = 'fcm', 'telefon z Androidem zapisuje token Firebase (i może go usunąć)');
+
+-- koniec przerwy: push zamówiony na serwerze, wysyłany dopiero po czasie, odwoływany przez aplikację
+reset role;
+insert into push_subscriptions (endpoint, user_id, p256dh, auth) values ('https://push.example/przerwa', '77777777-7777-7777-7777-777777777777', 'k', 'a') on conflict (endpoint) do update set user_id = excluded.user_id;
+set role authenticated;
+set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
+select pg_temp.ok(schedule_rest_push(90, 'Przysiad · seria 2') and schedule_rest_push(120, 'Przysiad · seria 2'), 'aplikacja zamawia (i przesuwa) powiadomienie o końcu przerwy');
+reset role;
+select pg_temp.ok((select count(*) from notifications where tag = 'rest' and sent_at is null) = 1, 'przesunięta przerwa: jedno powiadomienie, nie dwa');
+select pg_temp.ok(not exists (select 1 from claim_notifications(500) where tag = 'rest'), 'przed końcem przerwy serwer go nie wysyła');
+update notifications set send_after = now() - interval '1 second' where tag = 'rest' and sent_at is null;
+select pg_temp.ok(exists (select 1 from claim_notifications(500) where tag = 'rest' and title = 'Czas na serię'), 'po końcu przerwy powiadomienie idzie do wysłania');
+set role authenticated;
+select schedule_rest_push(60, 'x');
+select cancel_rest_push();
+select pg_temp.ok(not schedule_rest_push(2, 'x'), 'za krótka przerwa: bez powiadomienia');
+reset role;
+select pg_temp.ok((select count(*) from notifications where tag = 'rest' and sent_at is null) = 0, 'pominięta przerwa: powiadomienie odwołane');
+delete from push_subscriptions where endpoint = 'https://push.example/przerwa';
+delete from notifications where tag = 'rest';
 \echo TESTY POWIADOMIEŃ ZAKOŃCZONE

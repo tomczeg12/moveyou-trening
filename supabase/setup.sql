@@ -3503,6 +3503,168 @@ revoke all on function private.without_person(jsonb, text, text) from public;
 grant execute on function public.admin_set_client_status(text, text) to authenticated;
 grant execute on function public.admin_delete_client(text) to authenticated;
 
+
+-- ===================== 20261129000036_dane_do_faktury.sql =====================
+-- MOVEYOU · dane do faktury zapisane na koncie podopiecznego. Uruchom po migracji 35. Można uruchamiać ponownie.
+--
+-- billing_profiles: jeden wiersz na konto (auth.uid()); podopieczny widzi i zmienia tylko swoje dane. Aplikacja
+-- wypełnia nimi formularz faktury przy zakupie pakietu na każdym urządzeniu. Trener widzi dane przy zamówieniu
+-- (packages.data.purchase.invoice), tak jak dotąd – ta tabela służy tylko wygodzie klienta.
+
+create table if not exists public.billing_profiles (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object' and octet_length(data::text) < 4000),
+  updated_at timestamptz not null default now()
+);
+alter table public.billing_profiles enable row level security;
+
+drop policy if exists "wlasne_dane" on public.billing_profiles;
+create policy "wlasne_dane" on public.billing_profiles for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on table public.billing_profiles from anon;
+grant select, insert, update, delete on table public.billing_profiles to authenticated;
+
+
+-- ===================== 20261129000037_przypomnienia_2_dni.sql =====================
+-- MOVEYOU · przypomnienia o treningu 2 dni i dzień przed (także o terminie, który czeka na potwierdzenie).
+-- Uruchom po migracji 36. Można uruchamiać ponownie.
+--
+-- queue_session_reminders (pg_cron raz dziennie wieczorem, harmonogram z migracji 19 bez zmian):
+-- • podopieczny (i druga osoba z pary, poza tą, która nie przyjdzie): „Pojutrze trening” (2 dni przed) i „Jutro trening”
+--   (dzień przed) dla sesji potwierdzonych i próśb o termin; przy prośbie – informacja, że czeka na potwierdzenie trenera;
+-- • trener: dzień przed – prośba o termin na jutro, której jeszcze nie potwierdził.
+-- Znacznik zawiera godzinę sesji, więc po przesunięciu terminu przypomnienie przyjdzie ponownie (z nową godziną).
+
+create or replace function public.queue_session_reminders()
+returns int language plpgsql security definer set search_path = public as $$
+declare
+  s record;
+  u uuid;
+  d int;
+  cnt int := 0;
+  today date := (now() at time zone 'Europe/Warsaw')::date;
+  v_tag text;
+  v_title text;
+  v_body text;
+begin
+  foreach d in array array[2, 1] loop
+    for s in
+      select x.id, x.client_id, x.trainer_id, x.data from public.sessions x
+       where x.data ->> 'status' in ('confirmed', 'requested')
+         and (x.data ->> 'start')::date = today + d
+         and x.client_id is not null
+    loop
+      v_tag := 'remind' || d || '-' || s.id || '-' || (s.data ->> 'start');
+      v_title := case when d = 1 then 'Jutro trening' else 'Pojutrze trening' end;
+      v_body := case
+        when s.data ->> 'status' = 'requested'
+          then 'Prośba o termin ' || private.fmt_pl(s.data ->> 'start') || ' czeka jeszcze na potwierdzenie trenera – dostaniesz powiadomienie, gdy ją przyjmie.'
+        else 'Sesja z trenerem: ' || private.fmt_pl(s.data ->> 'start') || ' (potwierdzona). Nie możesz? Odwołaj w aplikacji.'
+      end;
+      for u in select private.people_users(s.client_id, s.data) loop
+        -- „remind-” to znacznik z migracji 19 (dzień przed) – bez dubli w dniu wdrożenia
+        if not exists (select 1 from public.notifications nt where nt.user_id = u and (nt.tag = v_tag or (d = 1 and nt.tag = 'remind-' || s.id))) then
+          insert into public.notifications (user_id, title, body, url, tag) values (u, v_title, v_body, '/', v_tag);
+          cnt := cnt + 1;
+        end if;
+      end loop;
+      -- trener: niepotwierdzona prośba na jutro
+      if d = 1 and s.data ->> 'status' = 'requested'
+         and not exists (select 1 from public.notifications nt where nt.user_id = s.trainer_id and nt.tag = 'remindT-' || s.id || '-' || (s.data ->> 'start')) then
+        insert into public.notifications (user_id, title, body, url, tag)
+        values (s.trainer_id, 'Prośba na jutro czeka', private.client_name(s.client_id) || ': ' || private.fmt_pl(s.data ->> 'start') || ' – potwierdź albo odrzuć.',
+                '/panel/#kalendarz', 'remindT-' || s.id || '-' || (s.data ->> 'start'));
+        cnt := cnt + 1;
+      end if;
+    end loop;
+  end loop;
+  -- porządek: wysłane powiadomienia starsze niż 60 dni
+  delete from public.notifications where sent_at is not null and created_at < now() - interval '60 days';
+  return cnt;
+end $$;
+revoke all on function public.queue_session_reminders() from public, anon, authenticated;
+
+
+-- ===================== 20261129000038_push_koniec_przerwy.sql =====================
+-- MOVEYOU · powiadomienie o końcu przerwy wysyłane przez serwer (push). Uruchom po migracji 37. Można uruchamiać ponownie.
+--
+-- iPhone (aplikacja z ekranu początkowego) usypia stronę w tle, więc odliczanie przerwy nie może samo pokazać
+-- powiadomienia. Aplikacja zamawia je więc na serwerze: wpis w kolejce `notifications` z `send_after` (koniec przerwy),
+-- a pg_cron co 10 sekund budzi funkcję push-send, gdy coś jest już do wysłania. Po powrocie do aplikacji, pominięciu
+-- albo przedłużeniu przerwy aplikacja odwołuje albo przesuwa zamówione powiadomienie.
+
+alter table public.notifications add column if not exists send_after timestamptz;
+create index if not exists notifications_due on public.notifications (send_after) where sent_at is null and send_after is not null;
+
+-- partia do wysłania: tylko wpisy, których czas już minął
+create or replace function public.claim_notifications(p_limit int)
+returns setof public.notifications language sql security definer set search_path = public as $$
+  update public.notifications n set sent_at = now()
+   where n.id in (select id from public.notifications
+                   where sent_at is null and (send_after is null or send_after <= now())
+                   order by id limit greatest(1, least(p_limit, 500)) for update skip locked)
+  returning n.*
+$$;
+revoke all on function public.claim_notifications(int) from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.claim_notifications(int) to service_role;
+  end if;
+end $$;
+
+-- zamówienie powiadomienia o końcu przerwy (zastępuje poprzednie niewysłane); tylko gdy konto ma subskrypcję push
+create or replace function public.schedule_rest_push(p_seconds int, p_body text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Zaloguj się' using errcode = '42501';
+  end if;
+  delete from public.notifications where user_id = uid and tag = 'rest' and sent_at is null;
+  if p_seconds is null or p_seconds < 5 or p_seconds > 1800
+     or not exists (select 1 from public.push_subscriptions where user_id = uid) then
+    return false;
+  end if;
+  insert into public.notifications (user_id, title, body, url, tag, send_after)
+  values (uid, 'Czas na serię', left(coalesce(nullif(btrim(p_body), ''), 'Przerwa minęła – wracaj do treningu.'), 200), '/', 'rest',
+          now() + make_interval(secs => p_seconds));
+  return true;
+end $$;
+
+-- odwołanie (przerwa pominięta albo aplikacja znów na ekranie)
+create or replace function public.cancel_rest_push()
+returns void language sql security definer set search_path = public as $$
+  delete from public.notifications where user_id = auth.uid() and tag = 'rest' and sent_at is null
+$$;
+
+revoke all on function public.schedule_rest_push(int, text) from public, anon;
+revoke all on function public.cancel_rest_push() from public, anon;
+grant execute on function public.schedule_rest_push(int, text) to authenticated;
+grant execute on function public.cancel_rest_push() to authenticated;
+
+-- budzik co 10 sekund (tylko gdy jest zaległe powiadomienie z czasem) i porządek w historii zadań pg_cron
+do $$
+begin
+  begin
+    begin
+      perform cron.schedule('moveyou-push-czas', '10 seconds',
+        $c$ select net.http_post(url := private.fn_url('push-send'), body := '{}'::jsonb, headers := '{"Content-Type":"application/json"}'::jsonb)
+             where exists (select 1 from public.notifications where sent_at is null and send_after is not null and send_after <= now()) $c$);
+    exception when others then
+      -- starszy pg_cron bez harmonogramu w sekundach: co minutę
+      perform cron.schedule('moveyou-push-czas', '* * * * *',
+        $c$ select net.http_post(url := private.fn_url('push-send'), body := '{}'::jsonb, headers := '{"Content-Type":"application/json"}'::jsonb)
+             where exists (select 1 from public.notifications where sent_at is null and send_after is not null and send_after <= now()) $c$);
+    end;
+    perform cron.schedule('moveyou-cron-porzadek', '17 3 * * *',
+      $c$ delete from cron.job_run_details where end_time < now() - interval '3 days' $c$);
+  exception when others then
+    raise notice 'pg_cron niedostępne: %', sqlerrm;
+  end;
+end $$;
+
 -- ===================== Lista trenerów =====================
 -- Zamień adresy na swoje i uruchom (możesz też osobno, w dowolnym momencie):
 -- insert into public.trainers (email, name) values

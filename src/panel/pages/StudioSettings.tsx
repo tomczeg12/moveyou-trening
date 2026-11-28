@@ -134,6 +134,7 @@ function RulesCard({ cur, onSave, unsaved }: { cur: StudioSettings; onSave: (p: 
     <section className="card">
       <div className="card-head">
         <h2>Zasady rezerwacji i odwołań</h2>
+        {dirty && <span className="unsaved-hint">niezapisane zmiany</span>}
         <button className="btn small" disabled={!dirty} onClick={() => void onSave(r).then(() => s.toast("Zapisano zasady studia")).catch((e: Error) => s.toast(e.message, "error"))}>
           {dirty ? "Zapisz" : "Zapisano"}
         </button>
@@ -162,6 +163,7 @@ function OpenHoursCard({ days, onSave, unsaved }: { days: Availability["days"]; 
     <section className="card">
       <div className="card-head">
         <h2>Godziny otwarcia studia</h2>
+        {dirty && <span className="unsaved-hint">niezapisane zmiany</span>}
         <button
           className="btn small"
           disabled={!dirty}

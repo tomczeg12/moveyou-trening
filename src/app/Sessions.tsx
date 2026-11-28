@@ -1,29 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { canCancel, dateOf, fmtSessionDate, freeSlots, kindLabel, statusLabel, timeOf, toMs, upcoming } from "../shared/domain/calendar";
 import { useApp } from "./AthleteApp";
 import { clientRemaining, currentPackage, fmtZl, packageUsage, payMethodLabel, sessionPeople, sesje } from "../shared/domain/packages";
 import { emptyInvoice, fmtIban, invoiceError, invoiceText, payOptions, paymentTitle } from "../shared/domain/payment";
+import { loadInvoiceProfile, saveInvoiceProfile } from "../shared/billing";
+import { InvoiceFields } from "./InvoiceForm";
 import { isoWeekday, seriesLabel } from "../shared/domain/series";
 import type { InvoiceData, PayMethod, Session } from "../shared/domain/types";
-
-/** Dane do faktury z poprzedniego zamówienia (tylko w tym urządzeniu): nie trzeba wpisywać drugi raz. */
-const INVOICE_KEY = "moveyou-invoice";
-function savedInvoice(email: string | null): InvoiceData {
-  try {
-    const x = JSON.parse(localStorage.getItem(INVOICE_KEY) ?? "null") as InvoiceData | null;
-    if (x && typeof x.name === "string") return { ...emptyInvoice(), ...x };
-  } catch {
-    /* brak zapisanych danych */
-  }
-  return { ...emptyInvoice(), email: email ?? "" };
-}
-function rememberInvoice(i: InvoiceData) {
-  try {
-    localStorage.setItem(INVOICE_KEY, JSON.stringify(i));
-  } catch {
-    /* tryb prywatny */
-  }
-}
 
 /** Sesje z trenerem: najbliższe terminy, odwołanie i prośba o nowy termin. */
 export function Sessions() {
@@ -415,8 +398,12 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
   const [offer, setOffer] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod | null>(null);
   const [busy, setBusy] = useState(false);
-  const [inv, setInv] = useState<InvoiceData>(() => savedInvoice(app.email));
+  const [inv, setInv] = useState<InvoiceData>(() => ({ ...emptyInvoice(), email: app.email ?? "" }));
   const [invErr, setInvErr] = useState("");
+  // dane do faktury zapisane na koncie (każde urządzenie)
+  useEffect(() => {
+    if (open) void loadInvoiceProfile(app.email).then(setInv);
+  }, [open, app.email]);
   if (!offers.length) return null;
   const on = payOptions(app.data.availability);
   const account = !!(pay?.iban.trim() || pay?.blik.trim());
@@ -427,6 +414,9 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
     { v: "p24", label: "Przelewy24", sub: "wkrótce – płatność online", ok: false, show: true },
   ];
   const setI = (k: keyof InvoiceData, v: string) => (setInv((x) => ({ ...x, [k]: v })), setInvErr(""));
+  // jedna dostępna forma płatności: zaznaczona od razu
+  const available = methods.filter((m) => m.show && m.ok);
+  const chosen: PayMethod | null = method ?? (available.length === 1 ? available[0].v : null);
   const o = offers.find((x) => x.id === offer);
   const kind = (k: string) => (k === "para" ? "w parze" : k === "any" ? "dowolne sesje" : "1:1");
   return (
@@ -462,57 +452,29 @@ function BuyPackage({ onMsg }: { onMsg: (m: { text: string; err?: boolean }) => 
                 {methods
                   .filter((m) => m.show)
                   .map((m) => (
-                    <button key={m.v} role="radio" aria-checked={method === m.v} disabled={!m.ok} onClick={() => setMethod(m.v)}>
+                    <button key={m.v} role="radio" aria-checked={chosen === m.v} disabled={!m.ok} onClick={() => setMethod(m.v)}>
                       <b>{m.label}</b>
                       <small>{m.sub}</small>
                     </button>
                   ))}
               </div>
-              {method === "invoice" && (
-                <div className="invoice-form">
-                  <label className="inv-field">
-                    Nazwa firmy albo imię i nazwisko
-                    <input id="inv-name" className="input" value={inv.name} autoComplete="organization" onChange={(e) => setI("name", e.target.value)} />
-                  </label>
-                  <label className="inv-field">
-                    NIP <small className="muted">(puste = faktura dla osoby prywatnej)</small>
-                    <input id="inv-nip" className="input" inputMode="numeric" value={inv.nip} onChange={(e) => setI("nip", e.target.value)} />
-                  </label>
-                  <label className="inv-field">
-                    Ulica i numer
-                    <input id="inv-street" className="input" value={inv.street} autoComplete="street-address" onChange={(e) => setI("street", e.target.value)} />
-                  </label>
-                  <div className="invoice-row">
-                    <label className="inv-field">
-                      Kod pocztowy
-                      <input id="inv-postal" className="input" inputMode="numeric" placeholder="00-000" value={inv.postal} autoComplete="postal-code" onChange={(e) => setI("postal", e.target.value)} />
-                    </label>
-                    <label className="inv-field">
-                      Miasto
-                      <input id="inv-city" className="input" value={inv.city} autoComplete="address-level2" onChange={(e) => setI("city", e.target.value)} />
-                    </label>
-                  </div>
-                  <label className="inv-field">
-                    E-mail do faktury
-                    <input id="inv-email" className="input" type="email" value={inv.email} autoComplete="email" onChange={(e) => setI("email", e.target.value)} />
-                  </label>
-                  {invErr && <p className="err small">{invErr}</p>}
-                </div>
-              )}
+              {chosen === "invoice" && <InvoiceFields inv={inv} err={invErr} onChange={setI} />}
+              {chosen === "invoice" && <p className="muted small">Dane zapiszą się na Twoim koncie (Konto → Dane do faktury).</p>}
               <p className="muted small">
-                {method === "invoice"
+                {chosen === "invoice"
                   ? "Trener wystawi fakturę na te dane. Pakiet zacznie działać, gdy potwierdzi wpłatę."
                   : "Pakiet zacznie działać, gdy trener potwierdzi wpłatę. Przy płatności Przelewy24 (wkrótce) potwierdzenie będzie automatyczne."}
               </p>
               <button
                 className="btn primary block"
-                disabled={!method || busy}
+                disabled={!chosen || busy}
                 onClick={() => {
-                  if (!method) return;
+                  if (!chosen) return;
+                  const method = chosen;
                   if (method === "invoice") {
                     const bad = invoiceError(inv);
                     if (bad) return setInvErr(bad);
-                    rememberInvoice(inv);
+                    void saveInvoiceProfile(inv).catch(() => undefined);
                   }
                   setBusy(true);
                   app

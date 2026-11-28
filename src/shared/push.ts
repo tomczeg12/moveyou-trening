@@ -203,3 +203,29 @@ export async function syncPush(): Promise<void> {
     /* spróbujemy przy następnym otwarciu */
   }
 }
+
+// ---------- koniec przerwy z serwera (aplikacja w tle) ----------
+/**
+ * Zamawia na serwerze powiadomienie push o końcu przerwy (migracja 38). iPhone usypia aplikację w tle, więc
+ * odliczanie na telefonie nie pokaże powiadomienia – wyśle je serwer. Bez subskrypcji push serwer nic nie zamawia.
+ * Aplikacja natywna ma własne lokalne powiadomienie (native.ts), więc tam to pomijamy.
+ */
+export async function scheduleRestPush(at: number, body: string): Promise<void> {
+  const sb = supabase();
+  if (!sb || nativeApp()) return;
+  const seconds = Math.round((at - Date.now()) / 1000);
+  try {
+    await sb.rpc("schedule_rest_push", { p_seconds: seconds, p_body: body });
+  } catch {
+    /* bez zasięgu: zostaje dźwięk i wibracja po powrocie do aplikacji */
+  }
+}
+export async function cancelRestPush(): Promise<void> {
+  const sb = supabase();
+  if (!sb || nativeApp()) return;
+  try {
+    await sb.rpc("cancel_rest_push");
+  } catch {
+    /* ignoruj */
+  }
+}

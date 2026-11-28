@@ -249,6 +249,7 @@ export function PriceList({ offers, noShowCounts, onSave, note, unsaved = false 
     <section className="card">
       <div className="card-head">
         <h2>Cennik</h2>
+        {dirty && <span className="unsaved-hint">niezapisane zmiany</span>}
         <button
           className="btn small"
           disabled={!dirty}
@@ -358,6 +359,7 @@ export function PaymentSettings({ payment, payMethods, onSave, unsaved = false }
     <section className="card">
       <div className="card-head">
         <h2>Płatności</h2>
+        {dirty && <span className="unsaved-hint">niezapisane zmiany</span>}
         <button
           className="btn small"
           disabled={!dirty || methods.length === 0}
