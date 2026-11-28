@@ -9,7 +9,7 @@ import { sessionPeople } from "../../shared/domain/packages";
 import { openAddClient } from "./AddClient";
 import { useStore } from "../data/store";
 import { activeProgram, alerts, DAY, exerciseName, fmtDate, logsFor, prsInLog, readyToProgress, volume } from "../../shared/domain/plan";
-import { ProgressionRow } from "../components/Progression";
+import { ApplyAll, ProgressionRow } from "../components/Progression";
 import { usePackages } from "../components/Packages";
 import { packageAlerts } from "../../shared/domain/packages";
 import { dateOf, fmtSessionDate, kindLabel, statusLabel, timeOf, toLocal, toMs } from "../../shared/domain/calendar";
@@ -148,8 +148,11 @@ export function Dashboard() {
       <ClientCancellations />
 
       <section className="card">
-        <h2>Czas dołożyć ciężaru</h2>
-        <p className="muted small">Wszystkie serie ostatnio na górze zakresu powtórzeń. Przycisk wpisuje nowy ciężar do planu klienta, a aplikacja zacznie od niego następny trening.</p>
+        <div className="card-head">
+          <h2>Czas dołożyć ciężaru</h2>
+          <ApplyAll items={progress.map(({ program, prog }) => ({ program, prog }))} />
+        </div>
+        <p className="muted small">Wszystkie serie ostatnio na górze zakresu powtórzeń. Przycisk wpisuje nowy ciężar do planu klienta, a aplikacja zacznie od niego następny trening. „Zastosuj wszystkie” dokłada każdemu ćwiczeniu domyślny krok.</p>
         {progress.length ? (
           <ul className="rows">
             {progress.map(({ client, program, prog }) => (

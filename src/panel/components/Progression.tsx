@@ -55,22 +55,37 @@ export function ProgressionRow({ client, program, prog, showClient }: { client: 
   );
 }
 
-/** Zastosowanie progresji do wszystkich gotowych pozycji klienta z domyślnym krokiem (jeden zapis planu). */
-export function ApplyAll({ program, list }: { program: Program; list: Progression[] }) {
+/**
+ * „Zastosuj wszystkie”: nowe ciężary (domyślny krok ćwiczenia) we wszystkich pozycjach z listy – u jednego klienta
+ * (profil) albo u wielu (pulpit). Jeden zapis na plan; aktualna wersja planu ze stanu, żeby nie nadpisać innej zmiany.
+ */
+export function ApplyAll({ items, program, list }: { items?: { program: Program; prog: Progression }[]; program?: Program; list?: Progression[] }) {
   const s = useStore();
-  if (list.length < 2) return null;
+  const [busy, setBusy] = useState(false);
+  const all = items ?? (program && list ? list.map((prog) => ({ program, prog })) : []);
+  if (all.length < 2) return null;
   async function applyAll() {
-    let p = s.programs.find((x) => x.id === program.id) ?? program;
-    for (const prog of list) {
-      const ex = s.exercises.find((e) => e.id === prog.item.exerciseId);
-      p = withTargetKg(p, prog.item.id, roundKg(prog.lastKg + defaultStep(ex)));
+    setBusy(true);
+    try {
+      const byPlan = new Map<string, Progression[]>();
+      for (const x of all) byPlan.set(x.program.id, [...(byPlan.get(x.program.id) ?? []), x.prog]);
+      for (const [id, progs] of byPlan) {
+        let p = s.programs.find((x) => x.id === id) ?? all.find((x) => x.program.id === id)!.program;
+        for (const prog of progs) {
+          const ex = s.exercises.find((e) => e.id === prog.item.exerciseId);
+          p = withTargetKg(p, prog.item.id, roundKg(prog.lastKg + defaultStep(ex)));
+        }
+        await s.saveProgram(p);
+      }
+      const clients = new Set(all.map((x) => x.program.clientId)).size;
+      s.toast(clients > 1 ? `Ustawiono nowe ciężary w ${all.length} ćwiczeniach u ${clients} klientów` : `Ustawiono nowe ciężary w ${all.length} ćwiczeniach`);
+    } finally {
+      setBusy(false);
     }
-    await s.saveProgram(p);
-    s.toast(`Ustawiono nowe ciężary w ${list.length} ćwiczeniach`);
   }
   return (
-    <button className="btn ghost small" onClick={applyAll}>
-      Zastosuj wszystkie ({list.length})
+    <button id="apply-all" className="btn ghost small" disabled={busy} onClick={applyAll} title="Każde ćwiczenie dostaje domyślny krok (np. +2,5 kg); inny krok ustawisz w wierszu">
+      Zastosuj wszystkie ({all.length})
     </button>
   );
 }
