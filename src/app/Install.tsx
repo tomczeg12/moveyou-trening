@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isNative } from "./native";
+import { qrPath } from "../panel/invite";
 
 /** Link do najnowszej aplikacji na Androida (APK budowany na GitHubie). */
 export const APK_URL = "https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk";
@@ -61,14 +62,16 @@ export function InstallBanner() {
   );
 }
 
-/** Instrukcja dodania do ekranu początkowego na iPhonie (Safari), z rysunkami. */
+/** Instrukcja instalacji: iPhone (ekran początkowy w Safari, z rysunkami) albo Android (aplikacja APK). */
 export function InstallGuide({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [onClose]);
-  const android = isAndroid();
+  const phone = isAndroid() || isIOS();
+  const [tab, setTab] = useState<"ios" | "android">(isAndroid() ? "android" : "ios");
+  const android = tab === "android";
   return (
     <div className="sheet-ov" role="dialog" aria-modal="true" aria-label="Jak zainstalować MOVEYOU" onClick={onClose}>
       <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
@@ -78,48 +81,80 @@ export function InstallGuide({ onClose }: { onClose: () => void }) {
             ×
           </button>
         </div>
+        <div className="install-tabs" role="tablist" aria-label="Telefon">
+          <button role="tab" id="install-ios" aria-selected={!android} onClick={() => setTab("ios")}>
+            iPhone
+          </button>
+          <button role="tab" id="install-android" aria-selected={android} onClick={() => setTab("android")}>
+            Android
+          </button>
+        </div>
         {android ? (
-          <ol className="steps">
-            <li>
-              <b>Pobierz aplikację</b>
-              <span>
-                <a href={APK_URL}>moveyou.apk</a> – otwórz pobrany plik.
-              </span>
-            </li>
-            <li>
-              <b>Zezwól na instalację</b>
-              <span>Telefon zapyta o zgodę na instalację z tego źródła – zezwól i wróć.</span>
-            </li>
-            <li>
-              <b>Zaloguj się</b>
-              <span>Tym samym adresem co tutaj. Kolejne wersje instalujesz tak samo, dane zostają.</span>
-            </li>
-          </ol>
+          <>
+            <a className="btn primary block" href={APK_URL}>
+              Pobierz aplikację na Androida (APK)
+            </a>
+            {!phone && (
+              <div className="install-qr">
+                <QrSvg text={APK_URL} />
+                <span className="muted small">Jesteś na komputerze? Zeskanuj kod aparatem telefonu z Androidem – pobieranie zacznie się na telefonie.</span>
+              </div>
+            )}
+            <ol className="steps">
+              <li>
+                <b>Pobierz aplikację</b>
+                <span>
+                  Przycisk wyżej albo link <a href={APK_URL}>moveyou.apk</a>. Po pobraniu otwórz plik z powiadomienia albo z folderu „Pobrane”.
+                </span>
+              </li>
+              <li>
+                <b>Zezwól na instalację</b>
+                <span>Telefon zapyta o zgodę na instalację aplikacji z tego źródła (Chrome albo „Pliki”) – zezwól, wróć i stuknij „Zainstaluj”.</span>
+              </li>
+              <li>
+                <b>Zaloguj się</b>
+                <span>Tym samym adresem co tutaj. Nową wersję instalujesz tak samo – dane i logowanie zostają.</span>
+              </li>
+            </ol>
+          </>
         ) : (
-          <ol className="steps">
-            <li>
-              <b>Otwórz w Safari i stuknij „Udostępnij”</b>
-              <span>Ikona kwadratu ze strzałką w górę, na dole ekranu (na iPadzie u góry).</span>
-              <StepSafari />
-            </li>
-            <li>
-              <b>Wybierz „Do ekranu początkowego”</b>
-              <span>Przewiń listę w dół, jeśli nie widać tej pozycji od razu.</span>
-              <StepShare />
-            </li>
-            <li>
-              <b>Stuknij „Dodaj”</b>
-              <span>Ikona MOVEYOU pojawi się na ekranie – od teraz otwieraj aplikację z niej i zaloguj się raz.</span>
-              <StepAdd />
-            </li>
-          </ol>
+          <>
+            <ol className="steps">
+              <li>
+                <b>Otwórz w Safari i stuknij „Udostępnij”</b>
+                <span>Ikona kwadratu ze strzałką w górę, na dole ekranu (na iPadzie u góry).</span>
+                <StepSafari />
+              </li>
+              <li>
+                <b>Wybierz „Do ekranu początkowego”</b>
+                <span>Przewiń listę w dół, jeśli nie widać tej pozycji od razu.</span>
+                <StepShare />
+              </li>
+              <li>
+                <b>Stuknij „Dodaj”</b>
+                <span>Ikona MOVEYOU pojawi się na ekranie – od teraz otwieraj aplikację z niej i zaloguj się raz.</span>
+                <StepAdd />
+              </li>
+            </ol>
+            <p className="muted small">W Chrome na iPhonie: menu Udostępnij (u góry) → „Dodaj do ekranu głównego”. Wymaga iOS 16.4 lub nowszego.</p>
+          </>
         )}
-        {!android && <p className="muted small">W Chrome na iPhonie: menu Udostępnij (u góry) → „Dodaj do ekranu głównego”. Wymaga iOS 16.4 lub nowszego.</p>}
         <button className="btn primary block" onClick={onClose}>
           Rozumiem
         </button>
       </div>
     </div>
+  );
+}
+
+/** Kod QR (link do APK) do zeskanowania telefonem, gdy instrukcję otwarto na komputerze. */
+function QrSvg({ text }: { text: string }) {
+  const { size, d } = qrPath(text);
+  return (
+    <svg className="qr" viewBox={`-3 -3 ${size + 6} ${size + 6}`} role="img" aria-label="Kod QR z linkiem do aplikacji na Androida" shapeRendering="crispEdges">
+      <rect x={-3} y={-3} width={size + 6} height={size + 6} fill="#fff" />
+      <path d={d} fill="#0a0a0b" />
+    </svg>
   );
 }
 
