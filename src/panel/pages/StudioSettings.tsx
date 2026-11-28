@@ -8,6 +8,7 @@ import { useOrg } from "../org";
 import { defaultOffers } from "../../shared/domain/packages";
 import { WEEKDAYS, minutesOf } from "../../shared/domain/calendar";
 import type { Availability } from "../../shared/domain/types";
+import { TimeInput } from "../components/TimeInput";
 
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
 const DEFAULTS: StudioSettings = {
@@ -187,9 +188,9 @@ function OpenHoursCard({ days, onSave, unsaved }: { days: Availability["days"]; 
               </label>
               {w ? (
                 <>
-                  <input id={`st-from-${k}`} type="time" step={1800} value={w[0]} aria-label={`${WEEKDAYS[i]} od`} onChange={(e) => setDay(k, [e.target.value, w[1]])} />
+                  <TimeInput id={`st-from-${k}`} value={w[0]} label={`${WEEKDAYS[i]} od`} onChange={(v) => setDay(k, [v, w[1]])} />
                   <span className="muted">–</span>
-                  <input id={`st-to-${k}`} type="time" step={1800} value={w[1]} aria-label={`${WEEKDAYS[i]} do`} onChange={(e) => setDay(k, [w[0], e.target.value])} />
+                  <TimeInput id={`st-to-${k}`} value={w[1]} label={`${WEEKDAYS[i]} do`} onChange={(v) => setDay(k, [w[0], v])} />
                 </>
               ) : (
                 <span className="muted small">zamknięte</span>

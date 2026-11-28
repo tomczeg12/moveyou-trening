@@ -36,6 +36,29 @@ export const minutesOf = (hhmm: string) => {
 };
 export const hhmm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 
+/**
+ * Godzina wpisana ręcznie → „GG:MM” (zawsze 24 h, niezależnie od języka systemu) albo null.
+ * Przyjmuje m.in. „7”, „07”, „730”, „0730”, „7:30”, „7.30”, „19,5” (→ 19:05), „7h”.
+ */
+export function parseTime(text: string): string | null {
+  const t = text.trim().toLowerCase().replace(/\s+/g, "").replace(/h$/, "");
+  let h: number;
+  let m: number;
+  const sep = /^(\d{1,2})[:.,h](\d{1,2})$/.exec(t);
+  if (sep) {
+    h = Number(sep[1]);
+    m = Number(sep[2]);
+  } else if (/^\d{1,2}$/.test(t)) {
+    h = Number(t);
+    m = 0;
+  } else if (/^\d{3,4}$/.test(t)) {
+    h = Number(t.slice(0, t.length - 2));
+    m = Number(t.slice(-2));
+  } else return null;
+  if (h > 23 || m > 59) return null;
+  return `${pad(h)}:${pad(m)}`;
+}
+
 /** Dzień tygodnia 1 (pon) … 7 (niedz). */
 export function weekday(ms: number): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
   return (((new Date(ms).getDay() + 6) % 7) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;

@@ -33,6 +33,7 @@ import { useOrg } from "../org";
 import { loadStudio, type StudioSession } from "../../shared/studio";
 import { StudioSessionForm } from "../components/StudioSessionForm";
 import type { ExternalBusy } from "../../shared/calendarSync";
+import { TimeInput } from "../components/TimeInput";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
@@ -591,7 +592,7 @@ export function SessionForm({
             <input id="ses-date" type="date" required value={dateOf(x.start)} onChange={(e) => e.target.value && set("start", `${e.target.value}T${timeOf(x.start)}`)} />
           </Field>
           <Field label="Godzina">
-            <input id="ses-time" type="time" step={900} required value={timeOf(x.start)} onChange={(e) => e.target.value && set("start", `${dateOf(x.start)}T${e.target.value}`)} />
+            <TimeInput id="ses-time" step={15} required value={timeOf(x.start)} onChange={(v) => set("start", `${dateOf(x.start)}T${v}`)} />
           </Field>
         </div>
         <div className="grid2">
@@ -811,9 +812,9 @@ function AvailabilityForm({ value, onClose }: { value: Availability; onClose: ()
                 </label>
                 {w ? (
                   <>
-                    <input id={`av-from-${k}`} type="time" step={1800} value={w[0]} aria-label={`${WEEKDAYS[i]} od`} onChange={(e) => setDay(k, [e.target.value, w[1]])} />
+                    <TimeInput id={`av-from-${k}`} value={w[0]} label={`${WEEKDAYS[i]} od`} onChange={(v) => setDay(k, [v, w[1]])} />
                     <span className="muted">–</span>
-                    <input id={`av-to-${k}`} type="time" step={1800} value={w[1]} aria-label={`${WEEKDAYS[i]} do`} onChange={(e) => setDay(k, [w[0], e.target.value])} />
+                    <TimeInput id={`av-to-${k}`} value={w[1]} label={`${WEEKDAYS[i]} do`} onChange={(v) => setDay(k, [w[0], v])} />
                   </>
                 ) : (
                   <span className="muted small">wolne</span>

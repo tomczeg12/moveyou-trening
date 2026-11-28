@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canCancel, defaultAvailability, freeSlots, toLocal, toMs, weekStart, weekday } from "./calendar";
+import { canCancel, defaultAvailability, freeSlots, parseTime, toLocal, toMs, weekStart, weekday } from "./calendar";
 import type { Session } from "./types";
 
 // wtorek 24.11.2026, 10:00
@@ -49,5 +49,15 @@ describe("układ nakładających się sesji", () => {
     const k = eventLanes([s("x", "10:00"), s("y", "10:30"), s("z", "11:00")]);
     expect(k.get("z")!.col).toBe(0);
     expect(k.get("y")!.col).toBe(1);
+  });
+});
+
+describe("godzina wpisana ręcznie (24 h)", () => {
+  it("rozumie typowe zapisy", () => {
+    for (const [inp, out] of [["7", "07:00"], ["07", "07:00"], ["730", "07:30"], ["0730", "07:30"], ["7:30", "07:30"], ["7.30", "07:30"], ["19,5", "19:05"], ["18h", "18:00"], [" 21:00 ", "21:00"], ["0", "00:00"], ["23:59", "23:59"]] as const)
+      expect(parseTime(inp)).toBe(out);
+  });
+  it("odrzuca błędne", () => {
+    for (const inp of ["", "24", "25:00", "7:60", "abc", "7:30 PM", "12345"]) expect(parseTime(inp)).toBeNull();
   });
 });

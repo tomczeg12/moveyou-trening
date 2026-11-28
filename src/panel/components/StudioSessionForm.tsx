@@ -5,6 +5,7 @@ import { dateOf, statusLabel, timeOf } from "../../shared/domain/calendar";
 import { saveStudioSession } from "../../shared/studio";
 import type { Session, SessionKind, SessionStatus } from "../../shared/domain/types";
 import { useOrg } from "../org";
+import { TimeInput } from "./TimeInput";
 
 /**
  * Sesja w kalendarzu innego trenera (administrator): dodanie, przeniesienie, zmiana statusu, odwołanie.
@@ -58,7 +59,7 @@ export function StudioSessionForm({ value, onClose, onSaved }: { value: { s: Ses
             <input id="sts-date" type="date" required value={dateOf(x.start)} onChange={(e) => e.target.value && setX({ ...x, start: `${e.target.value}T${timeOf(x.start)}` })} />
           </Field>
           <Field label="Godzina">
-            <input id="sts-time" type="time" step={900} required value={timeOf(x.start)} onChange={(e) => e.target.value && setX({ ...x, start: `${dateOf(x.start)}T${e.target.value}` })} />
+            <TimeInput id="sts-time" step={15} required value={timeOf(x.start)} onChange={(v) => setX({ ...x, start: `${dateOf(x.start)}T${v}` })} />
           </Field>
           <Field label="Czas trwania">
             <select id="sts-dur" value={x.durationMin} onChange={(e) => setX({ ...x, durationMin: Number(e.target.value) })}>

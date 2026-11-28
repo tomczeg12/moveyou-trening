@@ -792,3 +792,4 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .member-reset { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; justify-items: start; }
 .member-reset h3 { margin: 0; font-size: 15px; }
 .member-reset p { margin: 0; }
+.time-input { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
