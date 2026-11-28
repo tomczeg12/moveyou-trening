@@ -55,7 +55,7 @@ export function supabase(): SupabaseClient | null {
  */
 export function createSupabaseRepo(sb: SupabaseClient): Repo {
   const row = (col: Collection, doc: Doc) => {
-    const { appLinked: _skip, ...data } = doc as Doc & { appLinked?: boolean };
+    const { appLinked: _skip, ownerId: _owner, ...data } = doc as Doc & { appLinked?: boolean; ownerId?: string };
     return {
       id: doc.id,
       client_id: col === "clients" ? doc.id : ((doc as unknown as { clientId?: string | null }).clientId ?? null),
@@ -67,11 +67,13 @@ export function createSupabaseRepo(sb: SupabaseClient): Repo {
   };
 
   async function list<T>(col: Collection): Promise<T[]> {
-    const cols = col === "clients" ? "id, data, user_id" : col === "exercises" ? "id, data, studio" : "id, data";
+    const cols = col === "clients" ? "id, data, user_id" : col === "exercises" ? "id, data, studio" : col === "sessions" ? "id, data, trainer_id" : "id, data";
     const { data, error } = await sb.from(TABLE[col]).select(cols).limit(5000);
     if (error) throw new Error(`Nie udało się wczytać (${col}): ${error.message}`);
-    return ((data ?? []) as unknown as { id: string; data: T; user_id?: string | null; studio?: boolean }[]).map((r) =>
-      col === "clients"
+    return ((data ?? []) as unknown as { id: string; data: T; user_id?: string | null; studio?: boolean; trainer_id?: string }[]).map((r) =>
+      col === "sessions"
+        ? ({ ...r.data, id: r.id, ownerId: r.trainer_id } as T)
+        : col === "clients"
         ? ({ ...r.data, id: r.id, appLinked: !!r.user_id } as T)
         : col === "exercises"
           ? ({ ...r.data, id: r.id, studio: !!r.studio } as T)

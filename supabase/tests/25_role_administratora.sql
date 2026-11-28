@@ -28,11 +28,15 @@ select pg_temp.ok(is_admin() and not is_trainer(), 'szef jest administratorem, n
 select pg_temp.ok((select count(*) from clients) = 0, 'administrator bez roli trenera nie ma własnych klientów w panelu trenera');
 select pg_temp.ok(jsonb_array_length(studio_clients()) >= 1 and exists (select 1 from jsonb_array_elements(studio_clients()) x where x ->> 'id' = 'c1' and x ->> 'trainerName' is not null), 'administrator widzi klientów wszystkich trenerów z nazwą trenera');
 select pg_temp.ok((studio_clients('c1') -> 'client' ->> 'id') = 'c1' and jsonb_typeof(studio_clients('c1') -> 'logs') = 'array' and jsonb_typeof(studio_clients('c1') -> 'exercises') = 'array', 'administrator widzi szczegóły klienta: plany, treningi, ćwiczenia');
+select pg_temp.ok(jsonb_typeof(studio_client_stats() -> 'programs') = 'array' and jsonb_typeof(studio_client_stats() -> 'packages') = 'array'
+  and not exists (select 1 from jsonb_array_elements(studio_client_stats() -> 'logs') l where jsonb_array_length(l -> 'sets') > 0),
+  'administrator dostaje dane do listy klientów studia (treningi bez serii)');
 select pg_temp.fails($$insert into clients (id, client_id, data) values ('szef-x', 'szef-x', '{"name":"x"}')$$, 'administrator bez roli trenera nie dopisze klienta', '%');
 
 -- trener nie widzi studia
 set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';
 select pg_temp.fails($$select studio_clients()$$, 'trener nie widzi klientów innych trenerów', '%tylko dla administratora%');
+select pg_temp.fails($$select studio_client_stats()$$, 'trener nie dostaje danych całego studia', '%administrator%');
 select pg_temp.fails($$select set_staff_roles('trener@moveyou.test', true, true)$$, 'trener nie nada sobie uprawnień', '%Tylko administrator%');
 
 -- przekazanie uprawnień: admin oddaje rolę, szef usuwa admina; ostatni administrator zostaje

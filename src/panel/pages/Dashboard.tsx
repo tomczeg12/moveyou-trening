@@ -83,7 +83,6 @@ export function Dashboard() {
 
       <PushNotice />
       <FirstSteps />
-      <AdminShortcuts />
 
       <div className="stats">
         <Stat label="Aktywni klienci" value={active.length} />
@@ -201,24 +200,7 @@ export function AdminHome() {
         </div>
       </header>
       <PushNotice />
-      <AdminShortcuts />
       <StudioSummary />
-    </div>
-  );
-}
-
-/** Sprawy administratora wymagające uwagi: nowe zgłoszenia. */
-function AdminShortcuts() {
-  const org = useOrg();
-  if (!org.admin || !org.openRequests) return null;
-  return (
-    <div className="notice">
-      <span>
-        <b>Nowe zgłoszenia: {org.openRequests}.</b> Problemy i pomysły od trenerów i podopiecznych.
-      </span>
-      <a className="btn small" href={href({ page: "ustawienia", tab: "zgloszenia" })}>
-        Zobacz
-      </a>
     </div>
   );
 }
@@ -228,7 +210,8 @@ function TodaySessions() {
   const s = useStore();
   const named = usePeople();
   const today = toLocal(Date.now()).slice(0, 10);
-  const list = s.sessions.filter((x) => dateOf(x.start) === today && x.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
+  const org = useOrg();
+  const list = s.sessions.filter((x) => org.mine(x) && dateOf(x.start) === today && x.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
   const requests = s.sessions.filter((x) => x.status === "requested").length;
   return (
     <section className="card">
@@ -266,10 +249,11 @@ function ClientCancellations() {
   const s = useStore();
   const named = usePeople();
   const since = Date.now() - 7 * DAY;
+  const org = useOrg();
   const list = s.sessions
-    .filter((x) => x.cancelledBy === "client" && (x.cancelledAt ?? 0) >= since)
+    .filter((x) => org.mine(x) && x.cancelledBy === "client" && (x.cancelledAt ?? 0) >= since)
     .sort((a, b) => (b.cancelledAt ?? 0) - (a.cancelledAt ?? 0));
-  const partial = s.sessions.filter((x) => x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 && toMs(x.start) >= Date.now() - DAY);
+  const partial = s.sessions.filter((x) => org.mine(x) && x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 && toMs(x.start) >= Date.now() - DAY);
   if (!list.length && !partial.length) return null;
   return (
     <section className="card">

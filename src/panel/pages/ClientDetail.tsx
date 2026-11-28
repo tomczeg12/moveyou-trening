@@ -9,6 +9,9 @@ import { QUICK_REPLIES, appendReply } from "../quickReplies";
 import { useStore } from "../data/store";
 import {
   activeProgram,
+  CHART_RANGES,
+  inRange,
+  type ChartRange,
   assignTemplate,
   compliance,
   currentWeek,
@@ -43,6 +46,7 @@ export function ClientDetail({ id }: { id: string }) {
   const program = activeProgram(s.programs, id);
   const exWithData = useMemo(() => [...new Set(logs.flatMap((l) => l.sets.filter((x) => x.kg > 0).map((x) => x.exerciseId)))], [logs]);
   const [chartEx, setChartEx] = useState<string | null>(null);
+  const [range, setRange] = useState<ChartRange>("all");
   const org = useOrg();
 
   // klient innego trenera: administrator widzi podgląd (dane z funkcji studia, tylko do odczytu)
@@ -63,7 +67,7 @@ export function ClientDetail({ id }: { id: string }) {
   const prs = personalRecords(logs);
   const ready = program ? readyToProgress(program, logs) : [];
   const selEx = chartEx && exWithData.includes(chartEx) ? chartEx : exWithData[0];
-  const series = selEx ? progressSeries(logs, selEx) : [];
+  const series = selEx ? inRange(progressSeries(logs, selEx), range) : [];
 
   return (
     <div className="page">
@@ -97,7 +101,13 @@ export function ClientDetail({ id }: { id: string }) {
         <Stat label="Rekordy" value={prs.size} note="ćwiczeń z wynikiem" />
       </div>
 
+      {/* najpierw to, co trener sprawdza na co dzień: pakiet, najbliższe sesje, plan, treningi */}
       <div className="cols">
+        <ClientPackages client={client} />
+        <section className="card">
+          <h2>Najbliższe sesje</h2>
+          <NextSessions clientId={client.id} />
+        </section>
         <section className="card">
           <h2>Plan</h2>
           {program ? (
@@ -110,7 +120,6 @@ export function ClientDetail({ id }: { id: string }) {
                 </div>
               </div>
               {comp !== null && <Meter value={comp} />}
-              <NextSessions clientId={client.id} />
               <div className="actions">
                 <a className="btn small" href={href({ page: "plan", id: program.id })}>
                   Edytuj plan klienta
@@ -129,26 +138,7 @@ export function ClientDetail({ id }: { id: string }) {
           )}
         </section>
 
-        <ClientPackages client={client} />
-
-        <AppAccess client={client} demo={s.repo.mode === "demo"} onEdit={() => setEditing(true)} />
-
-        <section className="card">
-          <h2>Profil</h2>
-          <dl className="dl">
-            <dt>E-mail</dt>
-            <dd>{client.email || <span className="muted">–</span>}</dd>
-            <dt>Telefon</dt>
-            <dd>{client.phone || <span className="muted">–</span>}</dd>
-            <dt>Kontuzje</dt>
-            <dd>{client.injuries || <span className="muted">brak</span>}</dd>
-            <dt>Notatki</dt>
-            <dd className="pre">{client.notes || <span className="muted">–</span>}</dd>
-          </dl>
-        </section>
       </div>
-
-      <IntakeCard client={client} />
 
       {ready.length > 0 && program && (
         <section className="card">
@@ -165,31 +155,7 @@ export function ClientDetail({ id }: { id: string }) {
       )}
 
       <section className="card">
-        <h2>Progres</h2>
-        {exWithData.length ? (
-          <>
-            <div className="chips">
-              {exWithData.map((ex) => (
-                <button key={ex} className="chip" aria-pressed={ex === selEx} onClick={() => setChartEx(ex)}>
-                  {exerciseName(s.exercises, ex)}
-                </button>
-              ))}
-            </div>
-            {selEx && prs.get(selEx) && (
-              <p className="muted small">
-                Rekord: <b className="num">{fmtKg(prs.get(selEx)!.kg)} kg × {prs.get(selEx)!.reps}</b> · szacowany 1RM{" "}
-                <b className="num">{Math.round(prs.get(selEx)!.e1rm)} kg</b> (wzór Epleya)
-              </p>
-            )}
-            <LineChart points={series.map((p) => ({ at: p.at, value: p.e1rm, label: `najcięższa seria ${fmtKg(p.kg)} kg` }))} />
-          </>
-        ) : (
-          <Empty title="Brak danych">Wykres pojawi się po pierwszych treningach z ciężarem.</Empty>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>Treningi</h2>
+        <h2>Treningi{logs.length ? ` (${logs.length})` : ""}</h2>
         {logs.length ? (
           <div className="logs">
             {logs.map((l) => (
@@ -200,6 +166,62 @@ export function ClientDetail({ id }: { id: string }) {
           <Empty title="Brak treningów">Treningi pojawią się, gdy klient zapisze je w aplikacji albo gdy zapiszesz trening podczas wspólnej sesji.</Empty>
         )}
       </section>
+
+
+      <section className="card">
+        <h2>Progres</h2>
+        {exWithData.length ? (
+          <>
+            <div className="chips">
+              {exWithData.map((ex) => (
+                <button key={ex} className="chip" aria-pressed={ex === selEx} onClick={() => setChartEx(ex)}>
+                  {exerciseName(s.exercises, ex)}
+                </button>
+              ))}
+            </div>
+            <div className="range" role="group" aria-label="Zakres wykresu">
+              {CHART_RANGES.map((r) => (
+                <button key={r.v} type="button" aria-pressed={range === r.v} onClick={() => setRange(r.v)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            {selEx && prs.get(selEx) && (
+              <p className="muted small">
+                Rekord: <b className="num">{fmtKg(prs.get(selEx)!.kg)} kg × {prs.get(selEx)!.reps}</b> · szacowany 1RM{" "}
+                <b className="num">{Math.round(prs.get(selEx)!.e1rm)} kg</b> (wzór Epleya)
+              </p>
+            )}
+            {series.length ? (
+              <LineChart points={series.map((p) => ({ at: p.at, value: p.e1rm, label: `najcięższa seria ${fmtKg(p.kg)} kg` }))} />
+            ) : (
+              <p className="muted small">Brak treningów z tym ćwiczeniem w wybranym okresie – wybierz dłuższy zakres.</p>
+            )}
+          </>
+        ) : (
+          <Empty title="Brak danych">Wykres pojawi się po pierwszych treningach z ciężarem.</Empty>
+        )}
+      </section>
+
+      {/* dane klienta: ważne głównie na początku współpracy */}
+      <div className="cols">
+        <section className="card">
+          <h2>Profil</h2>
+          <dl className="dl">
+            <dt>E-mail</dt>
+            <dd>{client.email || <span className="muted">–</span>}</dd>
+            <dt>Telefon</dt>
+            <dd>{client.phone || <span className="muted">–</span>}</dd>
+            <dt>Kontuzje</dt>
+            <dd>{client.injuries || <span className="muted">brak</span>}</dd>
+            <dt>Notatki</dt>
+            <dd className="pre">{client.notes || <span className="muted">–</span>}</dd>
+          </dl>
+        </section>
+        <AppAccess client={client} demo={s.repo.mode === "demo"} onEdit={() => setEditing(true)} />
+      </div>
+
+      <IntakeCard client={client} />
 
       <div className="danger-zone">
         <ConfirmButton

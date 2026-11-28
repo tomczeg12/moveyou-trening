@@ -39,6 +39,8 @@ export interface Org {
   /** Otwarte zgłoszenia (administrator) – znacznik przy „Ustawienia”. */
   openRequests: number;
   trainerName(id: string): string;
+  /** Sesja należy do zalogowanego trenera (administrator ma w magazynie także sesje innych trenerów). */
+  mine(x: { ownerId?: string }): boolean;
   color(id: string): string;
   reload(): void;
 }
@@ -101,6 +103,7 @@ export function OrgProvider({ admin, trainer, children }: { admin: boolean; trai
       openRequests,
       trainerName: (id) => (id === me && trainer && !multi ? "Ty" : (list.find((t) => t.id === id)?.name ?? "Trener")),
       color: (id) => COLORS[(index.get(id) ?? 0) % COLORS.length],
+      mine: (x) => !x.ownerId || !me || x.ownerId === me,
       reload,
     };
   }, [admin, trainer, trainers, clients, me, ready, openRequests, reload]);

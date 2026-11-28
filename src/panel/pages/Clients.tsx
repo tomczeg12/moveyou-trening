@@ -1,21 +1,41 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../data/store";
 import { activeProgram, compliance, currentWeek, DAY, fmtDate, logsFor, parseDate, uid } from "../../shared/domain/plan";
 import { useOrg } from "../org";
-import { loadStudioClients, type StudioClientRow } from "../../shared/studio";
+import { loadStudioClients, loadStudioStats, type StudioClientRow, type StudioStats } from "../../shared/studio";
 import type { Client, ClientStatus } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { Empty, Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
 import { openAddClient } from "./AddClient";
 import { useDevice } from "../../shared/device";
-import { clientRemaining, currentPackage } from "../../shared/domain/packages";
+import { clientRemaining, currentPackage, packageUsage, type Usage } from "../../shared/domain/packages";
 
 const STATUS: { v: ClientStatus; label: string }[] = [
   { v: "active", label: "Aktywni" },
   { v: "paused", label: "Pauza" },
   { v: "archived", label: "Archiwum" },
 ];
+
+/** Kolumny listy, po których można sortować (klik w nagłówek: rosnąco → malejąco → domyślnie). */
+type SortKey = "name" | "trainer" | "plan" | "week" | "last" | "compliance" | "left" | "review";
+type Sort = { key: SortKey; dir: 1 | -1 } | null;
+const weekNum = (w: string) => (/^\d+\//.test(w) ? Number(w.split("/")[0]) : w.startsWith("start") ? 0 : null);
+
+/** Saldo pakietów klientów innych trenerów: każdy trener ma własne ustawienie „nieobecność schodzi z pakietu”. */
+function studioUsage(st: StudioStats, now: number): Usage {
+  const out: Usage = { balances: new Map(), unbilled: [] };
+  for (const t of new Set(st.packages.map((p) => p.trainerId))) {
+    const u = packageUsage(
+      st.packages.filter((p) => p.trainerId === t),
+      st.sessions.filter((x) => x.trainerId === t),
+      now,
+      st.noShowCounts[t] ?? true,
+    );
+    u.balances.forEach((b, k) => out.balances.set(k, b));
+  }
+  return out;
+}
 
 export const statusLabel = (s: ClientStatus) => (s === "active" ? "Aktywny" : s === "paused" ? "Pauza" : "Archiwum");
 
@@ -49,14 +69,19 @@ export function Clients() {
   const { layout } = useDevice();
   const [q, setQ] = useState("");
   const [trainer, setTrainer] = useState("");
-  const [sort, setSort] = useState<"name" | "last" | "trainer">("name");
+  const [sort, setSort] = useState<Sort>(null);
   const [studio, setStudio] = useState<StudioClientRow[]>([]);
+  const [stats, setStats] = useState<StudioStats | null>(null);
   useEffect(() => {
     if (!org.admin) return;
     loadStudioClients()
       .then(setStudio)
       .catch(() => undefined);
+    loadStudioStats()
+      .then(setStats)
+      .catch(() => undefined);
   }, [org.admin, s.clients.length]);
+  const otherUsage = useMemo(() => (stats ? studioUsage(stats, Date.now()) : null), [stats]);
 
   const me = org.me ?? "";
   const ownRows: Row[] = s.clients.map((c) => {
@@ -78,6 +103,15 @@ export function Clients() {
     };
   });
   const own = new Set(ownRows.map((r) => r.id));
+  // klienci innych trenerów (administrator): wykonanie planu i saldo pakietu z danych studia
+  const otherStats = (id: string): Pick<Row, "compliance" | "left"> => {
+    if (!stats || !otherUsage) return { compliance: null, left: null };
+    const p = activeProgram(stats.programs, id);
+    return {
+      compliance: p ? compliance(p, logsFor(stats.logs, id)) : null,
+      left: currentPackage(otherUsage, id) ? clientRemaining(otherUsage, id) : null,
+    };
+  };
   const otherRows: Row[] = studio
     .filter((c) => !own.has(c.id))
     .map((c) => {
@@ -93,19 +127,41 @@ export function Clients() {
         plan: c.plan?.name ?? null,
         week: c.plan ? (wk <= 0 ? "start " + c.plan.startDate : `${Math.min(wk, c.plan.weeks)}/${c.plan.weeks}`) : "–",
         lastLog: c.lastLog,
-        compliance: null,
-        left: null,
+        ...otherStats(c.id),
         toReview: c.toReview ?? 0,
       };
     });
   const all = [...ownRows, ...otherRows].filter((r) => !trainer || r.trainerId === trainer);
+  const tName = (c: Row) => (org.trainers.some((t) => t.id === c.trainerId) ? org.trainerName(c.trainerId) : (c.trainerLabel ?? "Trener"));
+  const value = (c: Row, k: SortKey): string | number | null =>
+    k === "name" ? c.name : k === "trainer" ? tName(c) : k === "plan" ? c.plan : k === "week" ? weekNum(c.week) : k === "last" ? c.lastLog : k === "compliance" ? c.compliance : k === "left" ? c.left : c.toReview;
   const list = all
     .filter((c) => c.status === tab && c.name.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) =>
-      sort === "last" ? (b.lastLog ?? 0) - (a.lastLog ?? 0) : sort === "trainer" ? (a.trainerLabel ?? org.trainerName(a.trainerId)).localeCompare(b.trainerLabel ?? org.trainerName(b.trainerId), "pl") || a.name.localeCompare(b.name, "pl") : a.name.localeCompare(b.name, "pl"),
+    .sort((a, b) => {
+      if (!sort) return a.name.localeCompare(b.name, "pl");
+      const va = value(a, sort.key);
+      const vb = value(b, sort.key);
+      // puste („–”) zawsze na końcu, w obu kierunkach
+      if (va === null || vb === null) return va === vb ? a.name.localeCompare(b.name, "pl") : va === null ? 1 : -1;
+      const d = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "pl");
+      return d * sort.dir || a.name.localeCompare(b.name, "pl");
+    });
+  /** Klik w nagłówek: rosnąco → malejąco → domyślna kolejność (alfabetycznie). */
+  const cycle = (key: SortKey) => setSort((x) => (!x || x.key !== key ? { key, dir: 1 } : x.dir === 1 ? { key, dir: -1 } : null));
+  const th = (k: SortKey, children: string) => {
+    const on = sort?.key === k;
+    return (
+      <th key={k} aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : undefined}>
+        <button type="button" id={`sort-${k}`} className={`th-sort ${on ? "on" : ""}`} onClick={() => cycle(k)} title="Sortuj: rosnąco, malejąco, domyślnie">
+          {children}
+          <span className="th-arrow" aria-hidden="true">
+            {on ? (sort!.dir === 1 ? "↑" : "↓") : "↕"}
+          </span>
+        </button>
+      </th>
     );
+  };
   const labels = org.showLabels;
-  const tName = (c: Row) => (org.trainers.some((t) => t.id === c.trainerId) ? org.trainerName(c.trainerId) : (c.trainerLabel ?? "Trener"));
 
   return (
     <div className="page">
@@ -123,7 +179,7 @@ export function Clients() {
         </div>
       </header>
 
-      <div className="toolbar">
+      <div className="toolbar clients-toolbar">
         <div className="tabs" role="tablist">
           {STATUS.map((x) => (
             <button key={x.v} role="tab" aria-selected={tab === x.v} onClick={() => setTab(x.v)}>
@@ -131,27 +187,20 @@ export function Clients() {
             </button>
           ))}
         </div>
-        <div className="toolbar-right">
-          {org.showFilters && (
-            <select id="client-trainer" value={trainer} onChange={(e) => setTrainer(e.target.value)} aria-label="Trener">
-              <option value="">Wszyscy trenerzy</option>
-              {org.trainers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.id === me ? `${t.name} (Ty)` : t.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {labels && (
-            <select id="client-sort" value={sort} onChange={(e) => setSort(e.target.value as "name" | "last" | "trainer")} aria-label="Sortowanie">
-              <option value="name">Nazwisko A–Z</option>
-              <option value="last">Ostatni trening</option>
-              <option value="trainer">Trener</option>
-            </select>
-          )}
-          <input id="client-search" className="search" placeholder="Szukaj klienta" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
+        <input id="client-search" type="search" className="search" placeholder="Szukaj klienta" aria-label="Szukaj klienta" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
+      {org.showFilters && (
+        <div id="client-trainer" className="legend trainer-filter" role="group" aria-label="Trener">
+          <button type="button" id="client-trainer-all" className={`legend-btn ${!trainer ? "on" : ""}`} aria-pressed={!trainer} onClick={() => setTrainer("")}>
+            Wszyscy trenerzy
+          </button>
+          {org.trainers.map((t) => (
+            <button key={t.id} type="button" className={`legend-btn ${trainer === t.id ? "on" : ""}`} aria-pressed={trainer === t.id} onClick={() => setTrainer(trainer === t.id ? "" : t.id)}>
+              <span className="dot" style={{ background: org.color(t.id) }} /> {t.id === me ? `${t.name} (Ty)` : t.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {list.length && layout === "phone" ? (
         <ul className="client-cards">
@@ -182,14 +231,14 @@ export function Clients() {
           <table className="table">
             <thead>
               <tr>
-                <th>Klient</th>
-                {labels && <th>Trener</th>}
-                <th>Plan</th>
-                <th>Tydzień</th>
-                <th>Ostatni trening</th>
-                <th>Wykonanie</th>
-                <th>Pakiet</th>
-                <th>Do przejrzenia</th>
+                {th("name", "Klient")}
+                {labels && th("trainer", "Trener")}
+                {th("plan", "Plan")}
+                {th("week", "Tydzień")}
+                {th("last", "Ostatni trening")}
+                {th("compliance", "Wykonanie")}
+                {th("left", "Pakiet")}
+                {th("review", "Do przejrzenia")}
               </tr>
             </thead>
             <tbody>
@@ -211,7 +260,7 @@ export function Clients() {
                   <td className="num">{c.lastLog ? fmtDate(c.lastLog) : <span className="muted">–</span>}</td>
                   <td>{c.compliance === null ? <span className="muted">–</span> : <Meter value={c.compliance} />}</td>
                   <td className="num">{c.left !== null ? <span className={c.left <= 2 ? "warn-text" : ""}>zostało {c.left}</span> : <span className="muted">–</span>}</td>
-                  <td className="num">{c.toReview ? <span className="pill accent">{c.toReview}</span> : <span className="muted">0</span>}</td>
+                  <td className="num">{c.toReview ? <span className="pill accent">{c.toReview}</span> : <span className="muted">–</span>}</td>
                 </tr>
               ))}
             </tbody>

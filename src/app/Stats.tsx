@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { e1rm, personalRecords, progressSeries, volume } from "../shared/domain/plan";
+import { CHART_RANGES, e1rm, inRange, personalRecords, progressSeries, volume, type ChartRange } from "../shared/domain/plan";
 import { useApp } from "./AthleteApp";
 import { ProgressLine, VolumeBars } from "./charts";
 import { fmtDay, fmtKg, fmtNum, funFact } from "./util";
@@ -19,6 +19,7 @@ export function Stats() {
   const app = useApp();
   const ws = [...app.logs].sort((a, b) => a.startedAt - b.startedAt);
   const [sel, setSel] = useState<string | null>(null);
+  const [range, setRange] = useState<ChartRange>("all");
   if (!ws.length)
     return (
       <section>
@@ -46,7 +47,9 @@ export function Stats() {
   const trainingIdx = (id: string) => Math.max(0, app.data.program?.trainings.findIndex((x) => x.id === id) ?? 0);
   const exWithData = [...new Set(ws.flatMap((w) => w.sets.filter((s) => s.kg > 0).map((s) => s.exerciseId)))];
   const cur = sel && exWithData.includes(sel) ? sel : exWithData[0];
-  const series = cur ? progressSeries(ws, cur) : [];
+  const allSeries = cur ? progressSeries(ws, cur) : [];
+  const series = inRange(allSeries, range);
+  const since = range === "all" ? "od startu" : "w tym okresie";
   const first = series[0], last = series.at(-1);
   const recs = [...personalRecords(ws).values()].sort((a, b) => b.at - a.at);
   const trainings = app.data.program?.trainings ?? [];
@@ -128,6 +131,16 @@ export function Stats() {
             </button>
           ))}
         </div>
+        {allSeries.length > 0 && (
+          <div className="range" role="group" aria-label="Zakres wykresu">
+            {CHART_RANGES.map((r) => (
+              <button key={r.v} id={`range-${r.v}`} aria-pressed={range === r.v} onClick={() => setRange(r.v)}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {allSeries.length > 0 && !series.length && <p className="note">Brak treningów z tym ćwiczeniem w wybranym okresie – wybierz dłuższy zakres.</p>}
         {first && last && (
           <>
             <div className="tiles">
@@ -137,7 +150,7 @@ export function Stats() {
                   {fmtKg(Math.max(...series.map((p) => p.kg)))}
                   <small>kg</small>
                 </div>
-                <div className={`d ${last.kg > first.kg ? "up" : ""}`}>{series.length > 1 ? `${last.kg - first.kg >= 0 ? "+" : ""}${fmtKg(last.kg - first.kg)} kg od startu` : "pierwszy pomiar"}</div>
+                <div className={`d ${last.kg > first.kg ? "up" : ""}`}>{series.length > 1 ? `${last.kg - first.kg >= 0 ? "+" : ""}${fmtKg(last.kg - first.kg)} kg ${since}` : "pierwszy pomiar"}</div>
               </div>
               <div className="tile">
                 <div className="eyebrow">Szac. 1RM</div>
@@ -146,7 +159,7 @@ export function Stats() {
                   <small>kg</small>
                 </div>
                 <div className={`d ${last.e1rm > first.e1rm ? "up" : ""}`}>
-                  {series.length > 1 ? `${last.e1rm >= first.e1rm ? "+" : ""}${Math.round(((last.e1rm - first.e1rm) / first.e1rm) * 100)}% od startu` : "wzór Epleya"}
+                  {series.length > 1 ? `${last.e1rm >= first.e1rm ? "+" : ""}${Math.round(((last.e1rm - first.e1rm) / first.e1rm) * 100)}% ${since}` : "wzór Epleya"}
                 </div>
               </div>
             </div>

@@ -117,3 +117,18 @@ describe("baza startowa w chmurze", () => {
     expect(seedTemplate.trainings[0].items[0].exerciseId.endsWith("aaa111")).toBe(false);
   });
 });
+
+describe("zakres wykresu postępu", () => {
+  it("liczy początek zakresu kalendarzowo i filtruje punkty", async () => {
+    const { rangeStart, inRange } = await import("./plan");
+    const now = new Date(2026, 10, 28, 15, 0).getTime();
+    expect(new Date(rangeStart("1m", now)).toDateString()).toBe(new Date(2026, 9, 28).toDateString());
+    expect(new Date(rangeStart("6m", now)).toDateString()).toBe(new Date(2026, 4, 28).toDateString());
+    expect(new Date(rangeStart("1y", now)).toDateString()).toBe(new Date(2025, 10, 28).toDateString());
+    expect(rangeStart("all", now)).toBe(0);
+    const pts = [new Date(2025, 0, 1), new Date(2026, 6, 1), new Date(2026, 10, 20)].map((d) => ({ at: d.getTime() }));
+    expect(inRange(pts, "1m", now)).toHaveLength(1);
+    expect(inRange(pts, "6m", now)).toHaveLength(2);
+    expect(inRange(pts, "all", now)).toHaveLength(3);
+  });
+});

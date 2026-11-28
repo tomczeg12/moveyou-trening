@@ -41,71 +41,102 @@ export function StudioClient({ id }: { id: string }) {
           <h1>{c.name}</h1>
         </div>
       </header>
-      <section className="card">
-        <dl className="kv">
-          {c.goal && (<><dt>Cel</dt><dd>{c.goal}</dd></>)}
-          {c.injuries && (<><dt>Kontuzje</dt><dd>{c.injuries}</dd></>)}
-          {c.notes && (<><dt>Notatki trenera</dt><dd>{c.notes}</dd></>)}
-          <dt>Aplikacja</dt>
-          <dd>{c.appLinked ? "połączona" : "jeszcze nie zalogowany"}</dd>
-          <dt>Plan</dt>
-          <dd>{plan ? `${plan.name} · tydzień ${Math.max(1, currentWeek(plan))} z ${plan.weeks}` : "brak planu"}</dd>
-          <dt>Pakiet</dt>
-          <dd>{cur ? `${cur.pkg.name} · zostało ${clientRemaining(usage, c.id)} z ${cur.pkg.sessions}${cur.pkg.paid ? "" : " · nieopłacony"} · ${fmtZl(cur.pkg.price)}` : "brak"}</dd>
-        </dl>
-      </section>
+      {/* najpierw to, co się sprawdza na co dzień: pakiet, najbliższe sesje, plan */}
+      <div className="cols">
+        <section className="card">
+          <h2>Pakiet</h2>
+          {cur ? (
+            <p>
+              <b>{cur.pkg.name}</b>
+              <br />
+              <span className={clientRemaining(usage, c.id) <= 2 ? "warn-text" : ""}>zostało {clientRemaining(usage, c.id)} z {cur.pkg.sessions}</span>
+              <span className="muted small">
+                {" "}
+                · {fmtZl(cur.pkg.price)}
+                {cur.pkg.paid ? "" : " · nieopłacony"}
+              </span>
+            </p>
+          ) : (
+            <p className="muted small">Brak pakietu.</p>
+          )}
+        </section>
+        <section className="card">
+          <h2>Najbliższe sesje</h2>
+          {upcoming.length ? (
+            <ul className="mini-list">
+              {upcoming.slice(0, 3).map((x) => (
+                <li key={x.id}>
+                  <span className="num">{fmtSessionDate(x.start)}</span> <span className="muted small">· {x.status === "requested" ? "prośba klienta" : kindLabel(x.kind)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">Brak zaplanowanych sesji.</p>
+          )}
+        </section>
+        <section className="card">
+          <h2>Plan</h2>
+          <p>{plan ? <><b>{plan.name}</b><br /><span className="muted small">tydzień {Math.max(1, currentWeek(plan))} z {plan.weeks}</span></> : <span className="muted small">Brak planu.</span>}</p>
+        </section>
+      </div>
 
       <section className="card">
         <h2>Treningi ({d.logs.length})</h2>
         {d.logs.length ? (
-          <ul className="studio-logs">
-            {d.logs.slice(0, 30).map((l) => {
+          <div className="logs">
+            {d.logs.slice(0, 30).map((l, i) => {
               const byItem = new Map<string, typeof l.sets>();
               for (const st of l.sets) byItem.set(st.itemId, [...(byItem.get(st.itemId) ?? []), st]);
               return (
-                <li key={l.id}>
-                  <div className="studio-log-head">
-                    <b>{fmtDate(l.startedAt)}</b> {trainingName(l.programId, l.trainingId)} · tydz. {l.week}
-                    <span className="muted small">
-                      {" "}
-                      · {l.source === "trainer" ? "z trenerem" : "z aplikacji"} · {Math.round(volume(l))} kg
+                // kliknięcie w nagłówek zwija i rozwija trening; otwarty jest tylko najnowszy
+                <details key={l.id} className="log" open={i === 0}>
+                  <summary>
+                    <span className="log-date num">{fmtDate(l.startedAt)}</span>
+                    <span className="log-title">
+                      <b>{trainingName(l.programId, l.trainingId)}</b>
+                      <span className="muted"> · tydz. {l.week}</span>
+                    </span>
+                    <span className="log-meta num">
+                      {l.source === "trainer" ? "z trenerem" : "z aplikacji"} · {Math.round(volume(l)).toLocaleString("pl-PL")} kg
                       {l.endedAt ? ` · ${Math.round((l.endedAt - l.startedAt) / 60000)} min` : ""}
                     </span>
+                  </summary>
+                  <div className="log-body">
+                    <ul className="studio-sets">
+                      {[...byItem.entries()].map(([itemId, sets]) => {
+                        const it = itemOf(l.programId, itemId);
+                        return (
+                          <li key={itemId}>
+                            <span>
+                              {it ? <b>{itemLabel(it)} </b> : null}
+                              {exName(sets[0].exerciseId)}
+                            </span>
+                            <span className="num">{sets.sort((a, b) => a.n - b.n).map((s) => `${fmtKg(s.kg)}×${s.reps}`).join("  ")}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {(l.clientNote || l.trainerComment) && (
+                      <p className="muted small">
+                        {l.clientNote && <>Klient: „{l.clientNote}”. </>}
+                        {l.trainerComment && <>Trener: „{l.trainerComment}”.</>}
+                      </p>
+                    )}
                   </div>
-                  <ul className="studio-sets">
-                    {[...byItem.entries()].map(([itemId, sets]) => {
-                      const it = itemOf(l.programId, itemId);
-                      return (
-                        <li key={itemId}>
-                          <span>
-                            {it ? <b>{itemLabel(it)} </b> : null}
-                            {exName(sets[0].exerciseId)}
-                          </span>
-                          <span className="num">{sets.sort((a, b) => a.n - b.n).map((s) => `${fmtKg(s.kg)}×${s.reps}`).join("  ")}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {(l.clientNote || l.trainerComment) && (
-                    <p className="muted small">
-                      {l.clientNote && <>Klient: „{l.clientNote}”. </>}
-                      {l.trainerComment && <>Trener: „{l.trainerComment}”.</>}
-                    </p>
-                  )}
-                </li>
+                </details>
               );
             })}
-          </ul>
+          </div>
         ) : (
           <p className="muted small">Brak treningów.</p>
         )}
       </section>
 
       <section className="card">
-        <h2>Sesje</h2>
-        {upcoming.length + past.length ? (
+        <h2>Historia sesji</h2>
+        {past.length ? (
           <ul className="rows">
-            {[...upcoming, ...past].map((s) => (
+            {past.map((s) => (
               <li key={s.id} className="row-link static">
                 <span>
                   <b>{fmtSessionDate(s.start)}</b> <span className="muted small">· {kindLabel(s.kind)}</span>
@@ -117,6 +148,20 @@ export function StudioClient({ id }: { id: string }) {
         ) : (
           <p className="muted small">Brak sesji.</p>
         )}
+      </section>
+
+      {/* dane klienta: ważne głównie na początku współpracy */}
+      <section className="card">
+        <h2>Dane klienta</h2>
+        <dl className="kv">
+          <dt>Cel</dt>
+          <dd>{c.goal || <span className="muted">–</span>}</dd>
+          <dt>Kontuzje</dt>
+          <dd>{c.injuries || <span className="muted">brak</span>}</dd>
+          {c.notes && (<><dt>Notatki trenera</dt><dd>{c.notes}</dd></>)}
+          <dt>Aplikacja</dt>
+          <dd>{c.appLinked ? "połączona" : "jeszcze nie zalogowany"}</dd>
+        </dl>
       </section>
     </div>
   );

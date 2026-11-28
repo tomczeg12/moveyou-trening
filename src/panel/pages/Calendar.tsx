@@ -80,10 +80,12 @@ export function Calendar() {
   const who = (x: Session) => sessionWho(named, x);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
+  // własne sesje; sesje innych trenerów (administrator ma je też w magazynie) idą osobno z kolorem trenera –
+  // bez tego pokazywały się dwa razy i każda zajmowała pół szerokości dnia
   const inWeek = showOwn
     ? s.sessions.filter((x) => {
         const ms = toMs(x.start);
-        return ms >= week && ms < addDays(week, 7);
+        return org.mine(x) && ms >= week && ms < addDays(week, 7);
       })
     : [];
   // wydarzenia z kalendarza Google trenera w tym tygodniu (całodniowe osobno, nad siatką godzin)

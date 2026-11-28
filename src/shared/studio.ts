@@ -174,3 +174,19 @@ export async function adminCreateClients(trainerId: string, list: Client[]): Pro
   });
   if (error) throw new Error(error.message);
 }
+
+/** Dane do listy klientów studia (administrator): plany i treningi bez szczegółów, pakiety, sesje. */
+export interface StudioStats {
+  programs: Program[];
+  logs: WorkoutLog[];
+  packages: (Package & { trainerId: string })[];
+  sessions: (Session & { trainerId: string })[];
+  noShowCounts: Record<string, boolean>;
+}
+export async function loadStudioStats(): Promise<StudioStats | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("studio_client_stats");
+  if (error) throw new Error(error.message);
+  return data as StudioStats;
+}

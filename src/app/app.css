@@ -546,3 +546,8 @@ html[data-layout="wide"] .live-offer:not(.done){bottom:20px}
 .date-pick { flex: none; width: 42px; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); border-left: 0; color: var(--muted, #8d8d92); cursor: pointer; padding: 0; }
 .date-pick:hover, .date-pick:focus-visible { color: var(--accent); }
 .date-native { position: absolute; right: 0; bottom: 0; width: 42px; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+/* zakres wykresu postępu */
+.range{display:flex;gap:0;box-shadow:inset 0 0 0 1px var(--line);width:max-content;max-width:100%}
+.range button{padding:7px 11px;font-size:12px;color:var(--mist);white-space:nowrap}
+.range button+button{box-shadow:inset 1px 0 0 var(--line)}
+.range button[aria-pressed="true"]{background:var(--fg);color:var(--accent-ink);font-weight:600;box-shadow:none}

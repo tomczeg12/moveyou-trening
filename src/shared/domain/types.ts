@@ -123,6 +123,9 @@ export type SessionStatus = "requested" | "confirmed" | "done" | "cancelled" | "
 
 export interface Session {
   id: Id;
+  /** Trener, do którego kalendarza należy sesja (z wiersza w bazie; nie zapisuje się w danych). Administrator ma
+   *  w magazynie także sesje innych trenerów – ich „własne” widoki muszą je pomijać. */
+  ownerId?: string;
   clientId: Id | null;
   /** Początek w czasie lokalnym studia, "YYYY-MM-DDTHH:mm". */
   start: string;

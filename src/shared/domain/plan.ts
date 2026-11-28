@@ -256,3 +256,21 @@ export function suggestSet(item: PlanItem, clientLogs: WorkoutLog[], n: number):
   const prev = ls.find((s) => s.n === n) ?? ls.at(-1);
   return prev ? { kg: prev.kg, reps: prev.reps, fromTrainer: false } : { kg: 0, reps: low, fromTrainer: false };
 }
+
+/** Zakres dat na wykresie postępu. */
+export type ChartRange = "1m" | "6m" | "1y" | "all";
+export const CHART_RANGES: { v: ChartRange; label: string }[] = [
+  { v: "1m", label: "Miesiąc" },
+  { v: "6m", label: "6 miesięcy" },
+  { v: "1y", label: "Rok" },
+  { v: "all", label: "Od początku" },
+];
+/** Początek zakresu (ms): miesiąc / pół roku / rok wstecz od dziś (kalendarzowo); „od początku” = 0. */
+export function rangeStart(r: ChartRange, now = Date.now()): number {
+  if (r === "all") return 0;
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setMonth(d.getMonth() - (r === "1m" ? 1 : r === "6m" ? 6 : 12));
+  return d.getTime();
+}
+export const inRange = <T extends { at: number }>(pts: T[], r: ChartRange, now = Date.now()) => pts.filter((p) => p.at >= rangeStart(r, now));
