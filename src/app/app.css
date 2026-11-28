@@ -551,3 +551,5 @@ html[data-layout="wide"] .live-offer:not(.done){bottom:20px}
 .range button{padding:7px 11px;font-size:12px;color:var(--mist);white-space:nowrap}
 .range button+button{box-shadow:inset 1px 0 0 var(--line)}
 .range button[aria-pressed="true"]{background:var(--fg);color:var(--accent-ink);font-weight:600;box-shadow:none}
+/* logowanie przez Apple: czarno-biały przycisk zgodnie z wytycznymi Apple */
+.btn.apple{display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#000;box-shadow:none}

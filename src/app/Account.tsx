@@ -8,6 +8,7 @@ import { IntakeSheet } from "./Intake";
 import { PushRow } from "./Push";
 import { CalendarSheet } from "./CalendarLink";
 import { InvoiceSheet } from "./InvoiceForm";
+import { PasswordSheet } from "./PasswordSheet";
 import { payOptions } from "../shared/domain/payment";
 import { useApp } from "./AthleteApp";
 
@@ -38,6 +39,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
   const [intake, setIntake] = useState(false);
   const [calendar, setCalendar] = useState(false);
   const [invoice, setInvoice] = useState(false);
+  const [password, setPasswordOpen] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [del, setDel] = useState<"no" | "ask" | "busy">("no");
   const [delErr, setDelErr] = useState("");
@@ -54,6 +56,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
   if (intake) return <IntakeSheet onClose={() => (setIntake(false), onClose())} />;
   if (calendar) return <CalendarSheet onClose={() => (setCalendar(false), onClose())} />;
   if (invoice) return <InvoiceSheet onClose={() => (setInvoice(false), onClose())} />;
+  if (password) return <PasswordSheet onClose={() => (setPasswordOpen(false), onClose())} />;
   return (
     <div className="sheet-ov" role="dialog" aria-modal="true" aria-label="Konto" onClick={onClose}>
       <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
@@ -131,6 +134,11 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
           {!demo && (
             <button className="acc-row" onClick={() => setCalendar(true)}>
               Treningi w moim kalendarzu (Google, iPhone) <span aria-hidden>→</span>
+            </button>
+          )}
+          {app.onSignOut && !demo && (
+            <button id="acc-password" className="acc-row" onClick={() => setPasswordOpen(true)}>
+              Hasło do logowania <span aria-hidden>→</span>
             </button>
           )}
           {payOptions(app.data.availability).includes("invoice") && (

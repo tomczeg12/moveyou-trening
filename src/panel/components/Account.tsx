@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { myTrainerName } from "../../shared/auth";
 import { openFeedback } from "./Feedback";
+import { openPassword } from "./Password";
 import { disablePush, enablePush, pushState, type PushState } from "../../shared/push";
 
 const initials = (name: string) => {
@@ -58,6 +59,11 @@ function Items({ onSignOut, close }: { onSignOut?: () => void; close: () => void
   return (
     <>
       <PushItem />
+      {onSignOut && (
+        <button role="menuitem" onClick={() => (close(), openPassword())}>
+          Hasło do logowania
+        </button>
+      )}
       <button role="menuitem" onClick={() => (close(), openFeedback())}>
         Zgłoś problem / pomysł
       </button>

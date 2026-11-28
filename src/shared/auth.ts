@@ -25,6 +25,26 @@ export async function signInWithGoogle(redirectTo: string = back()): Promise<voi
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Logowanie przez Apple (Supabase OAuth „apple”). Przycisk pojawia się dopiero po konfiguracji w Apple Developer
+ * i Supabase (README → „Logowanie przez Apple”) i ustawieniu VITE_APPLE_LOGIN=1 – bez tego Supabase zwróciłby błąd.
+ */
+export const appleAvailable = () => import.meta.env.VITE_APPLE_LOGIN === "1";
+export async function signInWithApple(redirectTo: string = back()): Promise<void> {
+  const sb = supabase();
+  if (!sb) throw new Error("Brak konfiguracji Supabase");
+  if (native()) {
+    // jak przy Google: logowanie w karcie przeglądarki, Supabase wraca do aplikacji (nativeShell.ts)
+    const { data, error } = await sb.auth.signInWithOAuth({ provider: "apple", options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true } });
+    if (error || !data.url) throw new Error(error?.message ?? "Nie udało się otworzyć logowania Apple");
+    const { Browser } = await import("@capacitor/browser");
+    await Browser.open({ url: data.url, presentationStyle: "popover" });
+    return;
+  }
+  const { error } = await sb.auth.signInWithOAuth({ provider: "apple", options: { redirectTo } });
+  if (error) throw new Error(error.message);
+}
+
 /** Wysyła 6-cyfrowy kod (i link) na e-mail. Konto powstaje przy pierwszym logowaniu. */
 export async function sendEmailCode(email: string, redirectTo: string = back()): Promise<void> {
   const sb = supabase();
@@ -41,6 +61,49 @@ export async function verifyEmailCode(email: string, code: string): Promise<void
   if (error) throw new Error(error.message.includes("expired") || error.message.includes("invalid") ? "Kod jest nieprawidłowy albo wygasł. Wyślij nowy." : error.message);
 }
 
+/** Minimalna długość hasła (Supabase wymaga co najmniej 6 znaków; prosimy o 8). */
+export const MIN_PASSWORD = 8;
+
+/** Logowanie adresem e-mail i hasłem (hasło ustawia się w koncie po pierwszym logowaniu kodem). */
+export async function signInWithPassword(email: string, password: string): Promise<void> {
+  const sb = supabase();
+  if (!sb) throw new Error("Brak konfiguracji Supabase");
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error)
+    throw new Error(
+      /invalid login credentials/i.test(error.message)
+        ? "Nieprawidłowy e-mail albo hasło. Nie masz jeszcze hasła albo go nie pamiętasz? Zaloguj się kodem z e-maila i ustaw hasło w koncie."
+        : /email not confirmed/i.test(error.message)
+          ? "Adres e-mail nie jest jeszcze potwierdzony – zaloguj się kodem z e-maila."
+          : error.message,
+    );
+}
+
+/** Ustawia (albo zmienia) hasło zalogowanego konta. */
+export async function setPassword(password: string): Promise<void> {
+  const sb = supabase();
+  if (!sb) throw new Error("Brak konfiguracji Supabase");
+  if (password.length < MIN_PASSWORD) throw new Error(`Hasło musi mieć co najmniej ${MIN_PASSWORD} znaków.`);
+  // has_password: tylko do opisu w menu konta („Zmień hasło” zamiast „Ustaw hasło”)
+  const { error } = await sb.auth.updateUser({ password, data: { has_password: true } });
+  if (error)
+    throw new Error(
+      /same.*password|different from the old/i.test(error.message)
+        ? "To hasło już jest ustawione."
+        : /weak|at least/i.test(error.message)
+          ? "Hasło jest za słabe – użyj co najmniej 8 znaków, w tym liter i cyfr."
+          : /reauthenticat|recent/i.test(error.message)
+            ? "Ze względów bezpieczeństwa zaloguj się ponownie kodem z e-maila i ustaw hasło od razu po zalogowaniu."
+            : error.message,
+    );
+}
+
+/** Czy zalogowane konto (e-mail) ma już ustawione hasło – Supabase tego nie zdradza, więc pamiętamy to w metadanych. */
+export async function hasPassword(): Promise<boolean> {
+  const sb = supabase();
+  const u = (await sb?.auth.getUser())?.data.user;
+  return !!(u?.user_metadata as { has_password?: boolean } | undefined)?.has_password;
+}
 /** Czy zalogowane konto jest na liście trenerów (migracja 0006). */
 export async function isTrainer(): Promise<boolean> {
   const sb = supabase();

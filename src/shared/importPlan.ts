@@ -1,4 +1,4 @@
-import { uid } from "./domain/plan";
+import { trainingMode, uid } from "./domain/plan";
 import type { Exercise, Id, PlanItem, Program, Variant } from "./domain/types";
 
 /** Komórka arkusza: tekst i ewentualny link. */
@@ -182,9 +182,11 @@ export function parsePlanSheet(sheet: Sheet): ParsedPlan {
       return;
     }
 
-    // wiersz z samym numerem lub nazwą treningu („1”, „Trening 2”, „Dzień A”) zaczyna nowy blok
-    if (nonLink.length === 1 && nonLink[0].length <= 40) {
-      const t = nonLink[0];
+    // wiersz z samym numerem lub nazwą treningu („1”, „Trening 2”, „Dzień A”) zaczyna nowy blok;
+    // rodzaj treningu w drugiej kolumnie („Trening 2” | „z trenerem”) trafia do nazwy
+    const modeCell = nonLink.length === 2 && /^(z\s+trenerem|samodzielnie)$/i.test(nonLink[1]) ? nonLink[1].toLowerCase().replace(/\s+/g, " ") : null;
+    if ((nonLink.length === 1 || modeCell) && nonLink[0].length <= 40) {
+      const t = modeCell ? `${nonLink[0]} · ${modeCell}` : nonLink[0];
       if (!title && !header && !/^\d+$/.test(t)) {
         title = cap(t);
         return;
@@ -320,6 +322,7 @@ export function buildProgram(
       id: uid(),
       name: t.name,
       note: "",
+      ...(trainingMode(t) ? { mode: trainingMode(t) } : {}),
       items: rows
         .filter((r) => r.training === ti)
         .map(

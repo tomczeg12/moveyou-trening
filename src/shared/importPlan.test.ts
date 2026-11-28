@@ -83,3 +83,23 @@ describe("import planu z Excela", () => {
     expect(program.weeks).toBe(12);
   });
 });
+
+describe("rodzaj treningu (z trenerem / samodzielnie)", () => {
+  it("czyta rodzaj z nazwy albo z kolumny obok nazwy treningu", async () => {
+    const { trainingMode } = await import("./domain/plan");
+    const plan = parsePlanSheet({
+      name: "P",
+      rows: [r("ANIA"), head, r("Dzień A", "z trenerem"), r("A1. Leg press", "3", "8-12", "90s"), r("Dzień B (samodzielnie)"), r("A1. RDL", "3", "8-12", "90s")],
+    });
+    expect(plan.trainings.map((t) => t.name)).toEqual(["Dzień A · z trenerem", "Dzień B (samodzielnie)"]);
+    expect(plan.trainings.map((t) => trainingMode(t))).toEqual(["trainer", "self"]);
+  });
+  it("zmiana rodzaju podmienia dopisek w nazwie", async () => {
+    const { nameWithMode, trainingMode } = await import("./domain/plan");
+    expect(nameWithMode("Trening 1 · samodzielnie", "trainer")).toBe("Trening 1 · z trenerem");
+    expect(nameWithMode("Trening 2", "self")).toBe("Trening 2 · samodzielnie");
+    expect(nameWithMode("Trening 2 - z trenerem", undefined)).toBe("Trening 2");
+    expect(trainingMode({ name: "Trening 3" })).toBeUndefined();
+    expect(trainingMode({ name: "Trening 3", mode: "self" })).toBe("self");
+  });
+});

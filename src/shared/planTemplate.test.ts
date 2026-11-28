@@ -13,8 +13,8 @@ describe("szablon Excela do importu planu", () => {
     expect(plan.title).toBe("Imię klienta");
     expect(plan.weeks).toBe(TEMPLATE_WEEKS);
     expect(plan.trainings.map((t) => [t.name, t.items.length])).toEqual([
-      ["Trening 1", 6],
-      ["Trening 2", 6],
+      ["Trening 1 · samodzielnie", 6],
+      ["Trening 2 · z trenerem", 6],
     ]);
     const leg = plan.trainings[0].items.find((i) => i.name === "Leg press")!;
     expect(leg).toMatchObject({ sets: 3, reps: "8-12", restSec: 90, rir: "2-3", targetKg: 100 });
@@ -29,6 +29,6 @@ describe("szablon Excela do importu planu", () => {
     expect(rows.filter((r) => !r.exerciseId).map((r) => r.item.name)).toEqual([]);
     const { program, newExercises } = buildProgram(plan, rows, seedExercises, { name: "Test", weeks: plan.weeks });
     expect(newExercises).toEqual([]);
-    expect(program.trainings.length).toBe(2);
+    expect(program.trainings.map((t) => t.mode)).toEqual(["self", "trainer"]);
   });
 });

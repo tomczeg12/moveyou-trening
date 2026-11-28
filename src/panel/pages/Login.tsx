@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { googleAvailable, saveRole, sendEmailCode, signInWithGoogle, verifyEmailCode } from "../../shared/auth";
+import { appleAvailable, googleAvailable, MIN_PASSWORD, saveRole, sendEmailCode, setPassword, signInWithApple, signInWithGoogle, signInWithPassword, verifyEmailCode } from "../../shared/auth";
 import { DemoLogins } from "../../shared/staging";
 
-/** Logowanie trenera: Google albo kod z e-maila. Wybór „Podopieczny” przenosi do aplikacji. */
+/** Logowanie trenera: Google, e-mail i hasło albo kod z e-maila. Wybór „Podopieczny” przenosi do aplikacji. */
 export function Login() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [pw, setPw] = useState("");
+  const [newPw, setNewPw] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +47,11 @@ export function Login() {
         <button className="btn block google" hidden={!googleAvailable()} disabled={busy} onClick={() => (saveRole("trainer"), run(() => signInWithGoogle()))}>
           Zaloguj przez Google
         </button>
+        {appleAvailable() && (
+          <button className="btn ghost block apple" disabled={busy} onClick={() => (saveRole("trainer"), run(() => signInWithApple()))}>
+            Zaloguj przez Apple
+          </button>
+        )}
         <div className="or">
           <span>albo przez e-mail</span>
         </div>
@@ -54,6 +61,7 @@ export function Login() {
             onSubmit={(e) => {
               e.preventDefault();
               void run(async () => {
+                if (pw) return signInWithPassword(email, pw);
                 await sendEmailCode(email);
                 setStep("code");
               });
@@ -63,18 +71,44 @@ export function Login() {
               <span className="field-label">E-mail trenera</span>
               <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
-            <button className="btn ghost block" disabled={busy}>
-              {busy ? "Wysyłam…" : "Wyślij link logowania"}
+            <label className="field">
+              <span className="field-label">Hasło (jeśli już masz)</span>
+              <input id="login-password" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            </label>
+            <button className={`btn ${pw ? "" : "ghost"} block`} disabled={busy}>
+              {busy ? (pw ? "Loguję…" : "Wysyłam…") : pw ? "Zaloguj" : "Wyślij kod na e-mail"}
             </button>
+            {pw ? (
+              <button type="button" className="link" disabled={busy} onClick={() => void run(async () => (await sendEmailCode(email), setPw(""), setStep("code")))}>
+                Nie pamiętam hasła – wyślij kod na e-mail
+              </button>
+            ) : (
+              <p className="muted small">Pierwszy raz? Zostaw hasło puste – wyślemy kod na e-mail, a przy logowaniu ustawisz hasło na następne razy.</p>
+            )}
           </form>
         ) : (
-          <form className="form" onSubmit={(e) => (e.preventDefault(), void run(() => verifyEmailCode(email, code)))}>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await verifyEmailCode(email, code);
+                // hasło na następne logowania (opcjonalne); błąd hasła nie blokuje logowania
+                if (newPw) await setPassword(newPw).catch(() => undefined);
+              });
+            }}
+          >
             <p className="muted small">
-              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym urządzeniu. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
+              Wysłaliśmy e-mail na <b>{email}</b>. Wpisz 6-cyfrowy kod z wiadomości albo kliknij w niej link logowania na tym urządzeniu.
             </p>
             <label className="field">
               <span className="field-label">Kod z e-maila</span>
               <input id="login-code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">Ustaw hasło (opcjonalnie)</span>
+              <input id="login-new-password" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} placeholder={`min. ${MIN_PASSWORD} znaków`} value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+              <span className="field-hint muted small">Z hasłem następnym razem zalogujesz się od razu. Możesz je też ustawić później w menu konta.</span>
             </label>
             <button className="btn block" disabled={busy}>
               {busy ? "Sprawdzam…" : "Zaloguj"}

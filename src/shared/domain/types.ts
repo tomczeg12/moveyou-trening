@@ -40,11 +40,16 @@ export interface PlanItem {
   targetKg?: number | null;
 }
 
+/** Rodzaj treningu: z trenerem (sesja w studiu) albo samodzielnie (klient sam, w aplikacji). */
+export type TrainingMode = "trainer" | "self";
+
 export interface Training {
   id: Id;
   name: string;
   note: string;
   items: PlanItem[];
+  /** Rodzaj treningu; brak = nieokreślony (starsze plany: odczytywany z nazwy, np. „Trening 2 · z trenerem”). */
+  mode?: TrainingMode;
 }
 
 export interface Program {

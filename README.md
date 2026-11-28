@@ -252,6 +252,26 @@ Osobna kopia MOVEYOU do testów i prezentacji: **https://staging.trening.moveyou
 - **Odwołanie sesji w parze** (migracja 0025): „Tylko ja nie przyjdę” (sesja zostaje dla drugiej osoby) albo „Odwołaj dla
   obojga” (sesja odwołana; trener dostaje imię osoby, która odwołała, a druga osoba powiadomienie).
 
+## Logowanie: hasło i Apple
+
+- **E-mail i hasło:** pierwsze logowanie kodem z e-maila (przy wpisywaniu kodu można od razu ustawić hasło), później
+  e-mail + hasło bez czekania na wiadomość. Hasło ustawia się i zmienia też w menu konta („Hasło do logowania”, aplikacja
+  i panel). „Nie pamiętam hasła” = kod z e-maila, po zalogowaniu nowe hasło. Wymaga tylko domyślnego dostawcy Email
+  w Supabase (Authentication → Sign In / Providers → Email: włączony); hasło min. 8 znaków.
+- **Apple** (przycisk pojawia się po ustawieniu `VITE_APPLE_LOGIN=1` w `.env.production`):
+  1. Apple Developer Program (99 USD/rok) → Certificates, Identifiers & Profiles.
+  2. Identifiers → App ID z włączonym „Sign in with Apple”; potem Services ID (np. `pl.moveyou.trening.web`)
+     z „Sign in with Apple” → Configure: domena `trening.moveyou.pl` (i `staging.trening.moveyou.pl`), Return URL
+     `https://ivxydmpklovbxsbnfqjc.supabase.co/auth/v1/callback`.
+  3. Keys → nowy klucz z „Sign in with Apple” → pobierz plik `.p8` (raz!), zapisz Key ID i Team ID.
+  4. Supabase → Authentication → Sign In / Providers → Apple: włącz, Client IDs = Services ID, Secret Key = JWT
+     wygenerowany z `.p8` (Supabase ma do tego narzędzie w tym oknie). **Sekret wygasa po 6 miesiącach** – trzeba go
+     odnowić, inaczej logowanie Apple przestanie działać.
+  5. W repozytorium `.env.production`: `VITE_APPLE_LOGIN=1` (wdrożenie zrobi resztę).
+  - Apple pozwala ukryć adres („Ukryj mój e-mail”) – wtedy konto ma adres `…@privaterelay.appleid.com`, którego trener
+    nie zna, i klient nie zobaczy swojego planu. Klient powinien wybrać „Udostępnij mój e-mail” albo logować się adresem
+    podanym trenerowi.
+
 ## Następne kroki
 
 1. Własny serwer poczty (Resend) i polskie szablony maili – bez niego Supabase wysyła najwyżej 2 maile logowania na godzinę.

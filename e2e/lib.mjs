@@ -58,7 +58,7 @@ export async function person(name, { phone = false } = {}) {
 export async function loginPanel(p, email) {
   await p.page.goto(`${WEB}/panel/`);
   await p.page.fill("#login-email", email);
-  await p.page.click("text=Wyślij link logowania");
+  await p.page.click("button:has-text('Wyślij kod na e-mail')");
   await p.page.fill("#login-code", "123456");
   await p.page.click("form button:has-text('Zaloguj')");
   await p.page.waitForTimeout(1200);

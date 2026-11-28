@@ -1,4 +1,4 @@
-import type { Client, Exercise, Id, PlanItem, Program, Training, Variant, WorkoutLog } from "./types";
+import type { Client, Exercise, Id, PlanItem, Program, Training, Variant, WorkoutLog, TrainingMode } from "./types";
 
 export const DAY = 864e5;
 
@@ -274,3 +274,19 @@ export function rangeStart(r: ChartRange, now = Date.now()): number {
   return d.getTime();
 }
 export const inRange = <T extends { at: number }>(pts: T[], r: ChartRange, now = Date.now()) => pts.filter((p) => p.at >= rangeStart(r, now));
+
+// ---------- rodzaj treningu: z trenerem / samodzielnie ----------
+const MODE_SUFFIX = /\s*(?:[·\-–—,:(]\s*)?(z\s+trenerem|samodzielnie)\s*\)?\s*$/i;
+export const MODE_LABEL: Record<TrainingMode, string> = { trainer: "z trenerem", self: "samodzielnie" };
+/** Rodzaj treningu: zapisany w planie albo odczytany z nazwy („Trening 2 · z trenerem”, „Dzień A (samodzielnie)”). */
+export function trainingMode(t: Pick<Training, "name" | "mode">): TrainingMode | undefined {
+  if (t.mode) return t.mode;
+  const m = MODE_SUFFIX.exec(t.name);
+  if (!m) return undefined;
+  return /trener/i.test(m[1]) ? "trainer" : "self";
+}
+/** Nazwa z dopiskiem rodzaju („Trening 1 · samodzielnie”); bez rodzaju – sama nazwa. */
+export function nameWithMode(name: string, mode: TrainingMode | undefined): string {
+  const base = name.replace(MODE_SUFFIX, "").trim() || name.trim();
+  return mode ? `${base} · ${MODE_LABEL[mode]}` : base;
+}

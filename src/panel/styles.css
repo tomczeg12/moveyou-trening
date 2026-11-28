@@ -194,6 +194,7 @@ a.row-link:hover b { color: var(--accent); }
 .training-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .training-name { flex: 1 1 260px; font-family: var(--display); font-weight: 700; font-size: 24px; text-transform: uppercase; background: none; border: 0; border-bottom: 1px solid transparent; padding: 2px 0; }
 .training-name:focus { border-bottom-color: var(--accent); }
+.training-mode { width: auto; flex: 0 0 auto; }
 .grid-edit { min-width: 1000px; table-layout: fixed; }
 .grid-edit td { padding: 4px 4px; vertical-align: middle; }
 .grid-edit th { padding: 8px 4px; }

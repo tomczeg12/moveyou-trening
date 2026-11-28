@@ -137,6 +137,9 @@ function googleIcs() {
     "END:VCALENDAR"].join("\r\n");
 }
 
+/** Hasła ustawione przez użytkowników w trakcie testu (jak w Supabase Auth: updateUser({ password })). */
+const passwords = new Map();
+
 http
   .createServer(async (req, res) => {
     if (req.method === "OPTIONS") return send(res, 204);
@@ -157,11 +160,24 @@ http
       if (url.pathname === "/auth/v1/token") {
         const b = await body(req);
         // konta demo środowiska testowego (scripts/staging-demo.ts): logowanie hasłem
+        // konta z hasłem ustawionym w aplikacji (PUT /auth/v1/user)
         if (url.searchParams.get("grant_type") === "password")
-          return b.password === "moveyou-demo" && /@demo\.moveyou\.pl$/.test(b.email) ? send(res, 200, await session(b.email)) : send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials" });
+          return (b.password === "moveyou-demo" && /@demo\.moveyou\.pl$/.test(b.email)) || (passwords.get(String(b.email).toLowerCase()) ?? null) === b.password
+            ? send(res, 200, await session(b.email))
+            : send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials" });
         return send(res, 200, await session(String(b.refresh_token).replace(/^rt-/, "")));
       }
-      if (url.pathname === "/auth/v1/user") return authed ? send(res, 200, (await session(authed.email)).user) : send(res, 401, { msg: "no" });
+      if (url.pathname === "/auth/v1/user") {
+        if (!authed) return send(res, 401, { msg: "no" });
+        if (req.method === "PUT") {
+          const b = await body(req);
+          if (b.password) {
+            if (String(b.password).length < 6) return send(res, 422, { code: 422, error_code: "weak_password", msg: "Password should be at least 6 characters." });
+            passwords.set(String(authed.email).toLowerCase(), b.password);
+          }
+        }
+        return send(res, 200, (await session(authed.email)).user);
+      }
       if (url.pathname === "/auth/v1/logout") return send(res, 204);
       if (url.pathname.startsWith("/auth/")) return send(res, 404, { msg: `brak ${url.pathname}` });
 

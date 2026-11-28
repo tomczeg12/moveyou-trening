@@ -4,7 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { createCloudAthlete, createDemoAthlete } from "../shared/athlete";
 import { supabase } from "../shared/supabase";
 import { AthleteApp } from "./AthleteApp";
-import { googleAvailable, saveRole, savedRole, sendEmailCode, signInWithGoogle, verifyEmailCode, type LoginRole } from "../shared/auth";
+import { appleAvailable, googleAvailable, MIN_PASSWORD, saveRole, savedRole, sendEmailCode, setPassword, signInWithApple, signInWithGoogle, signInWithPassword, verifyEmailCode, type LoginRole } from "../shared/auth";
 import { DemoLogins, showStagingFlag } from "../shared/staging";
 import { isNativeApp, startNativeShell } from "../shared/nativeShell";
 import { InstallGuide } from "./Install";
@@ -63,6 +63,8 @@ function Login() {
   const [role, setRole] = useState<LoginRole>(invited ? "client" : (savedRole() ?? "client"));
   const [email, setEmail] = useState(invited);
   const [code, setCode] = useState("");
+  const [pw, setPw] = useState("");
+  const [newPw, setNewPw] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -112,14 +114,22 @@ function Login() {
           <p className="muted">Zaloguj się kontem Google albo adresem e-mail podanym trenerowi.</p>
         )}
         {googleAvailable() && (
-          <>
-            <button className="btn primary block" disabled={busy} onClick={() => run(() => signInWithGoogle(target()))}>
-              Zaloguj przez Google
-            </button>
-            <div className="or">
-              <span>albo przez e-mail</span>
-            </div>
-          </>
+          <button className="btn primary block" disabled={busy} onClick={() => run(() => signInWithGoogle(target()))}>
+            Zaloguj przez Google
+          </button>
+        )}
+        {appleAvailable() && (
+          <button className="btn block apple" disabled={busy} onClick={() => run(() => signInWithApple(target()))}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor">
+              <path d="M16.37 12.6c.02 2.4 2.1 3.2 2.13 3.21-.02.06-.33 1.14-1.1 2.26-.66.97-1.35 1.94-2.43 1.96-1.07.02-1.41-.63-2.63-.63s-1.6.61-2.61.65c-1.04.04-1.84-1.05-2.5-2.02-1.37-1.97-2.41-5.57-1-8 .7-1.21 1.95-1.97 3.3-1.99 1.03-.02 2 .69 2.63.69.63 0 1.81-.86 3.05-.73.52.02 1.98.21 2.92 1.58-.08.05-1.74 1.02-1.72 3.02M14.36 4.9c.56-.67.93-1.6.83-2.53-.8.03-1.77.53-2.34 1.2-.51.6-.96 1.55-.84 2.46.9.07 1.8-.45 2.35-1.13" />
+            </svg>
+            Zaloguj przez Apple
+          </button>
+        )}
+        {(googleAvailable() || appleAvailable()) && (
+          <div className="or">
+            <span>albo przez e-mail</span>
+          </div>
         )}
         {step === "email" ? (
           <form
@@ -127,15 +137,29 @@ function Login() {
             onSubmit={(e) => {
               e.preventDefault();
               void run(async () => {
+                if (pw) {
+                  // konto z hasłem: bez czekania na e-mail
+                  await signInWithPassword(email, pw);
+                  if (trainer) location.assign(panelUrl());
+                  return;
+                }
                 await sendEmailCode(email, target());
                 setStep("code");
               });
             }}
           >
             <input id="login-email" className="input" type="email" required autoComplete="email" placeholder={trainer ? "adres e-mail trenera" : "adres e-mail"} value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button className="btn ghost block" disabled={busy}>
-              {busy ? "Wysyłam…" : "Wyślij link logowania"}
+            <input id="login-password" className="input" type="password" autoComplete="current-password" placeholder="hasło (jeśli już masz)" value={pw} onChange={(e) => setPw(e.target.value)} />
+            <button className={`btn ${pw ? "primary" : "ghost"} block`} disabled={busy}>
+              {busy ? (pw ? "Loguję…" : "Wysyłam…") : pw ? "Zaloguj" : "Wyślij kod na e-mail"}
             </button>
+            {pw ? (
+              <button type="button" className="linkbtn" disabled={busy} onClick={() => void run(async () => (await sendEmailCode(email, target()), setPw(""), setStep("code")))}>
+                Nie pamiętam hasła – wyślij kod na e-mail
+              </button>
+            ) : (
+              <p className="muted small">Pierwszy raz? Zostaw hasło puste – wyślemy kod na e-mail, a przy logowaniu ustawisz hasło na następne razy.</p>
+            )}
           </form>
         ) : (
           <form
@@ -144,14 +168,27 @@ function Login() {
               e.preventDefault();
               void run(async () => {
                 await verifyEmailCode(email, code);
+                // hasło na następne logowania (opcjonalne); błąd hasła nie blokuje logowania
+                if (newPw) await setPassword(newPw).catch(() => undefined);
                 if (trainer) location.assign(panelUrl());
               });
             }}
           >
             <p className="muted small">
-              Wysłaliśmy e-mail na <b>{email}</b>. Kliknij w nim link logowania na tym {isNativeApp() ? "telefonie – otworzy się aplikacja" : "urządzeniu"}. Jeśli w mailu jest 6-cyfrowy kod, możesz wpisać go poniżej.
+              Wysłaliśmy e-mail na <b>{email}</b>. Wpisz 6-cyfrowy kod z wiadomości albo kliknij w niej link logowania na tym {isNativeApp() ? "telefonie – otworzy się aplikacja" : "urządzeniu"}.
             </p>
             <input id="login-code" className="input code" inputMode="numeric" autoComplete="one-time-code" required maxLength={8} placeholder="000000" value={code} onChange={(e) => setCode(e.target.value)} />
+            <input
+              id="login-new-password"
+              className="input"
+              type="password"
+              autoComplete="new-password"
+              minLength={MIN_PASSWORD}
+              placeholder={`ustaw hasło – opcjonalnie, min. ${MIN_PASSWORD} znaków`}
+              value={newPw}
+              onChange={(e) => setNewPw(e.target.value)}
+            />
+            <p className="muted small">Z hasłem następnym razem zalogujesz się od razu, bez czekania na e-mail. Możesz je też ustawić później w menu konta.</p>
             <button className="btn primary block" disabled={busy}>
               {busy ? "Sprawdzam…" : "Zaloguj"}
             </button>

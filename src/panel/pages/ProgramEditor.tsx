@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../data/store";
-import { assignTemplate, currentWeek, duplicateProgram, fmtRest, itemLabel, todayISO, uid, variantForWeek } from "../../shared/domain/plan";
-import type { Exercise, PlanItem, Program, Training, Variant } from "../../shared/domain/types";
+import { assignTemplate, currentWeek, duplicateProgram, fmtRest, itemLabel, todayISO, uid, variantForWeek, nameWithMode, trainingMode } from "../../shared/domain/plan";
+import type { Exercise, PlanItem, Program, Training, Variant, TrainingMode } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { ConfirmButton, Empty, ExerciseField, Field, Modal } from "../components/ui";
 import { DateInput } from "../../shared/DateInput";
@@ -153,6 +153,21 @@ export function ProgramEditor({ id }: { id: string }) {
         <section key={t.id} className="card training">
           <div className="training-head">
             <input id={`t-name-${t.id}`} className="training-name" aria-label="Nazwa treningu" value={t.name} onChange={(e) => setTraining(t.id, (x) => ({ ...x, name: e.target.value }))} />
+            {/* rodzaj treningu: klient widzi go w aplikacji (dopisek w nazwie) */}
+            <select
+              id={`t-mode-${t.id}`}
+              className="training-mode"
+              aria-label="Rodzaj treningu"
+              value={trainingMode(t) ?? ""}
+              onChange={(e) => {
+                const mode = (e.target.value || undefined) as TrainingMode | undefined;
+                setTraining(t.id, (x) => ({ ...x, mode, name: nameWithMode(x.name, mode) }));
+              }}
+            >
+              <option value="">Rodzaj: nie określono</option>
+              <option value="trainer">Z trenerem</option>
+              <option value="self">Samodzielnie</option>
+            </select>
             <span className="muted small num">
               {t.items.filter((i) => !preview || i.variant === 0 || i.variant === preview).reduce((n, i) => n + i.sets, 0)} serii
             </span>
