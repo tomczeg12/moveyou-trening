@@ -6,12 +6,13 @@ import type { Client, Id, Package, PackageOffer } from "../../shared/domain/type
 import { Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
 import { packageMembers, sesje } from "../../shared/domain/packages";
-import { namesOf } from "../names";
+import { namesOf, usePeople } from "../names";
 import { InviteActions } from "../components/Invite";
 import { parsePeople } from "../invite";
 import { go } from "../router";
 import { useOrg } from "../org";
 import { adminCreateClients } from "../../shared/studio";
+import { DateInput } from "../../shared/DateInput";
 
 const NO = "";
 const JOIN = "dolacz:";
@@ -51,6 +52,7 @@ const blank = (): Client => ({ id: uid(), name: "", email: "", phone: "", goal: 
  */
 export function AddClientModal({ onClose }: { onClose: () => void }) {
   const s = useStore();
+  const named = usePeople();
   const org = useOrg();
   // trener prowadzący: domyślnie zalogowany trener; administrator może przypisać innemu (albo jedynemu trenerowi)
   const [trainerId, setTrainerId] = useState(() => (org.trainer ? (org.me ?? "") : (org.trainers[0]?.id ?? "")));
@@ -210,7 +212,7 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
       </Field>
       {tpl ? (
         <Field label="Start planu">
-          <input id="add-start" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
+          <DateInput id="add-start" required value={start} onChange={setStart} />
         </Field>
       ) : (
         <span />
@@ -229,7 +231,7 @@ export function AddClientModal({ onClose }: { onClose: () => void }) {
             <optgroup label="Dołącz do pakietu w parze (bez zakupu)">
               {joinable.map((b) => (
                 <option key={b.pkg.id} value={JOIN + b.pkg.id}>
-                  {b.pkg.name} – razem z {namesOf(s.clients, packageMembers(b.pkg))} · zostało {Math.max(0, b.remaining)}
+                  {b.pkg.name} – razem z {namesOf(named, packageMembers(b.pkg))} · zostało {Math.max(0, b.remaining)}
                 </option>
               ))}
             </optgroup>

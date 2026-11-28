@@ -10,7 +10,7 @@ import { useOrg } from "../org";
 import { StudioSummary } from "../components/StudioSummary";
 import { whatsappUrl } from "../invite";
 import { href } from "../router";
-import { packageWho } from "../names";
+import { packageWho, nameOf, usePeople } from "../names";
 import { BalanceBar, EditButton, kindName, PackageForm, PendingOrders, usePackages } from "../components/Packages";
 import { Empty, Field, Stat } from "../components/ui";
 
@@ -47,6 +47,7 @@ export function Packages() {
 
 function TrainerPackages() {
   const s = useStore();
+  const named = usePeople();
   const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
   const studio = useStudioRules();
   const org = useOrg();
@@ -54,7 +55,7 @@ function TrainerPackages() {
   const [filter, setFilter] = useState<Filter>("active");
   const [selling, setSelling] = useState(false);
   const [editing, setEditing] = useState<Package | null>(null);
-  const name = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
+  const name = (id: string) => nameOf(named, id);
   const all = [...usage.balances.values()].sort((a, b) => b.pkg.purchasedAt.localeCompare(a.pkg.purchasedAt));
   const active = all.filter((b) => b.pkg.status === "active" && !b.expired && b.remaining > 0);
   // kończy się, gdy klientowi zostały łącznie 2 sesje lub mniej (nie licząc kolejnego kupionego pakietu jako końca)
@@ -161,7 +162,7 @@ function TrainerPackages() {
                     )}
                   </td>
                   <td className="c-edit">
-                    <EditButton label={`Edytuj pakiet ${b.pkg.name}, ${packageWho(s.clients, b.pkg)}`} onClick={() => setEditing(b.pkg)} />
+                    <EditButton label={`Edytuj pakiet ${b.pkg.name}, ${packageWho(named, b.pkg)}`} onClick={() => setEditing(b.pkg)} />
                   </td>
                 </tr>
               ))}

@@ -1,12 +1,12 @@
-import type { Client, Session } from "../../shared/domain/types";
+import type { Session } from "../../shared/domain/types";
 import { sessionPeople } from "../../shared/domain/packages";
-import { namesOf } from "../names";
+import { namesOf, type Named } from "../names";
 
 /**
  * Osoby na sesji; kto z pary nie przyjdzie, jest przekreślony (z podpowiedzią).
  * `short`: same imiona (wąski kafelek w kalendarzu tygodnia).
  */
-export function SessionPeople({ clients, s, short = false }: { clients: Client[]; s: Pick<Session, "clientId" | "partnerIds" | "absentIds" | "start">; short?: boolean }) {
+export function SessionPeople({ clients, s, short = false }: { clients: Named[]; s: Pick<Session, "clientId" | "partnerIds" | "absentIds" | "start">; short?: boolean }) {
   if (!s.clientId) return <>Blokada</>;
   const future = new Date(s.start).getTime() > Date.now();
   const ids = sessionPeople(s);
@@ -34,4 +34,4 @@ export function SessionPeople({ clients, s, short = false }: { clients: Client[]
 }
 
 /** Osoby z pary, które nie przyjdą (pełne imiona), np. do pulpitu. */
-export const absentNames = (clients: Client[], s: Pick<Session, "absentIds">) => namesOf(clients, s.absentIds ?? []);
+export const absentNames = (clients: Named[], s: Pick<Session, "absentIds">) => namesOf(clients, s.absentIds ?? []);

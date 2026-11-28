@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canCancel, defaultAvailability, freeSlots, parseTime, toLocal, toMs, weekStart, weekday } from "./calendar";
+import { canCancel, defaultAvailability, fmtPlDate, freeSlots, parsePlDate, parseTime, toLocal, toMs, weekStart, weekday } from "./calendar";
 import type { Session } from "./types";
 
 // wtorek 24.11.2026, 10:00
@@ -59,5 +59,20 @@ describe("godzina wpisana ręcznie (24 h)", () => {
   });
   it("odrzuca błędne", () => {
     for (const inp of ["", "24", "25:00", "7:60", "abc", "7:30 PM", "12345"]) expect(parseTime(inp)).toBeNull();
+  });
+});
+
+describe("data w polskim zapisie", () => {
+  const today = new Date(2026, 10, 28);
+  it("rozumie typowe zapisy (dzień przed miesiącem)", () => {
+    for (const [inp, out] of [["28.11.2026", "2026-11-28"], ["1.2.2027", "2027-02-01"], ["28.11.26", "2026-11-28"], ["28/11/2026", "2026-11-28"], ["28-11-2026", "2026-11-28"], ["5.12", "2026-12-05"], ["28112026", "2026-11-28"], ["2026-11-28", "2026-11-28"], ["29.02.2028", "2028-02-29"]] as const)
+      expect(parsePlDate(inp, today)).toBe(out);
+  });
+  it("odrzuca nieistniejące i błędne", () => {
+    for (const inp of ["", "31.02.2026", "29.02.2027", "13.13.2026", "0.5.2026", "jutro", "11/28/2026"]) expect(parsePlDate(inp, today)).toBeNull();
+  });
+  it("wyświetla ISO po polsku", () => {
+    expect(fmtPlDate("2026-11-28")).toBe("28.11.2026");
+    expect(fmtPlDate(null)).toBe("");
   });
 });

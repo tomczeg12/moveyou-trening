@@ -793,3 +793,9 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .member-reset h3 { margin: 0; font-size: 15px; }
 .member-reset p { margin: 0; }
 .time-input { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+/* pole daty w polskim zapisie (DateInput): pole tekstowe + przycisk kalendarza obok */
+.date-field { position: relative; display: flex; width: 100%; min-width: 0; }
+.date-field .date-input { flex: 1; width: auto; font-variant-numeric: tabular-nums; }
+.date-pick { flex: none; width: 42px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); border-left: 0; color: var(--muted, #8d8d92); cursor: pointer; padding: 0; }
+.date-pick:hover, .date-pick:focus-visible { color: var(--accent); }
+.date-native { position: absolute; right: 0; bottom: 0; width: 42px; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0; }

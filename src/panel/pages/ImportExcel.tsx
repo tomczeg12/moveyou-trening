@@ -6,6 +6,7 @@ import { readXlsx } from "../../shared/xlsx";
 import { downloadPlanTemplate } from "../../shared/planTemplate";
 import { go } from "../router";
 import { Field, Modal } from "../components/ui";
+import { DateInput } from "../../shared/DateInput";
 
 interface Parsed {
   sheet: string;
@@ -219,7 +220,7 @@ export function ImportExcel({ onClose }: { onClose: () => void }) {
               </Field>
               {clientId && (
                 <Field label="Data startu">
-                  <input id="import-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+                  <DateInput id="import-start" value={start} onChange={setStart} />
                 </Field>
               )}
             </div>

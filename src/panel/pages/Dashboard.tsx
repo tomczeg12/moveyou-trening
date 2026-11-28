@@ -4,7 +4,7 @@ import { absentNames } from "../components/People";
 import { healthFlags } from "../../shared/domain/intake";
 import { useState } from "react";
 import { hasPayment } from "../../shared/domain/payment";
-import { namesOf, sessionWho } from "../names";
+import { namesOf, sessionWho, nameOf, usePeople } from "../names";
 import { sessionPeople } from "../../shared/domain/packages";
 import { openAddClient } from "./AddClient";
 import { useStore } from "../data/store";
@@ -27,10 +27,11 @@ function weekStart(now: number) {
 
 export function Dashboard() {
   const s = useStore();
+  const named = usePeople();
   const org = useOrg();
   const now = Date.now();
   const active = s.clients.filter((c) => c.status === "active");
-  const clientName = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
+  const clientName = (id: string) => nameOf(named, id);
   const trainingName = (programId: string, trainingId: string) =>
     s.programs.find((p) => p.id === programId)?.trainings.find((t) => t.id === trainingId)?.name ?? "Trening";
 
@@ -225,6 +226,7 @@ function AdminShortcuts() {
 /** Dzisiejsze sesje z przyciskiem do trybu sesji. */
 function TodaySessions() {
   const s = useStore();
+  const named = usePeople();
   const today = toLocal(Date.now()).slice(0, 10);
   const list = s.sessions.filter((x) => dateOf(x.start) === today && x.status !== "cancelled").sort((a, b) => a.start.localeCompare(b.start));
   const requests = s.sessions.filter((x) => x.status === "requested").length;
@@ -241,7 +243,7 @@ function TodaySessions() {
           {list.map((x) => (
             <li key={x.id} className="row-link static">
               <span>
-                <b className="num">{timeOf(x.start)}</b> {sessionWho(s.clients, x)} <span className="muted small">· {x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
+                <b className="num">{timeOf(x.start)}</b> {sessionWho(named, x)} <span className="muted small">· {x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}</span>
               </span>
               {x.clientId && x.status !== "done" && (
                 <a className="btn small" href={href({ page: "sesja", id: x.id })}>
@@ -262,6 +264,7 @@ function TodaySessions() {
 /** Odwołania od klientów z ostatnich 7 dni (także jednej osoby z pary), żeby trener od razu wiedział o wolnym terminie. */
 function ClientCancellations() {
   const s = useStore();
+  const named = usePeople();
   const since = Date.now() - 7 * DAY;
   const list = s.sessions
     .filter((x) => x.cancelledBy === "client" && (x.cancelledAt ?? 0) >= since)
@@ -275,7 +278,7 @@ function ClientCancellations() {
         {list.map((x) => (
           <li key={x.id} className="row-link static">
             <span>
-              <b>{sessionWho(s.clients, { clientId: x.clientId, partnerIds: x.partnerIds })}</b> <span className="muted">· {fmtSessionDate(x.start)}</span>
+              <b>{sessionWho(named, { clientId: x.clientId, partnerIds: x.partnerIds })}</b> <span className="muted">· {fmtSessionDate(x.start)}</span>
             </span>
             <span className="row-meta">{x.lateCancel ? <span className="pill warn">po terminie – płatne</span> : <span className="pill ghost">bezpłatnie</span>}</span>
           </li>
@@ -285,7 +288,7 @@ function ClientCancellations() {
           return (
             <li key={x.id} className="row-link static">
               <span>
-                <b>{absentNames(s.clients, x)} nie przyjdzie</b> <span className="muted">· sesja w parze z {namesOf(s.clients, sessionPeople(x).filter((id) => !(x.absentIds ?? []).includes(id)))} · {fmtSessionDate(x.start)}</span>
+                <b>{absentNames(named, x)} nie przyjdzie</b> <span className="muted">· sesja w parze z {namesOf(named, sessionPeople(x).filter((id) => !(x.absentIds ?? []).includes(id)))} · {fmtSessionDate(x.start)}</span>
               </span>
               <span className="row-meta">{late ? <span className="pill warn">po terminie – płatne</span> : <span className="pill ghost">bezpłatnie</span>}</span>
             </li>

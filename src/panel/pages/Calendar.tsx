@@ -25,7 +25,7 @@ import { go } from "../router";
 import { ConfirmButton, Empty, Field, Modal } from "../components/ui";
 import { usePackages } from "../components/Packages";
 import { isMember, pairPartners, sessionPeople, withPair } from "../../shared/domain/packages";
-import { namesOf, sessionWho } from "../names";
+import { namesOf, sessionWho, nameOf, usePeople } from "../names";
 import { isoWeekday, SERIES_WEEKS, seriesLabel } from "../../shared/domain/series";
 import { GoogleSyncModal, useExternalBusy } from "../components/GoogleSync";
 import { useStudioRules } from "../../shared/studioSettings";
@@ -34,12 +34,14 @@ import { loadStudio, type StudioSession } from "../../shared/studio";
 import { StudioSessionForm } from "../components/StudioSessionForm";
 import type { ExternalBusy } from "../../shared/calendarSync";
 import { TimeInput } from "../components/TimeInput";
+import { DateInput } from "../../shared/DateInput";
 
 const HOUR_PX = 44;
 const DAY_KEYS = ["1", "2", "3", "4", "5", "6", "7"] as const;
 
 export function Calendar() {
   const s = useStore();
+  const named = usePeople();
   const av = s.settings.find((x) => x.id === "availability") ?? defaultAvailability();
   const [week, setWeek] = useState(() => weekStart(Date.now()));
   const [edit, setEdit] = useState<Session | null>(null);
@@ -70,12 +72,12 @@ export function Calendar() {
   const otherWho = (x: StudioSession) => [x.clientName ?? personName(x.clientId), ...(x.partnerIds ?? []).map(personName)].join(" + ");
   const tc = (trainerId: string) => (studioView ? ({ "--tc": org.color(trainerId) } as React.CSSProperties) : {});
   // administrator widzi też prośby klientów innych trenerów (nie ma ich w magazynie danych trenera)
-  const clientName = (id: string | null) => (id ? (s.clients.find((c) => c.id === id)?.name ?? personName(id)) : "Blokada");
+  const clientName = (id: string | null) => (id ? nameOf(named, id) : "Blokada");
   const trainerOf = (id: string | null) => {
     const t = studioView && id ? org.clients.find((c) => c.id === id)?.trainerId : undefined;
     return t ? ` · trener: ${org.trainerName(t)}` : "";
   };
-  const who = (x: Session) => sessionWho(s.clients, x);
+  const who = (x: Session) => sessionWho(named, x);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const inWeek = showOwn
@@ -332,7 +334,7 @@ export function Calendar() {
                       title={`${timeOf(x.start)} ${who(x)} · ${kindLabel(x.kind)} · ${statusLabel(x.status)}`}
                     >
                       <span className="cal-ev-who">
-                        <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={s.clients} s={x} short />
+                        <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={named} s={x} short />
                       </span>
                       {x.durationMin >= 45 && <small>{x.status === "requested" ? "prośba" : x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? (x.absentIds!.length === 1 ? "1 osoba nie przyjdzie" : "nikt nie przyjdzie") : kindLabel(x.kind)}</small>}
                     </button>
@@ -376,11 +378,11 @@ export function Calendar() {
                       <li key={x.id}>
                         <button className={`row-link agenda-ev ${studioView ? "tc" : ""} st-${x.status} ${x.status !== "cancelled" && (x.absentIds?.length ?? 0) > 0 ? "partial" : ""}`} style={tc(me)} onClick={() => setEdit(x)}>
                           <span>
-                            <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={s.clients} s={x} />
+                            <b className="num">{timeOf(x.start)}</b> <SessionPeople clients={named} s={x} />
                           </span>
                           <span className="muted small">
                             {studioView ? `${org.trainerName(me)} · ` : ""}
-                            {x.status === "confirmed" && (x.absentIds?.length ?? 0) > 0 ? `${absentNames(s.clients, x)} nie przyjdzie` : x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}
+                            {x.status === "confirmed" && (x.absentIds?.length ?? 0) > 0 ? `${absentNames(named, x)} nie przyjdzie` : x.status === "confirmed" ? kindLabel(x.kind) : statusLabel(x.status)}
                           </span>
                         </button>
                       </li>
@@ -416,7 +418,7 @@ export function Calendar() {
             {activeSeries.map((r) => (
               <li key={r.id} className="row-link static">
                 <span>
-                  <b>{sessionWho(s.clients, { clientId: r.clientId, partnerIds: r.partnerIds })}</b> <span className="muted">· {seriesLabel(r)} · {r.durationMin} min</span>
+                  <b>{sessionWho(named, { clientId: r.clientId, partnerIds: r.partnerIds })}</b> <span className="muted">· {seriesLabel(r)} · {r.durationMin} min</span>
                   {r.endDate && <span className="muted small"> · do {r.endDate}</span>}
                 </span>
                 <ConfirmButton className="btn ghost danger small" label="Zakończ" confirmLabel="Zakończ stały termin" onConfirm={() => void s.endSeries(r.id).then(() => s.toast("Zakończono stały termin"))} />
@@ -478,6 +480,7 @@ export function SessionForm({
   onOtherTrainer?: (trainerId: string, draft: Session) => void;
 }) {
   const s = useStore();
+  const named = usePeople();
   const isNew = !s.sessions.some((x) => x.id === session.id);
   const today = toLocal(Date.now()).slice(0, 10);
   // nowa sesja albo prośba klienta z pakietem w parze: od razu obie osoby
@@ -589,7 +592,7 @@ export function SessionForm({
         </Field>
         <div className="grid2">
           <Field label="Data">
-            <input id="ses-date" type="date" required value={dateOf(x.start)} onChange={(e) => e.target.value && set("start", `${e.target.value}T${timeOf(x.start)}`)} />
+            <DateInput id="ses-date" required value={dateOf(x.start)} onChange={(v) => set("start", `${v}T${timeOf(x.start)}`)} />
           </Field>
           <Field label="Godzina">
             <TimeInput id="ses-time" step={15} required value={timeOf(x.start)} onChange={(v) => set("start", `${dateOf(x.start)}T${v}`)} />
@@ -639,14 +642,14 @@ export function SessionForm({
         {waiters.length > 0 && (
           <div className="notice slim">
             <span>
-              Na ten termin czeka: <b>{namesOf(s.clients, waiters.map((w) => w.clientId))}</b>. Gdy odwołasz sesję, zobaczą wolny termin w aplikacji – albo wpisz od razu jedną z tych osób.
+              Na ten termin czeka: <b>{namesOf(named, waiters.map((w) => w.clientId))}</b>. Gdy odwołasz sesję, zobaczą wolny termin w aplikacji – albo wpisz od razu jedną z tych osób.
             </span>
           </div>
         )}
         {suggestPair.length > 0 && (
           <div className="notice slim">
             <span>
-              {namesOf(s.clients, [x.clientId ?? ""])} ma pakiet w parze z: <b>{namesOf(s.clients, suggestPair)}</b>.
+              {namesOf(named, [x.clientId ?? ""])} ma pakiet w parze z: <b>{namesOf(named, suggestPair)}</b>.
             </span>
             <button type="button" className="btn small" onClick={() => setX((p) => ({ ...p, kind: "para", partnerIds: suggestPair }))}>
               Zamień na sesję w parze
@@ -659,7 +662,7 @@ export function SessionForm({
               {people.map((id) => (
                 <label key={id} className="check">
                   <input id={`ses-present-${id}`} type="checkbox" checked={!(x.absentIds ?? []).includes(id)} onChange={(e) => toggleAbsent(id, e.target.checked)} />
-                  {namesOf(s.clients, [id])}
+                  {namesOf(named, [id])}
                 </label>
               ))}
             </div>

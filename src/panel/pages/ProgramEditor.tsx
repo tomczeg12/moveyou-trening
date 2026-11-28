@@ -4,6 +4,7 @@ import { assignTemplate, currentWeek, duplicateProgram, fmtRest, itemLabel, toda
 import type { Exercise, PlanItem, Program, Training, Variant } from "../../shared/domain/types";
 import { go, href } from "../router";
 import { ConfirmButton, Empty, ExerciseField, Field, Modal } from "../components/ui";
+import { DateInput } from "../../shared/DateInput";
 
 const VARIANTS: { v: Variant; label: string }[] = [
   { v: 0, label: "Co tydzień" },
@@ -111,7 +112,7 @@ export function ProgramEditor({ id }: { id: string }) {
         </Field>
         {!isTemplate && (
           <Field label="Data startu">
-            <input id="plan-start" type="date" value={draft.startDate ?? todayISO()} onChange={(e) => set({ startDate: e.target.value })} />
+            <DateInput id="plan-start" value={draft.startDate ?? todayISO()} onChange={(v) => set({ startDate: v })} />
           </Field>
         )}
         <Field label="Opis dla klienta">
@@ -345,7 +346,7 @@ function AssignFromTemplate({ template, dirty, onClose }: { template: Program; d
             ))}
           </fieldset>
           <Field label="Data startu">
-            <input id="assign2-start" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateInput id="assign2-start" required value={start} onChange={setStart} />
           </Field>
           {dirty && <p className="muted small">Najpierw zapiszę niezapisane zmiany w szablonie.</p>}
           <div className="form-actions">

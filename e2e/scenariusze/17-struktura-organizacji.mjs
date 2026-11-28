@@ -43,6 +43,11 @@ await a.page.selectOption("#client-trainer", bOpt);
 await a.page.waitForTimeout(300);
 const onlyB = new Set((await a.page.locator("td.trainer-tag").allInnerTexts()).map((x) => x.trim()));
 if (onlyB.size !== 1 || ![...onlyB][0].startsWith("Bartek")) problem("Anna", "filtr trenera nie zawęża listy klientów");
+// administrator widzi imiona klientów innych trenerów (pakiety, kalendarz), a nie „Klient”
+await open(a, "pakiety");
+const pkgNames = (await a.page.locator("main table tbody tr td:first-child").allInnerTexts()).map((x) => x.trim());
+console.log("Anna – pakiety, klienci:", pkgNames.join(" | "));
+if (!pkgNames.length || pkgNames.some((x) => /^Klient(\n|$| \+)|\+ Klient$/.test(x))) problem("Anna", `pakiety bez imion klientów: ${pkgNames.join(" | ")}`);
 await open(a, "kalendarz");
 const chips = await a.page.locator(".trainer-filter .legend-btn").count();
 console.log("Anna – kalendarz, filtr trenerów:", chips);

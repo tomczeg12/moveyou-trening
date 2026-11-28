@@ -3,6 +3,7 @@ import { itemLabel, todayISO, parseDate } from "../shared/domain/plan";
 import type { Id, LoggedSet, PlanItem } from "../shared/domain/types";
 import { useApp, weekItems } from "./AthleteApp";
 import { fmtKg, parseNum } from "./util";
+import { DateInput } from "../shared/DateInput";
 
 interface Row {
   key: string;
@@ -101,7 +102,7 @@ export function LogEditor({ id, onClose }: { id: Id; onClose: () => void }) {
         </p>
         <label className="ed-field">
           <span>Data treningu</span>
-          <input id="ed-date" type="date" className="input" value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <DateInput id="ed-date" className="input" value={date} max={todayISO()} onChange={setDate} />
         </label>
 
         {groups.map((g, gi) => (

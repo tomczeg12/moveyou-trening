@@ -177,3 +177,33 @@ export function eventLanes<T extends { id: string; start: string; durationMin: n
   if (group.length) flush();
   return out;
 }
+
+/** Data ISO „RRRR-MM-DD” → polski zapis „DD.MM.RRRR” (pusty tekst dla pustej daty). */
+export function fmtPlDate(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
+}
+
+/**
+ * Data wpisana ręcznie → ISO „RRRR-MM-DD” albo null. Zawsze dzień przed miesiącem (polski zapis), niezależnie od
+ * języka systemu: „28.11.2026”, „28.11.26”, „28/11/2026”, „28-11-2026”, „28.11” (bieżący rok), „28112026”;
+ * przyjmuje też zapis ISO „2026-11-28”. Sprawdza, czy taki dzień istnieje (np. 31.02 → null).
+ */
+export function parsePlDate(text: string, today = new Date()): string | null {
+  const t = text.trim().replace(/\s+/g, "");
+  let d: number;
+  let m: number;
+  let y: number;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  const pl = /^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2}|\d{4}))?\.?$/.exec(t);
+  const digits = /^(\d{2})(\d{2})(\d{4})$/.exec(t);
+  if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  else if (pl) [d, m, y] = [Number(pl[1]), Number(pl[2]), pl[3] ? Number(pl[3]) : today.getFullYear()];
+  else if (digits) [d, m, y] = [Number(digits[1]), Number(digits[2]), Number(digits[3])];
+  else return null;
+  if (y < 100) y += 2000;
+  if (m < 1 || m > 12 || d < 1 || y < 1900 || y > 2200) return null;
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+  return `${y}-${pad(m)}-${pad(d)}`;
+}

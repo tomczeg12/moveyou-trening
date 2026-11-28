@@ -8,6 +8,7 @@ import { copyFromLibrary, loadLibrary, type LibraryPlan } from "../../shared/lib
 import { go, href } from "../router";
 import { ConfirmButton, Empty, Modal } from "../components/ui";
 import { ImportExcel } from "./ImportExcel";
+import { nameOf, usePeople } from "../names";
 
 export function newTemplate(): Program {
   return {
@@ -55,6 +56,7 @@ export function Programs() {
 
 function TrainerPrograms() {
   const s = useStore();
+  const named = usePeople();
   const [importing, setImporting] = useState(false);
   const [tab, setTab] = useState<Tab>("mine");
   const [library, setLibrary] = useState<LibraryPlan[] | null>(null);
@@ -87,7 +89,7 @@ function TrainerPrograms() {
   const favMine = templates.filter((p) => favs.has(p.id));
   const favLib = others.filter((l) => favs.has(l.program.id));
   const clientPlans = s.programs.filter((p) => p.kind === "client").sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""));
-  const clientName = (id: string | null) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
+  const clientName = (id: string | null) => nameOf(named, id);
 
   async function create() {
     const p = newTemplate();

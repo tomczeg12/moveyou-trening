@@ -32,6 +32,7 @@ import { ClientForm, Meter, statusLabel } from "./Clients";
 import { ApplyAll, ProgressionRow } from "../components/Progression";
 import { fmtSessionDate, kindLabel, upcoming } from "../../shared/domain/calendar";
 import { ClientPackages } from "../components/Packages";
+import { DateInput } from "../../shared/DateInput";
 
 export function ClientDetail({ id }: { id: string }) {
   const s = useStore();
@@ -366,7 +367,7 @@ function AssignModal({ client, onClose }: { client: Client; onClose: () => void 
             </select>
           </Field>
           <Field label="Data startu" hint="Od tej daty liczą się tygodnie planu i rotacja wariantów">
-            <input id="assign-start" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
+            <DateInput id="assign-start" required value={start} onChange={setStart} />
           </Field>
           <p className="muted small">Klient dostaje własną kopię szablonu. Zmiany w jego planie nie zmieniają szablonu.</p>
           <div className="form-actions">

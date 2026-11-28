@@ -6,7 +6,8 @@ import { addDaysISO, clientRemaining, confirmPurchase, daysBetweenISO, currentPa
 import { todayISO, uid } from "../../shared/domain/plan";
 import type { Client, Package, PackageKind } from "../../shared/domain/types";
 import { ConfirmButton, Field, Modal } from "./ui";
-import { namesOf } from "../names";
+import { namesOf, nameOf, usePeople } from "../names";
+import { DateInput } from "../../shared/DateInput";
 
 export const kindName = (k: PackageKind) => (k === "any" ? "dowolne sesje" : k === "1:1" ? "1:1" : k === "para" ? "w parze" : "konsultacje");
 
@@ -56,6 +57,7 @@ export function BalanceBar({ b }: { b: PackageBalance }) {
 /** Karta pakietów w widoku klienta. */
 export function ClientPackages({ client }: { client: Client }) {
   const s = useStore();
+  const named = usePeople();
   const { usage } = usePackages();
   const [form, setForm] = useState<Package | "new" | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export function ClientPackages({ client }: { client: Client }) {
                       {" "}
                       · od {b.pkg.purchasedAt}
                       {b.pkg.status === "closed" ? " · zamknięty" : ""}
-                      {packageMembers(b.pkg).length > 1 ? ` · wspólny z ${namesOf(s.clients, packageMembers(b.pkg).filter((id) => id !== client.id))}` : ""}
+                      {packageMembers(b.pkg).length > 1 ? ` · wspólny z ${namesOf(named, packageMembers(b.pkg).filter((id) => id !== client.id))}` : ""}
                     </span>
                   </span>
                   <span className="row-meta num">
@@ -282,7 +284,7 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
             <input id="pkg-price" type="number" min={0} step={10} value={p.price} onChange={(e) => set("price", Math.max(0, Number(e.target.value) || 0))} />
           </Field>
           <Field label="Data zakupu" hint="sesje od tego dnia schodzą z pakietu">
-            <input id="pkg-from" type="date" value={p.purchasedAt} onChange={(e) => e.target.value && setPurchased(e.target.value)} />
+            <DateInput id="pkg-from" value={p.purchasedAt} onChange={setPurchased} />
           </Field>
         </div>
         <div className="grid2">
@@ -299,13 +301,7 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
             />
           </Field>
           <Field label="Ważny do" hint="liczone z daty zakupu i ważności">
-            <input
-              id="pkg-until"
-              type="date"
-              min={p.purchasedAt}
-              value={p.validUntil ?? ""}
-              onChange={(e) => set("validUntil", e.target.value && e.target.value > p.purchasedAt ? e.target.value : null)}
-            />
+            <DateInput id="pkg-until" allowEmpty min={p.purchasedAt} value={p.validUntil ?? ""} onChange={(v) => set("validUntil", v && v > p.purchasedAt ? v : null)} />
           </Field>
         </div>
         <label className="check">
@@ -343,11 +339,12 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
 /** Zamówienia pakietów z aplikacji podopiecznego: trener potwierdza po zaksięgowaniu wpłaty (przelew, BLIK, na miejscu). */
 export function PendingOrders({ clientId }: { clientId?: string }) {
   const s = useStore();
+  const named = usePeople();
   const list = s.packages
     .filter((p) => p.status === "pending" && (!clientId || p.clientId === clientId))
     .sort((a, b) => (a.purchase?.requestedAt ?? a.createdAt) - (b.purchase?.requestedAt ?? b.createdAt));
   if (!list.length) return null;
-  const name = (id: string) => s.clients.find((c) => c.id === id)?.name ?? "Klient";
+  const name = (id: string) => nameOf(named, id);
   return (
     <section className="card pending-orders">
       <h2>Zamówienia z aplikacji</h2>
