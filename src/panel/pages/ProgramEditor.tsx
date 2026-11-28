@@ -116,7 +116,7 @@ export function ProgramEditor({ id }: { id: string }) {
           </Field>
         )}
         <Field label="Opis dla klienta">
-          <textarea id="plan-desc" rows={2} value={draft.description} onChange={(e) => set({ description: e.target.value })} />
+          <textarea id="plan-desc" rows={1} value={draft.description} onChange={(e) => set({ description: e.target.value })} />
         </Field>
       </div>
 

@@ -189,7 +189,15 @@ a.row-link:hover b { color: var(--accent); }
 .title-input { font-family: var(--display); font-weight: 800; font-style: italic; font-size: 40px; text-transform: uppercase; line-height: 1.05; background: none; border: 0; border-bottom: 1px solid transparent; padding: 4px 0; margin-top: 6px; }
 .title-input:hover { border-bottom-color: var(--line); }
 .title-input:focus { border-bottom-color: var(--accent); }
-.plan-settings { display: grid; grid-template-columns: 150px 170px 1fr; gap: 12px; align-items: start; }
+/* ustawienia planu: tygodnie i data startu wąskie, opis dla klienta zajmuje resztę szerokości, w jednej linii z nimi */
+.plan-settings { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.plan-settings > * { flex: 0 0 150px; min-width: 0; }
+.plan-settings > :has(#plan-start) { flex-basis: 190px; }
+.plan-settings > :has(#plan-desc) { flex: 1 1 320px; }
+/* opis: jedna linia tej samej wysokości co liczba tygodni (dłuższy tekst kończy się „…”); po kliknięciu rośnie z treścią */
+#plan-weeks, #plan-desc { height: 42px; }
+#plan-desc { display: block; line-height: 24px; resize: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#plan-desc:focus { white-space: pre-wrap; overflow-y: auto; height: auto; min-height: 42px; max-height: 200px; field-sizing: content; }
 .training { gap: 10px; }
 .training-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .training-name { flex: 1 1 260px; font-family: var(--display); font-weight: 700; font-size: 24px; text-transform: uppercase; background: none; border: 0; border-bottom: 1px solid transparent; padding: 2px 0; }
@@ -259,7 +267,8 @@ a.row-link:hover b { color: var(--accent); }
   .side nav .nav-sub a { border-left: 0; margin-left: 0; white-space: nowrap; }
   .side nav .nav-sub a[aria-current="page"] { border-bottom-color: var(--accent); background: none; }
   h1 { font-size: 38px; }
-  .plan-settings, .grid2 { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .plan-settings > * { flex: 1 1 100%; }
   .log summary { grid-template-columns: 56px 1fr; }
   .log-meta { grid-column: 1 / -1; justify-content: flex-start; }
   .log-ex { grid-template-columns: 1fr; }
