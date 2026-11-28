@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const font = (pkg, file) => pathToFileURL(join(root, "node_modules", "@fontsource", pkg, "files", file)).href;
 
 const APP = "https://trening.moveyou.pl";
-const APK = "https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk";
+const APK = "https://trening.moveyou.pl/moveyou.apk";
 
 function qrSvg(text, label) {
   const q = qrcode(0, "M");

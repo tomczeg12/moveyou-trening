@@ -1,0 +1,2 @@
+# Aplikacja na Androida: stały adres we własnej domenie, plik w Supabase Storage (bucket „aplikacja”, migracja 39).
+/moveyou.apk https://ivxydmpklovbxsbnfqjc.supabase.co/storage/v1/object/public/aplikacja/moveyou.apk 302

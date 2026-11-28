@@ -1,5 +1,5 @@
 # Budowa aplikacji MOVEYOU na Androida (APK) i publikacja pod stałym linkiem:
-# https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk
+# https://trening.moveyou.pl/moveyou.apk (Supabase Storage) oraz wydanie „android” na GitHubie
 name: Android APK
 
 on:
@@ -94,6 +94,25 @@ jobs:
             gh release create android --target "$GITHUB_SHA" --title "MOVEYOU na Androida $VERSION" --notes "$NOTES" --prerelease
           fi
           gh release upload android moveyou.apk --clobber
+
+      # kopia na własnej domenie: https://trening.moveyou.pl/moveyou.apk (Supabase Storage, bucket „aplikacja”) –
+      # pobieranie działa niezależnie od wydań na GitHubie; bez sekretu SUPABASE_SERVICE_KEY krok jest pomijany
+      - name: APK w Supabase Storage
+        if: github.ref_name == 'main'
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_KEY" ]; then
+            echo "::notice::Brak sekretu SUPABASE_SERVICE_KEY – APK tylko w wydaniu na GitHubie (README → Aplikacja na Androida)."
+            exit 0
+          fi
+          url=$(grep -E '^VITE_SUPABASE_URL=' .env.production | cut -d= -f2-)
+          curl -sS --fail-with-body -X POST "$url/storage/v1/object/aplikacja/moveyou.apk" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            -H "x-upsert: true" -H "cache-control: max-age=300" \
+            -H "content-type: application/vnd.android.package-archive" \
+            --data-binary @moveyou.apk
+          echo "APK: https://trening.moveyou.pl/moveyou.apk"
 
       - uses: actions/upload-artifact@v4
         with:

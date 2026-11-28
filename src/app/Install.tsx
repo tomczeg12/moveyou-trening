@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { isNative } from "./native";
 import { qrPath } from "../panel/invite";
 
-/** Link do najnowszej aplikacji na Androida (APK budowany na GitHubie). */
-export const APK_URL = "https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk";
+/** Link do najnowszej aplikacji na Androida: własna domena, plik w Supabase Storage (wgrywa go budowa APK na GitHubie). */
+export const APK_URL = "https://trening.moveyou.pl/moveyou.apk";
 
 const ua = () => (typeof navigator === "undefined" ? "" : navigator.userAgent);
 export const isIOS = () => /iPhone|iPad|iPod/i.test(ua()) || (/Macintosh/i.test(ua()) && typeof document !== "undefined" && "ontouchend" in document);

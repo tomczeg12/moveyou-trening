@@ -124,7 +124,9 @@ Cloudflare Workers (static assets) podpięty do tego repo. `wrangler.jsonc` uruc
 
 Ta sama aplikacja podopiecznego i panel trenera, zapakowane w natywną aplikację (`android/`). Pliki są w aplikacji, więc ekran treningu działa bez internetu; dane synchronizują się z Supabase, gdy jest zasięg.
 
-**Pobranie:** https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk – otwórz na telefonie, zezwól na instalację z tego źródła. Każdy push na `main` buduje nową wersję (`.github/workflows/android.yml`, ok. 5 min); instaluje się jako aktualizacja, bez utraty danych.
+**Pobranie:** https://trening.moveyou.pl/moveyou.apk – otwórz na telefonie, zezwól na instalację z tego źródła. Każdy push na `main` buduje nową wersję (`.github/workflows/android.yml`, ok. 5 min); instaluje się jako aktualizacja, bez utraty danych.
+
+Adres we własnej domenie przekierowuje (`static/_redirects`) do pliku w Supabase Storage (bucket `aplikacja`, migracja 39), więc pobieranie nie zależy od GitHuba. Budowa wgrywa tam APK, gdy w GitHubie jest sekret **`SUPABASE_SERVICE_KEY`** (Supabase → Project Settings → API Keys → klucz *secret*, `sb_secret_…`; tylko w sekretach GitHuba, nigdy w kodzie). Bez sekretu plik trafia tylko do wydania `android` na GitHubie (https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk).
 
 Co działa inaczej niż w przeglądarce:
 - **Logowanie:** wybór Podopieczny/Trener jak na stronie. Google otwiera się w karcie Chrome, a link z maila otwiera aplikację; powrót przez `pl.moveyou.trening://login` (PKCE – do aplikacji wraca jednorazowy kod, nie tokeny). Adres musi być na liście Supabase: Authentication → URL Configuration → Redirect URLs.
