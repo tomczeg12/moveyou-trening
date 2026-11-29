@@ -8,6 +8,7 @@ import type { Client, Package, PackageKind } from "../../shared/domain/types";
 import { ConfirmButton, Field, Modal } from "./ui";
 import { namesOf, nameOf, usePeople } from "../names";
 import { DateInput } from "../../shared/DateInput";
+import { useOrg } from "../org";
 
 export const kindName = (k: PackageKind) => (k === "any" ? "dowolne sesje" : k === "1:1" ? "1:1" : k === "para" ? "w parze" : "konsultacje");
 
@@ -152,7 +153,12 @@ export function ClientPackages({ client }: { client: Client }) {
 export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Client; pkg?: Package; usedCount: number; onClose: () => void }) {
   const s = useStore();
   const { offers } = usePackages();
-  const clients = s.clients.filter((c) => c.status !== "archived").sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const org = useOrg();
+  // administrator: klienci całego studia (pakiet zapisze się u trenera klienta – migracja 40); trener: swoi
+  const own = s.clients.filter((c) => c.status !== "archived").map((c) => ({ id: c.id, name: c.name, trainerId: org.me ?? "" }));
+  const ownIds = new Set(own.map((c) => c.id));
+  const clients = [...own, ...(org.admin ? org.clients.filter((c) => !ownIds.has(c.id)) : [])].sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const trainerOf = (id: string) => clients.find((c) => c.id === id)?.trainerId;
   const fromOffer = (o = offers[0]): Package => ({
     id: uid(),
     clientId: client?.id ?? clients[0]?.id ?? "",
@@ -199,6 +205,7 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
+                  {org.showLabels ? ` · ${org.trainerName(c.trainerId)}` : ""}
                 </option>
               ))}
             </select>
@@ -246,7 +253,8 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
             <select id="pkg-partner" value={p.partnerIds?.[0] ?? ""} onChange={(e) => set("partnerIds", e.target.value ? [e.target.value] : undefined)}>
               <option value="">— jeszcze nie wybrano</option>
               {clients
-                .filter((c) => c.id !== p.clientId)
+                // para: tylko klienci tego samego trenera (wspólne saldo jest w jego kalendarzu)
+                .filter((c) => c.id !== p.clientId && (!trainerOf(p.clientId) || c.trainerId === trainerOf(p.clientId)))
                 .map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -281,7 +289,7 @@ export function PackageForm({ client, pkg, usedCount, onClose }: { client?: Clie
         </div>
         <div className="grid2">
           <Field label="Cena (zł)">
-            <input id="pkg-price" type="number" min={0} step={10} value={p.price} onChange={(e) => set("price", Math.max(0, Number(e.target.value) || 0))} />
+            <input id="pkg-price" type="number" min={0} step={1} value={p.price} onChange={(e) => set("price", Math.max(0, Number(e.target.value) || 0))} />
           </Field>
           <Field label="Data zakupu" hint="sesje od tego dnia schodzą z pakietu">
             <DateInput id="pkg-from" value={p.purchasedAt} onChange={setPurchased} />

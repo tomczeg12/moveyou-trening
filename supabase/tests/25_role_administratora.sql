@@ -51,6 +51,16 @@ select admin_delete_client('del-1');
 reset role;
 select pg_temp.ok(not exists (select 1 from clients where id = 'del-1') and not exists (select 1 from packages where id = 'del-pk1'), 'klient i jego dane usunięte');
 select pg_temp.ok((select data -> 'partnerIds' from packages where id = 'del-pk') = '[]'::jsonb, 'wspólny pakiet drugiej osoby zostaje, bez usuniętej osoby');
+-- administrator sprzedaje pakiet klientowi innego trenera i potwierdza wpłatę (zapis jak z panelu: bez trainer_id)
+set role authenticated;
+set request.jwt.claims = '{"sub":"88888888-8888-8888-8888-888888888888","email":"szef@moveyou.test"}';
+insert into packages (id, client_id, data) values ('adm-pk', 'del-2', '{"name":"Pakiet od administratora","sessions":4,"paid":false}');
+insert into packages (id, client_id, data) values ('adm-pk', 'del-2', '{"name":"Pakiet od administratora","sessions":4,"paid":true}')
+  on conflict (id) do update set data = excluded.data;
+reset role;
+select pg_temp.ok((select trainer_id from packages where id = 'adm-pk') = '11111111-1111-1111-1111-111111111111' and (select (data ->> 'paid')::boolean from packages where id = 'adm-pk'),
+  'pakiet zapisany przez administratora należy do trenera klienta (i da się go edytować)');
+delete from packages where id = 'adm-pk';
 delete from packages where id = 'del-pk'; delete from clients where id = 'del-2';
 set role authenticated;
 set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","email":"trener@moveyou.test"}';

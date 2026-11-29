@@ -73,7 +73,7 @@ function TrainerPackages() {
           <h1>Pakiety</h1>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setSelling(true)} disabled={!s.clients.length}>
+          <button className="btn" onClick={() => setSelling(true)} disabled={!s.clients.length && !(org.admin && org.clients.length)}>
             Sprzedaj pakiet
           </button>
         </div>
@@ -291,7 +291,7 @@ export function PriceList({ offers, noShowCounts, onSave, note, unsaved = false 
                   </select>
                 </td>
                 <td data-label="Cena (zł)">
-                  <input id={`of-price-${i}`} type="number" min={0} step={10} value={o.price} aria-label="Cena" onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value) || 0) })} />
+                  <input id={`of-price-${i}`} type="number" min={0} step={1} value={o.price} aria-label="Cena" onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value) || 0) })} />
                 </td>
                 <td data-label="Ważność (dni)">
                   <input
