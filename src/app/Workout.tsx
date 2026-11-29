@@ -3,6 +3,8 @@ import { itemLabel } from "../shared/domain/plan";
 import type { Exercise, LoggedSet, PlanItem } from "../shared/domain/types";
 import { useApp, weekItems } from "./AthleteApp";
 import { audioInit, fmtDay, fmtKg, fmtT, parseNum } from "./util";
+import { ClipPlayer } from "../shared/ClipPlayer";
+import { prefetchClips } from "../shared/clips";
 
 export function Workout() {
   const app = useApp();
@@ -27,6 +29,11 @@ export function Workout() {
     return k;
   })();
   const allDone = !editing && !extra && item && mine.length >= item.sets;
+  // filmy wszystkich ćwiczeń treningu pobierane od razu – na siłowni działają bez zasięgu
+  const clipList = list.map((i) => app.exercise(a.swaps[i.id] ?? i.exerciseId)?.clipUrl).filter((u): u is string => !!u).join("|");
+  useEffect(() => {
+    if (clipList) void prefetchClips(clipList.split("|"));
+  }, [clipList]);
 
   const count = (it: PlanItem) => a.sets.filter((s) => s.itemId === it.id).length;
   const remaining = list.reduce((s, it) => s + Math.max(0, it.sets - count(it)), 0);
@@ -206,6 +213,8 @@ export function Workout() {
           {exId !== item.exerciseId && <div className="swapped">Zamiast: {app.exercise(item.exerciseId)?.name}</div>}
         </div>
       </div>
+      {/* film ruchu: krótka pętla bez dźwięku; stuknięcie powiększa */}
+      {ex?.clipUrl && <ClipPlayer key={ex.clipUrl} url={ex.clipUrl} label={`Ruch: ${ex.name}`} className="clip-workout" />}
       <div className="chips">
         <span className="chip">
           <b>{item.sets}</b> serie

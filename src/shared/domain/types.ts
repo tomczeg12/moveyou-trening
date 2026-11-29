@@ -10,6 +10,8 @@ export interface Exercise {
   /** Ćwiczenie jednostronne: zapis i przerwa "na rękę / nogę". */
   unilateral: boolean;
   videoUrl: string;
+  /** Krótki film ruchu (pętla bez dźwięku) w Supabase Storage, bucket „filmy” (migracja 42). */
+  clipUrl?: string;
   cues: string;
   /** Ćwiczenie z bazy studia: widzą je wszyscy trenerzy, zmienia tylko właściciel. */
   studio?: boolean;

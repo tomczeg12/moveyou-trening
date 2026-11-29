@@ -8,6 +8,8 @@ import { canonical, exerciseVocab } from "../../shared/domain/catalog";
 import { seedExercises } from "../../shared/domain/seed";
 import { supabase } from "../../shared/supabase";
 import { useOrg } from "../org";
+import { ClipPlayer } from "../../shared/ClipPlayer";
+import { clipError, removeClip, uploadClip } from "../../shared/clips";
 
 const blank = (): Exercise => ({ id: uid(), name: "", aliases: [], muscles: [], pattern: "", equipment: "", unilateral: false, videoUrl: "", cues: "" });
 
@@ -110,12 +112,13 @@ export function Exercises({ admin = false }: { admin?: boolean }) {
                   <td className="small">{e.muscles.join(", ") || <span className="muted">–</span>}</td>
                   <td className="small">{e.equipment || <span className="muted">–</span>}</td>
                   <td>
+                    {e.clipUrl && <span className="pill accent tiny" title="Film ruchu w aplikacji">ruch</span>}
                     {e.videoUrl.startsWith("https://") ? (
                       <a href={e.videoUrl} target="_blank" rel="noopener" onClick={(ev) => ev.stopPropagation()}>
                         Film ↗
                       </a>
                     ) : (
-                      <span className="muted">–</span>
+                      !e.clipUrl && <span className="muted">–</span>
                     )}
                   </td>
                   <td className="num">{usage.get(e.id) ?? 0}</td>
@@ -188,6 +191,7 @@ function ExerciseView({ exercise: e, onClose }: { exercise: Exercise; onClose: (
         <dt>Wzorzec</dt>
         <dd>{e.pattern || "–"}</dd>
         {e.videoUrl.startsWith("https://") && (<><dt>Film</dt><dd><a href={e.videoUrl} target="_blank" rel="noopener">Otwórz ↗</a></dd></>)}
+        {e.clipUrl && (<><dt>Ruch</dt><dd><ClipPlayer url={e.clipUrl} label={`Ruch: ${e.name}`} className="clip-panel" /></dd></>)}
         {e.cues && (<><dt>Wskazówki</dt><dd>{e.cues}</dd></>)}
       </dl>
       <p className="muted small">Ćwiczenie z bazy studia – zmienia je właściciel studia. Potrzebujesz innej wersji? Dodaj własne ćwiczenie.</p>
@@ -225,6 +229,8 @@ function ExerciseForm({ exercise, isNew, used, onClose, studioChoice = false }: 
       pattern: canonical(e.pattern),
       videoUrl: e.videoUrl.trim(),
     });
+    // podmieniony albo usunięty film: stary plik nie jest już potrzebny
+    if (exercise.clipUrl && exercise.clipUrl !== e.clipUrl) void removeClip(exercise.clipUrl);
     s.toast(isNew ? "Dodano ćwiczenie" : "Zapisano ćwiczenie");
     onClose();
   }
@@ -253,7 +259,10 @@ function ExerciseForm({ exercise, isNew, used, onClose, studioChoice = false }: 
           <input id="exf-uni" type="checkbox" checked={e.unilateral} onChange={(x) => set("unilateral", x.target.checked)} />
           Jednostronne (zapis na rękę lub nogę)
         </label>
-        <Field label="Film z techniką" hint={badUrl ? "Link musi zaczynać się od https://" : "Link do YouTube albo nagrania studia"}>
+        <Field group label="Film ruchu w aplikacji" hint="Krótka pętla bez dźwięku: MP4, najlepiej 5 s i 720p (do 30 MB). Klient widzi ją przy ćwiczeniu podczas treningu.">
+          <ClipField exerciseId={e.id} studio={!!e.studio} url={e.clipUrl} onChange={(url) => set("clipUrl", url)} />
+        </Field>
+        <Field label="Film z techniką (link)" hint={badUrl ? "Link musi zaczynać się od https://" : "Opcjonalnie: dłuższe omówienie, np. YouTube"}>
           <input id="exf-video" type="url" value={e.videoUrl} placeholder="https://" onChange={(x) => set("videoUrl", x.target.value)} />
         </Field>
         {studioChoice && isNew && (
@@ -285,5 +294,44 @@ function ExerciseForm({ exercise, isNew, used, onClose, studioChoice = false }: 
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Film ruchu ćwiczenia: podgląd, wgranie (z kontrolą formatu, rozmiaru i długości), zmiana albo usunięcie. */
+function ClipField({ exerciseId, studio, url, onChange }: { exerciseId: string; studio: boolean; url?: string; onChange: (url: string | undefined) => void }) {
+  const s = useStore();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setErr("");
+    const bad = await clipError(file);
+    if (bad) return setErr(bad);
+    setBusy(true);
+    try {
+      onChange(await uploadClip(file, exerciseId, studio));
+      s.toast("Film wgrany – zapisz ćwiczenie");
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="clip-field">
+      {url ? <ClipPlayer key={url} url={url} label="Podgląd filmu" className="clip-panel" /> : <div className="clip-empty muted small">Brak filmu</div>}
+      <div className="clip-actions">
+        <label className={`btn ghost small ${busy ? "disabled" : ""}`}>
+          {busy ? "Wysyłam…" : url ? "Zmień film" : "Wgraj film"}
+          <input id="exf-clip" type="file" accept="video/mp4,video/webm,video/quicktime" hidden disabled={busy} onChange={(x) => void pick(x.target.files?.[0]).then(() => (x.target.value = ""))} />
+        </label>
+        {url && !busy && (
+          <button type="button" className="btn ghost small" onClick={() => onChange(undefined)}>
+            Usuń film
+          </button>
+        )}
+      </div>
+      {err && <p className="error-text">{err}</p>}
+    </div>
   );
 }

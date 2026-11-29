@@ -570,3 +570,10 @@ a.btn{text-decoration:none}
 .np-c input{width:20px;height:20px;accent-color:var(--accent)}
 .np-na{color:var(--muted)}
 .np-note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+/* film ruchu ćwiczenia: pętla bez dźwięku, stuknięcie powiększa */
+.clip{display:block;width:100%;padding:0;margin:14px 0 0;background:#000;border:0;box-shadow:inset 0 0 0 1px var(--line);cursor:zoom-in;overflow:hidden}
+.clip video{display:block;width:100%;max-height:200px;object-fit:contain;pointer-events:none;background:#000}
+.clip-loading{height:180px;background:var(--surface)}
+.clip-full{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.94);display:grid;place-items:center;padding:16px;cursor:zoom-out}
+.clip-full video{width:100%;max-width:720px;max-height:90vh;object-fit:contain}
+.clip-x{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:18px;font-size:30px;color:#fff;line-height:1}

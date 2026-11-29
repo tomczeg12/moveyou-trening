@@ -270,6 +270,19 @@ z przyciskiem do aplikacji albo panelu i informacją, gdzie zmienić ustawienia.
 Bez klucza e-maile są pomijane (push działa jak dotąd). Każde powiadomienie idzie e-mailem najwyżej raz,
 a starsze niż 2 dni nie są już wysyłane.
 
+## Filmy ćwiczeń (pętla ruchu)
+
+Ćwiczenie może mieć krótki film ruchu: pętla bez dźwięku, najlepiej **5 s, MP4 (H.264), 720p, pion albo kwadrat**
+(ok. 1–3 MB; limit 30 MB i 20 s). Wgrywa się go w Ustawienia → Biblioteka ćwiczeń → ćwiczenie → „Wgraj film”; filmy
+do wspólnej bazy studia wgrywa administrator, do własnych ćwiczeń – trener. Klient widzi film przy ćwiczeniu podczas
+treningu (odtwarza się sam, w pętli, bez dźwięku; stuknięcie powiększa). Filmy całego treningu pobierają się na
+początku treningu i zostają w telefonie, więc działają na siłowni bez zasięgu.
+
+Technicznie: bucket `filmy` w Supabase Storage (migracja 42; ścieżki `studio/…` – administrator, `<id trenera>/…` –
+trener), adres w `exercises.data.clipUrl`. Plan darmowy Supabase: 1 GB plików i 5 GB transferu miesięcznie
+(przy kilkudziesięciu klientach transfer może się skończyć – plan Pro: 100 GB / 250 GB). Link do YouTube („Film z
+techniką”) zostaje jako dodatkowe, dłuższe omówienie.
+
 ## Logowanie: hasło i Apple
 
 - **E-mail i hasło:** pierwsze logowanie kodem z e-maila (przy wpisywaniu kodu można od razu ustawić hasło), później

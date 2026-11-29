@@ -137,6 +137,33 @@ function googleIcs() {
     "END:VCALENDAR"].join("\r\n");
 }
 
+
+// ---- Supabase Storage (uproszczony): pliki w pamięci serwera testowego; reguły dostępu sprawdza baza Supabase ----
+const files = new Map();
+const raw = (req) =>
+  new Promise((res) => {
+    const chunks = [];
+    req.on("data", (d) => chunks.push(d));
+    req.on("end", () => res(Buffer.concat(chunks)));
+  });
+/** Plik z multipart/form-data (supabase-js wysyła Blob w FormData) albo surowe ciało. */
+function filePart(buf, type) {
+  const m = /boundary=([^;]+)/.exec(type ?? "");
+  if (!m) return { type: type || "application/octet-stream", data: buf };
+  const b = Buffer.from(`--${m[1]}`);
+  let i = buf.indexOf(b);
+  while (i !== -1) {
+    const next = buf.indexOf(b, i + b.length);
+    if (next === -1) break;
+    const part = buf.subarray(i + b.length + 2, next - 2);
+    const head = part.indexOf("\r\n\r\n");
+    const headers = part.subarray(0, head).toString();
+    if (/filename=/i.test(headers)) return { type: /content-type:\s*([^\r\n]+)/i.exec(headers)?.[1] ?? "application/octet-stream", data: part.subarray(head + 4) };
+    i = next;
+  }
+  return { type: "application/octet-stream", data: buf };
+}
+
 /** Hasła ustawione przez użytkowników w trakcie testu (jak w Supabase Auth: updateUser({ password })). */
 const passwords = new Map();
 
@@ -180,6 +207,28 @@ http
       }
       if (url.pathname === "/auth/v1/logout") return send(res, 204);
       if (url.pathname.startsWith("/auth/")) return send(res, 404, { msg: `brak ${url.pathname}` });
+
+      // ---- Storage ----
+      const pub = /^\/storage\/v1\/object\/public\/([^/]+)\/(.+)$/.exec(url.pathname);
+      if (pub && req.method === "GET") {
+        const f = files.get(`${pub[1]}/${decodeURIComponent(pub[2])}`);
+        if (!f) return send(res, 400, { statusCode: "404", error: "not_found", message: "Object not found" });
+        res.writeHead(200, { ...cors, "content-type": f.type, "content-length": f.data.length });
+        return res.end(f.data);
+      }
+      const obj = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/.exec(url.pathname);
+      if (obj && (req.method === "POST" || req.method === "PUT")) {
+        if (!authed) return send(res, 401, { message: "Unauthorized" });
+        const f = filePart(await raw(req), req.headers["content-type"]);
+        files.set(`${obj[1]}/${decodeURIComponent(obj[2])}`, f);
+        return send(res, 200, { Key: `${obj[1]}/${obj[2]}`, Id: crypto.randomUUID() });
+      }
+      const del = /^\/storage\/v1\/object\/([^/]+)$/.exec(url.pathname);
+      if (del && req.method === "DELETE") {
+        const b = await body(req);
+        for (const p of b?.prefixes ?? []) files.delete(`${del[1]}/${p}`);
+        return send(res, 200, []);
+      }
 
       // ---- Edge Function „kalendarz” (supabase/functions/kalendarz) uruchomiona tutaj, jak w Supabase ----
       if (url.pathname === "/functions/v1/kalendarz") return kalendarz(req, res, url);
