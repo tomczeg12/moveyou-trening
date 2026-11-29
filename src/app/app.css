@@ -560,3 +560,13 @@ html[data-layout="wide"] .live-offer:not(.done){bottom:20px}
 .install-qr{display:flex;gap:14px;align-items:center}
 .install-qr .qr{width:120px;height:120px;flex:none}
 a.btn{text-decoration:none}
+/* wybór powiadomień (push / e-mail) */
+.np-table{width:100%;border-collapse:collapse;font-size:14px}
+.np-table th{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.np-table th:not(:first-child),.np-c{text-align:center;width:64px}
+.np-table td{padding:10px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.np-table td b{display:block;color:var(--fg);font-weight:600}
+.np-table td small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.np-c input{width:20px;height:20px;accent-color:var(--accent)}
+.np-na{color:var(--muted)}
+.np-note{font-size:12.5px;color:var(--muted);margin:10px 0 0}

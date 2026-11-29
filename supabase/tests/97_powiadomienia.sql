@@ -139,3 +139,30 @@ select pg_temp.ok((select count(*) from notifications where tag = 'rest' and sen
 delete from push_subscriptions where endpoint = 'https://push.example/przerwa';
 delete from notifications where tag = 'rest';
 \echo TESTY POWIADOMIEŃ ZAKOŃCZONE
+
+-- wybór powiadomień: push i e-mail według rodzaju (notification_prefs), domyślnie e-mail bez treningów
+reset role;
+delete from notifications;
+delete from notification_prefs;
+insert into notifications (user_id, title, body, url, tag) values
+  ('77777777-7777-7777-7777-777777777777', 'Termin potwierdzony', 'pt.', '/', 'ses-x1'),
+  ('77777777-7777-7777-7777-777777777777', 'Komentarz trenera', 'Super', '/', 'log-x1'),
+  ('77777777-7777-7777-7777-777777777777', 'Jutro trening', 'sob.', '/', 'remind1-x1');
+select pg_temp.ok((select string_agg(category, ',' order by id) from notifications) = 'sessions,trainings,reminders', 'rodzaj powiadomienia ze znacznika');
+select pg_temp.ok((select count(*) from claim_emails(50)) = 2, 'e-mail domyślnie: terminy i przypomnienia, bez komentarzy do treningów');
+select pg_temp.ok((select count(*) from claim_emails(50)) = 0, 'e-mail wysyłany raz');
+set role authenticated;
+set request.jwt.claims = '{"sub":"77777777-7777-7777-7777-777777777777","email":"kasia@moveyou.test"}';
+insert into notification_prefs (user_id, prefs) values ('77777777-7777-7777-7777-777777777777', '{"push":{"sessions":false},"email":{"trainings":true,"reminders":false}}');
+select pg_temp.ok((select count(*) from notification_prefs) = 1, 'podopieczna zapisuje swój wybór powiadomień');
+set request.jwt.claims = '{"sub":"66666666-6666-6666-6666-666666666666","email":"anna@moveyou.test"}';
+select pg_temp.ok((select count(*) from notification_prefs) = 0, 'cudzy wybór powiadomień niewidoczny');
+reset role;
+select pg_temp.ok((select string_agg(tag, ',' order by id) from claim_notifications(50)) = 'log-x1,remind1-x1', 'push bez rodzajów wyłączonych przez odbiorcę');
+insert into notifications (user_id, title, body, url, tag) values
+  ('77777777-7777-7777-7777-777777777777', 'Komentarz trenera', 'Dobrze', '/', 'log-x2'),
+  ('77777777-7777-7777-7777-777777777777', 'Jutro trening', 'niedz.', '/', 'remind1-x2');
+select pg_temp.ok((select string_agg(title, ',') from claim_emails(50)) = 'Komentarz trenera', 'e-mail według wyboru odbiorcy');
+delete from notifications;
+delete from notification_prefs;
+\echo TESTY WYBORU POWIADOMIEŃ ZAKOŃCZONE

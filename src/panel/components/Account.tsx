@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { myTrainerName } from "../../shared/auth";
 import { openFeedback } from "./Feedback";
 import { openPassword } from "./Password";
+import { openNotifPrefs } from "./NotifPrefs";
 import { disablePush, enablePush, pushState, type PushState } from "../../shared/push";
 
 const initials = (name: string) => {
@@ -59,6 +60,11 @@ function Items({ onSignOut, close }: { onSignOut?: () => void; close: () => void
   return (
     <>
       <PushItem />
+      {onSignOut && (
+        <button role="menuitem" onClick={() => (close(), openNotifPrefs())}>
+          Powiadomienia: push i e-mail
+        </button>
+      )}
       {onSignOut && (
         <button role="menuitem" onClick={() => (close(), openPassword())}>
           Hasło do logowania

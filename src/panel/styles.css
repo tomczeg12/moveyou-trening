@@ -570,6 +570,7 @@ details.series-list[open] > summary { margin-bottom: 8px; }
 .acc-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 40; display: flex; flex-direction: column; padding: 6px; background: var(--surface-2); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
 .acc-pop a, .acc-pop button, .acc-list a, .acc-list button { display: block; width: 100%; padding: 10px 10px; color: var(--mist); font-size: 12.5px; text-align: left; text-decoration: none; background: none; border: 0; cursor: pointer; }
 .acc-pop a:hover, .acc-pop button:hover { background: var(--steel); color: var(--fg); }
+.acc-pop a, .acc-pop button { padding: 8px 10px; }
 .acc-pop .out { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
 .acc-pop .out:hover, .acc-list .out { color: var(--danger); }
 .sheet-account { margin-top: 6px; }
@@ -832,3 +833,13 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .invite-tile:hover, .invite-tile:focus-visible { border-color: var(--accent); }
 .invite-tile[aria-expanded="true"] { border-color: var(--accent); }
 .invite-text textarea { width: 100%; }
+/* wybór powiadomień (push / e-mail) */
+.np-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.np-table th { font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.np-table th:not(:first-child), .np-c { text-align: center; width: 72px; }
+.np-table td { padding: 10px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.np-table td b { display: block; color: var(--fg); font-weight: 600; }
+.np-table td small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.np-c input { width: 18px; height: 18px; accent-color: var(--accent); }
+.np-na { color: var(--muted); }
+.np-note { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }

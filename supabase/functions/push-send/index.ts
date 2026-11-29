@@ -5,8 +5,12 @@
 //   • aplikacja na Androida – Firebase Cloud Messaging (HTTP v1, konto serwisowe Firebase).
 // Urządzenia, które wygasły, są usuwane. Wywołanie nie przyjmuje danych z zewnątrz (tylko „budzi” wysyłkę),
 // więc nie wymaga logowania (verify_jwt = false).
+// Ten sam przebieg wysyła też e-maile (claim_emails, migracja 41) przez Resend – tylko rodzaje powiadomień, które
+// odbiorca wybrał w ustawieniach; bez sekretu RESEND_API_KEY e-maile są pomijane.
 // Sekrety funkcji: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, FCM_SERVICE_ACCOUNT (JSON konta serwisowego; bez niego
-// telefony z Androidem są pomijane). SUPABASE_URL i SUPABASE_SERVICE_ROLE_KEY daje Supabase.
+// telefony z Androidem są pomijane), RESEND_API_KEY i opcjonalnie EMAIL_FROM (domyślnie
+// „MOVEYOU <powiadomienia@moveyou.pl>”), APP_URL (domyślnie https://trening.moveyou.pl).
+// SUPABASE_URL i SUPABASE_SERVICE_ROLE_KEY daje Supabase.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
@@ -33,6 +37,72 @@ interface ServiceAccount {
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+
+// ---------- e-mail (Resend) ----------
+interface Mail {
+  id: number;
+  email: string;
+  name: string;
+  title: string;
+  body: string;
+  url: string;
+  category: string;
+}
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+/** Adres w aplikacji: panel trenera („/panel/#…”) albo aplikacja podopiecznego. */
+const link = (app: string, url: string) => (/^https?:/.test(url) ? url : `${app}/${url.replace(/^\.?\//, "")}`);
+function mailHtml(app: string, m: Mail): string {
+  const panel = m.url.includes("panel");
+  const settings = panel ? `${app}/panel/` : `${app}/`;
+  return `<!doctype html><html lang="pl"><body style="margin:0;padding:0;background:#0a0a0b;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0a0a0b;padding:32px 16px;"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#141416;border:1px solid #2a2a2e;font-family:Arial,Helvetica,sans-serif;color:#c9c8c4;">
+<tr><td style="padding:28px 28px 8px;"><div style="font-size:26px;font-weight:800;font-style:italic;color:#f3f1ec;">MOVE<span style="color:#c8f27c;">YOU</span></div></td></tr>
+<tr><td style="padding:8px 28px 0;">
+<h1 style="margin:0 0 10px;font-size:20px;color:#f3f1ec;">${esc(m.title)}</h1>
+<p style="margin:0 0 22px;font-size:15px;line-height:1.5;">${esc(m.body)}</p>
+<p style="margin:0 0 24px;"><a href="${esc(link(app, m.url))}" style="display:inline-block;padding:13px 24px;background:#c8f27c;color:#0a0a0b;font-weight:700;font-size:13px;letter-spacing:1px;text-decoration:none;">${panel ? "OTWÓRZ PANEL" : "OTWÓRZ APLIKACJĘ"}</a></p>
+</td></tr>
+<tr><td style="padding:16px 28px 24px;border-top:1px solid #2a2a2e;font-size:12px;line-height:1.5;color:#8d8d92;">
+Nie chcesz takich wiadomości? Zmień to w <a href="${settings}" style="color:#c9c8c4;">${panel ? "panelu: menu konta → Powiadomienia" : "aplikacji: Konto → Powiadomienia"}</a>.<br>MOVEYOU · trening.moveyou.pl
+</td></tr></table></td></tr></table></body></html>`;
+}
+async function sendEmails(sb: ReturnType<typeof createClient>): Promise<{ emails: number; emailFailed: number }> {
+  const key = Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("EMAIL_FROM") ?? "MOVEYOU <powiadomienia@moveyou.pl>";
+  const app = (Deno.env.get("APP_URL") ?? "https://trening.moveyou.pl").replace(/\/$/, "");
+  let emails = 0, emailFailed = 0;
+  if (!key) return { emails, emailFailed };
+  for (let round = 0; round < 5; round++) {
+    const { data, error } = await sb.rpc("claim_emails", { p_limit: 100 });
+    if (error) {
+      console.error("claim_emails", error.message);
+      break;
+    }
+    const list = (data ?? []) as Mail[];
+    if (!list.length) break;
+    // Resend: do 100 wiadomości w jednym wywołaniu
+    const res = await fetch("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(
+        list.map((m) => ({
+          from,
+          to: [m.email],
+          subject: m.title,
+          html: mailHtml(app, m),
+          text: `${m.title}\n\n${m.body}\n\n${link(app, m.url)}\n\nZmień powiadomienia: ${m.url.includes("panel") ? "panel → menu konta → Powiadomienia" : "aplikacja → Konto → Powiadomienia"}`,
+        })),
+      ),
+    });
+    if (res.ok) emails += list.length;
+    else {
+      emailFailed += list.length;
+      console.error("resend", res.status, (await res.text()).slice(0, 300));
+    }
+  }
+  return { emails, emailFailed };
+}
 
 // ---------- Firebase Cloud Messaging (HTTP v1) ----------
 const b64url = (data: ArrayBuffer | Uint8Array | string) => {
@@ -154,5 +224,6 @@ Deno.serve(async () => {
       await sb.from("push_subscriptions").delete().in("endpoint", [...dead]);
     }
   }
-  return json({ notes, sent, gone, failed, skipped });
+  const mail = await sendEmails(sb);
+  return json({ notes, sent, gone, failed, skipped, ...mail });
 });

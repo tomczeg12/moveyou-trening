@@ -254,6 +254,22 @@ Osobna kopia MOVEYOU do testów i prezentacji: **https://staging.trening.moveyou
 - **Odwołanie sesji w parze** (migracja 0025): „Tylko ja nie przyjdę” (sesja zostaje dla drugiej osoby) albo „Odwołaj dla
   obojga” (sesja odwołana; trener dostaje imię osoby, która odwołała, a druga osoba powiadomienie).
 
+## Powiadomienia e-mail i wybór powiadomień
+
+Każde powiadomienie (przypomnienie o treningu, zmiana terminu, zamówienie pakietu, nowy trening…) może przyjść push
+i/lub e-mailem. Klient wybiera w aplikacji (Konto → „Powiadomienia: push i e-mail”), trener w panelu (menu konta →
+„Powiadomienia: push i e-mail”). Domyślnie: push – wszystko; e-mail – wszystko poza treningami/komentarzami
+i końcem przerwy (ten tylko push). Migracja 41: `notifications.category`, `notification_prefs`, `claim_emails`.
+
+Wysyłka: ta sama funkcja `push-send` (po push) wysyła e-maile przez Resend (API, do 100 w jednym wywołaniu),
+z przyciskiem do aplikacji albo panelu i informacją, gdzie zmienić ustawienia. **Włączenie:**
+1. Resend → API Keys → nowy klucz z uprawnieniem *Sending access* dla domeny `moveyou.pl` (osobny niż ten w SMTP Supabase).
+2. Supabase → Edge Functions → Secrets: `RESEND_API_KEY` = klucz; opcjonalnie `EMAIL_FROM`
+   (domyślnie `MOVEYOU <powiadomienia@moveyou.pl>`) i `APP_URL` (domyślnie `https://trening.moveyou.pl`).
+3. Wdrożenie funkcji: `supabase functions deploy push-send --no-verify-jwt`.
+Bez klucza e-maile są pomijane (push działa jak dotąd). Każde powiadomienie idzie e-mailem najwyżej raz,
+a starsze niż 2 dni nie są już wysyłane.
+
 ## Logowanie: hasło i Apple
 
 - **E-mail i hasło:** pierwsze logowanie kodem z e-maila (przy wpisywaniu kodu można od razu ustawić hasło), później

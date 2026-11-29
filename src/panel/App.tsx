@@ -20,6 +20,7 @@ import { SessionMode } from "./pages/SessionMode";
 import { Packages } from "./pages/Packages";
 import { FeedbackHost } from "./components/Feedback";
 import { PasswordHost } from "./components/Password";
+import { NotifPrefsHost } from "./components/NotifPrefs";
 import { SheetAccount, SideAccount } from "./components/Account";
 
 /** Jedna nawigacja dla samodzielnego trenera i studia; widoki zależą od ról (useOrg), nie od osobnych stron. */
@@ -173,6 +174,7 @@ function Shell({ userEmail, admin, trainer, onSignOut }: { userEmail: string | n
       {adding && <AddClientModal onClose={() => setAdding(false)} />}
       <FeedbackHost />
       <PasswordHost />
+      <NotifPrefsHost email={userEmail} />
       <div className="toasts" aria-live="polite">
         {s.toasts.slice(-3).map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>

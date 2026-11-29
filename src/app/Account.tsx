@@ -9,6 +9,7 @@ import { PushRow } from "./Push";
 import { CalendarSheet } from "./CalendarLink";
 import { InvoiceSheet } from "./InvoiceForm";
 import { PasswordSheet } from "./PasswordSheet";
+import { NotifSheet } from "./NotifSheet";
 import { payOptions } from "../shared/domain/payment";
 import { useApp } from "./AthleteApp";
 
@@ -40,6 +41,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
   const [calendar, setCalendar] = useState(false);
   const [invoice, setInvoice] = useState(false);
   const [password, setPasswordOpen] = useState(false);
+  const [notif, setNotif] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [del, setDel] = useState<"no" | "ask" | "busy">("no");
   const [delErr, setDelErr] = useState("");
@@ -57,6 +59,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
   if (calendar) return <CalendarSheet onClose={() => (setCalendar(false), onClose())} />;
   if (invoice) return <InvoiceSheet onClose={() => (setInvoice(false), onClose())} />;
   if (password) return <PasswordSheet onClose={() => (setPasswordOpen(false), onClose())} />;
+  if (notif) return <NotifSheet email={app.email} onClose={() => (setNotif(false), onClose())} />;
   return (
     <div className="sheet-ov" role="dialog" aria-modal="true" aria-label="Konto" onClick={onClose}>
       <div className="sheet-card" onClick={(e) => e.stopPropagation()}>
@@ -131,6 +134,11 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
             </button>
           )}
           <PushRow />
+          {!demo && (
+            <button id="acc-notif" className="acc-row" onClick={() => setNotif(true)}>
+              Powiadomienia: push i e-mail <span aria-hidden>→</span>
+            </button>
+          )}
           {!demo && (
             <button className="acc-row" onClick={() => setCalendar(true)}>
               Treningi w moim kalendarzu (Google, iPhone) <span aria-hidden>→</span>
