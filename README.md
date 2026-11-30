@@ -23,7 +23,7 @@ Podopieczny ma dostęp tylko do swojego planu, ćwiczeń swojego trenera i swoic
 ## Aplikacja podopiecznego – funkcje
 
 - Dzisiejszy trening z planu trenera, tydzień liczony automatycznie, podpowiedź treningu, którego jeszcze nie było w tym tygodniu.
-- Tryb treningu: seria po serii, pola wypełnione ostatnim wynikiem (z podpisem, skąd jest ciężar), timer przerwy z dźwiękiem i wibracją, poprawianie serii, dodatkowa seria. Pasek treningu (ćwiczenie X z Y, zakładki, Zakończ) przypięty u góry, „Zapisz serię” przypięty u dołu – cała seria mieści się na ekranie bez przewijania. Film ćwiczenia jako miniatura przy nazwie (stuknięcie powiększa), docelowy zapas powtórzeń wyróżniony, zmiana długości przerwy (±15 s na ekranie przerwy) zapamiętywana dla danego ćwiczenia.
+- Tryb treningu: seria po serii, pola wypełnione ostatnim wynikiem (z podpisem, skąd jest ciężar), timer przerwy z dźwiękiem i wibracją, poprawianie serii, dodatkowa seria. Pasek treningu (ćwiczenie X z Y, zakładki, Zakończ) przypięty u góry, „Zapisz serię” przypięty u dołu – cała seria mieści się na ekranie bez przewijania. Film ćwiczenia jako miniatura przy nazwie (stuknięcie powiększa), docelowy zapas powtórzeń wyróżniony, zmiana długości przerwy (±15 s na ekranie przerwy) zapamiętywana dla danego ćwiczenia. Przerwę można zwinąć do paska z odliczaniem („Podgląd następnego ćwiczenia”), żeby w trakcie sprawdzić następne ćwiczenie i ciężar; pierwszy sygnał dźwiękowy 10 s przed końcem, potem 3-2-1.
 - Zamiana ćwiczenia, gdy sprzęt jest zajęty (podpowiedzi według wzorca ruchu i partii). Trener widzi zamiennik.
 - Wskazówki techniczne i film z bazy ćwiczeń, uwagi trenera do pozycji planu.
 - Notatka dla trenera przy zakończeniu treningu.

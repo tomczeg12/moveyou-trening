@@ -13,6 +13,17 @@ for (let i = 0; i < 3; i++) {
   await o.page.fill("#in-reps", "8");
   await o.page.locator(".cta").click();
   await o.page.waitForTimeout(300);
+  if (i === 0) {
+    // przerwa zwinięta do paska: odliczanie widoczne, pod spodem ekran treningu z polami następnej serii
+    await o.page.click("button:has-text('Podgląd następnego ćwiczenia')");
+    await o.page.waitForTimeout(300);
+    const bar = await o.page.locator(".restbar").isVisible();
+    const fields = await o.page.locator("#in-kg").isVisible();
+    const dock = await o.page.locator(".wdock .cta").isVisible();
+    console.log("Ola: przerwa w pasku:", bar, "| pola widoczne:", fields, "| Zapisz serię widoczny:", dock);
+    if (!bar || !fields || !dock) problem("Ola", "zwinięta przerwa nie pokazuje paska z odliczaniem albo zasłania ekran treningu");
+    await v(o, "60a-ola-przerwa-w-pasku");
+  }
   const skip = o.page.locator(".rest button:has-text('Pomiń'), [class*=rest] button:has-text('Pomiń')");
   if (await skip.count()) await skip.first().click();
 }

@@ -7,7 +7,7 @@ import { cancelRestPush, scheduleRestPush } from "../shared/push";
 const C = 565.5; // obwód okręgu r=90
 
 export function RestOverlay() {
-  const { local, update } = useApp();
+  const { local, update, view } = useApp();
   const rest = local.rest!;
   const [now, setNow] = useState(Date.now());
   const fired = useRef<Record<string, boolean>>({});
@@ -42,9 +42,13 @@ export function RestOverlay() {
   const go = msLeft <= 0;
 
   useEffect(() => {
-    if (!go && left <= 3 && left > 0 && !fired.current[left]) {
+    // pierwszy sygnał 10 s przed końcem (czas podejść do sprzętu), potem 3-2-1
+    if (!go && (left === 10 || (left <= 3 && left > 0)) && !fired.current[left]) {
       fired.current[left] = true;
-      if (local.sound) beep(660, 0.12);
+      if (local.sound) {
+        beep(660, 0.12);
+        if (left === 10) setTimeout(() => beep(660, 0.12), 180);
+      }
       void hapticTick();
     }
     if (go && !fired.current.end) {
@@ -81,6 +85,28 @@ export function RestOverlay() {
         restOverride: id ? { ...s.restOverride, [id]: Math.min(600, Math.max(15, total)) } : s.restOverride,
       };
     });
+
+  const setMini = (mini: boolean) => update((s) => (s.rest ? { ...s, rest: { ...s.rest, mini } } : s));
+
+  // zwinięta przerwa: pasek z odliczaniem nad „Zapisz serię”, pod spodem ekran treningu (co dalej, jaki ciężar)
+  if (rest.mini)
+    return (
+      <div className={`restbar ${go ? "go" : ""} ${view === "workout" ? "over-dock" : ""}`} role="timer" aria-live="off">
+        <i className="restbar-fill" style={{ width: `${go ? 100 : Math.max(0, Math.min(100, (1 - msLeft / (rest.total * 1000)) * 100))}%` }} aria-hidden="true" />
+        <button className="restbar-main" onClick={() => setMini(false)} aria-label="Pokaż przerwę na całym ekranie">
+          <span className="restbar-lbl">{go ? "Czas na serię" : "Przerwa"}</span>
+          <b className="num">{go ? `+${fmtT(-msLeft / 1000)}` : fmtT(left)}</b>
+        </button>
+        {!go && (
+          <button className="restbar-btn" onClick={() => add(15)} aria-label="Dłuższa przerwa o 15 sekund">
+            +15 s
+          </button>
+        )}
+        <button className="restbar-btn strong" onClick={close}>
+          {go ? "OK" : "Pomiń"}
+        </button>
+      </div>
+    );
 
   return (
     <div className={`restov ${go ? "go" : ""}`} aria-live="polite">
@@ -126,6 +152,9 @@ export function RestOverlay() {
         </button>
       </div>
       {rest.itemId && <div className="rest-mem">Zmiana zostaje dla kolejnych serii tego ćwiczenia</div>}
+      <button className="btn ghost restov-peek" onClick={() => setMini(true)}>
+        Podgląd następnego ćwiczenia
+      </button>
       <button className="btn primary" onClick={close}>
         {go ? "Zaczynam" : "Pomiń przerwę"}
       </button>

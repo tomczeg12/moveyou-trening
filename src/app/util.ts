@@ -20,6 +20,8 @@ export interface RestState {
   next: string;
   /** pozycja planu, po której jest ta przerwa – zmiana długości zapamiętywana dla tego ćwiczenia */
   itemId?: Id;
+  /** przerwa zwinięta do paska z odliczaniem – widać ekran treningu (następne ćwiczenie, ciężar) */
+  mini?: boolean;
 }
 
 export interface LocalState {

@@ -245,14 +245,15 @@ export function AthleteApp({ backend, email, onSignOut, demoSwitch }: { backend:
     const onBack = (e: Event) => {
       if (editing) setEditing(null);
       else if (local.rest) {
-        /* przerwa trwa: Wstecz jej nie przerywa */
+        /* przerwa trwa: Wstecz jej nie przerywa, tylko zwija do paska */
+        if (!local.rest.mini) update((s) => (s.rest ? { ...s, rest: { ...s.rest, mini: true } } : s));
       } else if (view !== "home") go("home");
       else return;
       e.preventDefault();
     };
     window.addEventListener(BACK_EVENT, onBack);
     return () => window.removeEventListener(BACK_EVENT, onBack);
-  }, [editing, local.rest, view, go]);
+  }, [editing, local.rest, view, go, update]);
 
   const ctx = useMemo<AppCtx | null>(() => {
     if (!data) return null;
