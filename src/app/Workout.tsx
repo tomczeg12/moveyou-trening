@@ -49,18 +49,22 @@ export function Workout() {
   const lastMax = last ? Math.max(...last.sets.map((s) => s.kg)) : 0;
   const trainerKg = item && exId === item.exerciseId && item.targetKg != null && (!last || item.targetKg > lastMax) ? item.targetKg : null;
 
-  const defaults = () => {
+  // skąd wzięła się wartość startowa ciężaru – podpis pod polem („jak ostatnio”, „od trenera”…)
+  type Form = { kg: number; reps: number; rir: number | null; src: string };
+  const defaults = (): Form => {
+    const lo = parseInt(item?.reps ?? "8", 10) || 8;
     if (editing) {
       const s = mine.find((x) => x.n === editing)!;
-      return { kg: s.kg, reps: s.reps, rir: s.rir };
+      return { kg: s.kg, reps: s.reps, rir: s.rir, src: "" };
     }
     const prev = mine.at(-1);
-    if (prev) return { kg: prev.kg, reps: prev.reps, rir: null };
+    if (prev) return { kg: prev.kg, reps: prev.reps, rir: null, src: `jak seria ${prev.n}` };
     // nowy ciężar od trenera: zaczynamy od niego i od dołu zakresu powtórzeń
-    if (trainerKg !== null) return { kg: trainerKg, reps: parseInt(item?.reps ?? "8", 10) || 8, rir: null };
+    if (trainerKg !== null) return { kg: trainerKg, reps: lo, rir: null, src: "od trenera" };
     const ls = last?.sets.find((s) => s.n === n) ?? last?.sets.at(-1);
-    if (ls) return { kg: ls.kg, reps: ls.reps, rir: null };
-    return { kg: 0, reps: parseInt(item?.reps ?? "8", 10) || 8, rir: null };
+    if (ls) return { kg: ls.kg, reps: ls.reps, rir: null, src: "jak ostatnio" };
+    if (item?.targetKg != null && exId === item.exerciseId) return { kg: item.targetKg, reps: lo, rir: null, src: "od trenera" };
+    return { kg: 0, reps: lo, rir: null, src: "pierwszy raz – dobierz" };
   };
   const [form, setForm] = useState(defaults);
   const [kgText, setKgText] = useState(fmtKg(form.kg));
@@ -140,23 +144,57 @@ export function Workout() {
     update((s) => ({
       ...s,
       active: s.active ? { ...s.active, sets, exIdx: nextIdx } : s.active,
-      rest: { endAt: Date.now() + rest * 1000, total: rest, next: `${itemLabel(nextItem)} · seria ${nextN}/${nextItem.sets}|${nextEx?.name ?? ""}` },
+      rest: { endAt: Date.now() + rest * 1000, total: rest, itemId: item.id, next: `${itemLabel(nextItem)} · seria ${nextN}/${nextItem.sets}|${nextEx?.name ?? ""}` },
     }));
   }
 
+  const hasNext = list.some((it, i) => i !== idx && count(it) < it.sets);
+  const nextOpen = () => {
+    const after = list.findIndex((it, i) => i > idx && count(it) < it.sets);
+    return after >= 0 ? after : list.findIndex((it) => count(it) < it.sets);
+  };
+  // docelowy zapas z planu („0-1”, „2”) – te przyciski są wyróżnione
+  const rirGoal = (() => {
+    const m = (item.rir ?? "").match(/\d+/g)?.map(Number) ?? [];
+    return m.length ? [Math.min(...m), Math.max(...m)] : null;
+  })();
+  const inGoal = (r: number) => !!rirGoal && r >= rirGoal[0] && (r <= rirGoal[1] || (r === 4 && rirGoal[1] >= 4));
+  const kgHint = form.src && kgText === fmtKg(form.kg) ? form.src : "";
+  const setsDone = new Set(mine.map((s) => s.n));
+  const total = Math.max(item.sets, mine.length);
+  const minutes = Math.round((Date.now() - a.startedAt) / 60000);
+
   return (
-    <>
-      <div className="wtop">
-        <button className="round" onClick={() => app.go("home")} aria-label="Wróć do startu (trening zostaje zapisany)">
-          ‹
-        </button>
-        <div className="t">
-          <b>{training.name.split("·")[0].trim()}</b>
-          Tydzień {a.week} · <span className="num">{Math.round((Date.now() - a.startedAt) / 60000)} min</span>
+    <div className="workout">
+      {/* przypięty u góry: gdzie jestem w treningu, przejście między ćwiczeniami, koniec */}
+      <div className="whead">
+        <div className="whead-row">
+          <button className="round sm" onClick={() => app.go("home")} aria-label="Wróć do startu (trening zostaje zapisany)">
+            ‹
+          </button>
+          <div className="t">
+            <b>{training.name.split("·")[0].trim()}</b>
+            <span>
+              Ćwiczenie {idx + 1} z {list.length} · <span className="num">{minutes} min</span>
+            </span>
+          </div>
+          <button className="btn ghost small" onClick={() => setEnding((x) => !x)}>
+            Zakończ
+          </button>
         </div>
-        <button className="btn ghost small" onClick={() => setEnding((x) => !x)}>
-          Zakończ
-        </button>
+        <div className="pills">
+          {list.map((it, i) => {
+            const c = count(it);
+            return (
+              <button key={it.id} className={c >= it.sets ? "done" : ""} aria-current={i === idx ? "step" : "false"} onClick={() => goto(i)}>
+                {itemLabel(it)}
+                <span className="bar">
+                  <i style={{ width: `${Math.min(100, (c / it.sets) * 100)}%` }} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {app.liveTrainer && (
@@ -192,151 +230,50 @@ export function Workout() {
         </div>
       )}
 
-      <div className="pills">
-        {list.map((it, i) => {
-          const c = count(it);
-          return (
-            <button key={it.id} className={c >= it.sets ? "done" : ""} aria-current={i === idx ? "step" : "false"} onClick={() => goto(i)}>
-              {itemLabel(it)}
-              <span className="bar">
-                <i style={{ width: `${Math.min(100, (c / it.sets) * 100)}%` }} />
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="extitle">
-        <div className={`tag ${item.variant ? "" : "always"}`}>{itemLabel(item)}</div>
-        <div>
+      {/* nazwa z miniaturą filmu (stuknięcie powiększa) */}
+      <div className={`exhead ${ex?.clipUrl ? "with-clip" : ""}`}>
+        {ex?.clipUrl && <ClipPlayer key={ex.clipUrl} url={ex.clipUrl} label={`Ruch: ${ex.name}`} className="clip-workout" />}
+        <div className="exhead-t">
+          <span className={`tag ${item.variant ? "" : "always"}`}>{itemLabel(item)}</span>
           <h1>{ex?.name ?? "Ćwiczenie"}</h1>
           {exId !== item.exerciseId && <div className="swapped">Zamiast: {app.exercise(item.exerciseId)?.name}</div>}
+          <div className="setlinks">
+            <button className="linkbtn" onClick={() => setSwapOpen(true)}>
+              Zamień ćwiczenie
+            </button>
+            {ex?.videoUrl?.startsWith("https://") && (
+              <a href={ex.videoUrl} target="_blank" rel="noopener">
+                Technika ↗
+              </a>
+            )}
+          </div>
         </div>
       </div>
-      {/* film ruchu: krótka pętla bez dźwięku; stuknięcie powiększa */}
-      {ex?.clipUrl && <ClipPlayer key={ex.clipUrl} url={ex.clipUrl} label={`Ruch: ${ex.name}`} className="clip-workout" />}
-      <div className="chips">
-        <span className="chip">
-          <b>{item.sets}</b> serie
+
+      {/* założenia w jednej linii */}
+      <p className="planline">
+        <span>
+          <b className="num">
+            {item.sets} × {item.reps}
+          </b>
+          {ex?.unilateral ? " na stronę" : ""}
         </span>
-        <span className="chip">
-          <b>{item.reps}</b> powt.{ex?.unilateral ? " na stronę" : ""}
+        <span>
+          zapas <b className="num">{item.rir}</b>
         </span>
-        <span className="chip">
-          zapas <b>{item.rir}</b> powt. (RIR)
+        <span>
+          przerwa <b className="num">{fmtT(rest)}</b>
         </span>
         {item.targetKg != null && exId === item.exerciseId && (
-          <span className={`chip ${trainerKg !== null ? "chip-new" : ""}`}>
-            {trainerKg !== null ? "nowy ciężar" : "ciężar od trenera"} <b className="num">{fmtKg(item.targetKg)} kg</b>
+          <span className={trainerKg !== null ? "new" : ""}>
+            {trainerKg !== null ? "nowy ciężar" : "od trenera"} <b className="num">{fmtKg(item.targetKg)} kg</b>
           </span>
         )}
-        <span className="chip rest">
-          przerwa
-          <button aria-label="Krótsza przerwa" onClick={() => update((s) => ({ ...s, restOverride: { ...s.restOverride, [item.id]: Math.max(15, rest - 15) } }))}>
-            −
-          </button>
-          <b className="num">{fmtT(rest)}</b>
-          <button aria-label="Dłuższa przerwa" onClick={() => update((s) => ({ ...s, restOverride: { ...s.restOverride, [item.id]: Math.min(600, rest + 15) } }))}>
-            +
-          </button>
-        </span>
-      </div>
-      {item.note && <p className="note" style={{ marginTop: 10 }}>Trener: {item.note}</p>}
-      {ex?.cues && <p className="cues">{ex.cues}</p>}
-
-      {allDone ? (
-        <div className="card donebox pop">
-          <strong>{itemLabel(item)} zrobione</strong>
-          <p className="muted">{mine.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</p>
-          <div className="row center">
-            {list.some((it) => count(it) < it.sets) ? (
-              <button className="btn primary" onClick={() => goto(list.findIndex((it, i) => i > idx && count(it) < it.sets) >= 0 ? list.findIndex((it, i) => i > idx && count(it) < it.sets) : list.findIndex((it) => count(it) < it.sets))}>
-                Następne ćwiczenie
-              </button>
-            ) : (
-              <button className="btn primary" onClick={() => setEnding(true)}>
-                Zakończ trening
-              </button>
-            )}
-            <button className="btn ghost" onClick={() => setExtra(true)}>
-              Dodatkowa seria
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="setlabel">
-            <div className="n">
-              {editing ? "Poprawka · " : ""}Seria {n}
-              <small>/{item.sets}</small>
-            </div>
-            <div className="setlinks">
-              {ex?.videoUrl?.startsWith("https://") && (
-                <a href={ex.videoUrl} target="_blank" rel="noopener">
-                  Technika ↗
-                </a>
-              )}
-              <button className="linkbtn" onClick={() => setSwapOpen(true)}>
-                Zamień ćwiczenie
-              </button>
-            </div>
-          </div>
-          <div className="fields">
-            <div className="field">
-              <label htmlFor="in-kg">Ciężar kg</label>
-              <input id="in-kg" className="num" inputMode="decimal" autoComplete="off" value={kgText} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setKgText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && log()} />
-              <div className="st">
-                <button onClick={() => setKgText(fmtKg(Math.max(0, parseNum(kgText) - 2.5)))}>−2,5</button>
-                <button onClick={() => setKgText(fmtKg(parseNum(kgText) + 2.5))}>+2,5</button>
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="in-reps">Powtórzenia</label>
-              <input id="in-reps" className="num" inputMode="numeric" autoComplete="off" value={repsText} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setRepsText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && log()} />
-              <div className="st">
-                <button onClick={() => setRepsText(String(Math.max(0, Math.round(parseNum(repsText)) - 1)))}>−1</button>
-                <button onClick={() => setRepsText(String(Math.round(parseNum(repsText)) + 1))}>+1</button>
-              </div>
-            </div>
-          </div>
-          <div className="rir" role="group" aria-label="Ile powtórzeń zostało w zapasie">
-            <span>
-              Ile zostało w zapasie? <span className="muted">(opcjonalnie)</span>
-            </span>
-            {[0, 1, 2, 3, 4].map((r) => (
-              <button key={r} aria-pressed={form.rir === r} onClick={() => setForm((f) => ({ ...f, rir: f.rir === r ? null : r }))}>
-                {r === 4 ? "4+" : r}
-              </button>
-            ))}
-          </div>
-          <button className="btn primary big block cta" onClick={log}>
-            {editing ? "Zapisz poprawkę" : remaining - 1 > 0 || n < item.sets ? `Dalej · przerwa ${fmtT(rest)}` : "Ostatnia seria"}
-          </button>
-          {editing && (
-            <button className="btn ghost block" style={{ marginTop: 8 }} onClick={() => setEditing(null)}>
-              Anuluj poprawkę
-            </button>
-          )}
-        </>
-      )}
-
-      {mine.length > 0 && (
-        <div className="logged">
-          {mine.map((s) => (
-            <button key={s.n} className={editing === s.n ? "editing" : ""} onClick={() => setEditing(s.n)} aria-label={`Popraw serię ${s.n}`}>
-              <small>Seria {s.n}</small>
-              <b className="num">
-                {fmtKg(s.kg)} × {s.reps}
-              </b>
-              {s.rir !== null && <span className="muted"> RIR {s.rir}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      </p>
 
       {last ? (
         <div className="lasttime">
-          Ostatnio ({fmtDay(last.log.startedAt)}): <b className="num">{last.sets.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</b>
+          Ostatnio · {fmtDay(last.log.startedAt)}: <b className="num">{last.sets.map((s) => `${fmtKg(s.kg)} × ${s.reps}`).join(" · ")}</b>
           {trainerKg !== null ? (
             <>
               <br />
@@ -354,15 +291,118 @@ export function Workout() {
       ) : (
         <div className="lasttime">Pierwszy raz to ćwiczenie. Dobierz ciężar tak, żeby zostało {item.rir} powt. w zapasie.</div>
       )}
+      {item.note && <p className="tnote">Trener: {item.note}</p>}
+      {ex?.cues && (
+        <details className="cuebox">
+          <summary>Wskazówki do techniki</summary>
+          <p>{ex.cues}</p>
+        </details>
+      )}
 
-      <div className="wnav">
-        <button onClick={() => goto(Math.max(0, idx - 1))} style={{ visibility: idx === 0 ? "hidden" : "visible" }}>
-          ‹ Poprzednie
-        </button>
-        <button onClick={() => goto(Math.min(list.length - 1, idx + 1))} style={{ visibility: idx >= list.length - 1 ? "hidden" : "visible" }}>
-          Pomiń ćwiczenie ›
-        </button>
-      </div>
+      {allDone ? (
+        <div className="card donebox pop">
+          <strong>{itemLabel(item)} zrobione</strong>
+          <p className="muted">{mine.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</p>
+        </div>
+      ) : (
+        <>
+          <div className="setlabel">
+            <div className="n">
+              {editing ? `Poprawka · seria ${n}` : `Seria ${n} z ${item.sets}`}
+            </div>
+            <div className="setdots" aria-hidden="true">
+              {Array.from({ length: total }, (_, i) => (
+                <i key={i} className={setsDone.has(i + 1) ? "on" : i + 1 === n ? "cur" : ""} />
+              ))}
+            </div>
+          </div>
+          <div className="fields">
+            <div className="field">
+              <label htmlFor="in-kg">Ciężar kg</label>
+              <input id="in-kg" className="num" inputMode="decimal" autoComplete="off" value={kgText} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setKgText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && log()} />
+              <span className={`hint ${form.src.startsWith("pierwszy") ? "m" : ""}`}>{kgHint || "\u00a0"}</span>
+              <div className="st">
+                <button onClick={() => setKgText(fmtKg(Math.max(0, parseNum(kgText) - 2.5)))}>−2,5</button>
+                <button onClick={() => setKgText(fmtKg(parseNum(kgText) + 2.5))}>+2,5</button>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="in-reps">Powtórzenia</label>
+              <input id="in-reps" className="num" inputMode="numeric" autoComplete="off" value={repsText} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setRepsText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && log()} />
+              <span className="hint m">cel {item.reps}</span>
+              <div className="st">
+                <button onClick={() => setRepsText(String(Math.max(0, Math.round(parseNum(repsText)) - 1)))}>−1</button>
+                <button onClick={() => setRepsText(String(Math.round(parseNum(repsText)) + 1))}>+1</button>
+              </div>
+            </div>
+          </div>
+          <div className="rir" role="group" aria-label="Ile powtórzeń zostało w zapasie">
+            <span>
+              Ile powtórzeń dałbyś jeszcze radę? <span className="muted">(opcjonalnie)</span>
+            </span>
+            {[0, 1, 2, 3, 4].map((r) => (
+              <button key={r} className={inGoal(r) ? "goal" : ""} aria-pressed={form.rir === r} onClick={() => setForm((f) => ({ ...f, rir: f.rir === r ? null : r }))}>
+                {r === 4 ? "4+" : r}
+                {inGoal(r) && <small>cel</small>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {mine.length > 0 && (
+        <div className="logged">
+          {mine.map((s) => (
+            <button key={s.n} className={editing === s.n ? "editing" : ""} onClick={() => setEditing(s.n)} aria-label={`Popraw serię ${s.n}`}>
+              <small>Seria {s.n}</small>
+              <b className="num">
+                {fmtKg(s.kg)} × {s.reps}
+              </b>
+              {s.rir !== null && <span className="muted"> zapas {s.rir}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* przypięty u dołu: zapis serii zawsze pod kciukiem */}
+      {!ending && (
+        <div className="wdock">
+          <div>
+            {allDone ? (
+              <>
+                <button className="btn ghost dock-side" onClick={() => setExtra(true)}>
+                  + Seria
+                </button>
+                {hasNext ? (
+                  <button className="btn primary big" onClick={() => goto(nextOpen())}>
+                    Następne ćwiczenie
+                  </button>
+                ) : (
+                  <button className="btn primary big" onClick={() => setEnding(true)}>
+                    Zakończ trening
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {editing && (
+                  <button className="btn ghost dock-side" onClick={() => setEditing(null)}>
+                    Anuluj
+                  </button>
+                )}
+                <button className="btn primary big cta" onClick={log}>
+                  {editing ? "Zapisz poprawkę" : `Zapisz serię ${n}`}
+                </button>
+                {!editing && idx < list.length - 1 && (
+                  <button className="btn ghost dock-side dock-next" onClick={() => goto(idx + 1)} aria-label="Pomiń ćwiczenie – następne">
+                    ›
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {swapOpen && (
         <SwapSheet
@@ -379,7 +419,7 @@ export function Workout() {
           onClose={() => setSwapOpen(false)}
         />
       )}
-    </>
+    </div>
   );
 }
 

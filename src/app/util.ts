@@ -18,6 +18,8 @@ export interface RestState {
   endAt: number;
   total: number;
   next: string;
+  /** pozycja planu, po której jest ta przerwa – zmiana długości zapamiętywana dla tego ćwiczenia */
+  itemId?: Id;
 }
 
 export interface LocalState {

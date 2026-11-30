@@ -69,8 +69,18 @@ export function RestOverlay() {
   }, []);
 
   const close = () => update((s) => ({ ...s, rest: null }));
+  // zmiana długości przerwy obowiązuje też przy kolejnych seriach tego ćwiczenia (jak dawny −/+ na ekranie serii)
   const add = (sec: number) =>
-    update((s) => (s.rest ? { ...s, rest: { ...s.rest, endAt: Math.max(Date.now(), s.rest.endAt) + sec * 1000, total: Math.max(1, s.rest.total + sec) } } : s));
+    update((s) => {
+      if (!s.rest) return s;
+      const total = Math.max(1, s.rest.total + sec);
+      const id = s.rest.itemId;
+      return {
+        ...s,
+        rest: { ...s.rest, endAt: Math.max(Date.now(), s.rest.endAt) + sec * 1000, total },
+        restOverride: id ? { ...s.restOverride, [id]: Math.min(600, Math.max(15, total)) } : s.restOverride,
+      };
+    });
 
   return (
     <div className={`restov ${go ? "go" : ""}`} aria-live="polite">
@@ -115,6 +125,7 @@ export function RestOverlay() {
           +15 s
         </button>
       </div>
+      {rest.itemId && <div className="rest-mem">Zmiana zostaje dla kolejnych serii tego ćwiczenia</div>}
       <button className="btn primary" onClick={close}>
         {go ? "Zaczynam" : "Pomiń przerwę"}
       </button>

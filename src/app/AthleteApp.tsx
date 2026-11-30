@@ -524,8 +524,9 @@ function Shell({ children, sync, queue = 0, demo, hideTabs }: { children: ReactN
   const view = ctx?.view ?? "home";
   return (
     <>
-      <div className={`wrap ${wide ? `wide v-${view}` : ""}`}>
-        <header className="top">
+      <div className={`wrap v-${view} ${wide ? "wide" : ""}`}>
+        {/* ekran treningu w telefonie: bez paska z logo (na górze jest pasek treningu) – chyba że jest stan wysyłki */}
+        <header className="top" hidden={!!hideTabs && !wide && !demo && sync === "ok" && !queue}>
           <div className="brand">
             Move<b>you</b>
           </div>
