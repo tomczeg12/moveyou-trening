@@ -104,6 +104,9 @@ await j.page.reload();
 await j.page.waitForTimeout(800);
 await j.page.click("nav.tabs button:has-text('Sesje')");
 await j.page.waitForTimeout(500);
+// lista pokazuje 4 najbliższe sesje – zależnie od dnia tygodnia ta może być dalej
+const more = j.page.locator("button:has-text('Pokaż wszystkie')");
+if (await more.count()) await more.first().click();
 const row2 = j.page.locator(".sess-list li", { hasText: "11:00" }).first();
 await row2.locator("button:has-text('Odwołaj')").click();
 await row2.locator("button:has-text('Odwołaj dla obojga')").click();
@@ -115,6 +118,7 @@ await e.page.reload();
 await e.page.waitForTimeout(800);
 await e.page.click("nav.tabs button:has-text('Sesje')");
 await e.page.waitForTimeout(500);
+if (await e.page.locator("button:has-text('Pokaż wszystkie')").count()) await e.page.locator("button:has-text('Pokaż wszystkie')").first().click();
 const ewaRow2 = (await e.page.locator(".sess-list li", { hasText: "11:00" }).first().innerText().catch(() => "")).replace(/\n/g, " / ");
 console.log("Ewa widzi:", ewaRow2);
 if (ewaRow2 && !/drugą osobę/.test(ewaRow2)) problem("Ewa", "nie widać, że sesję odwołała druga osoba z pary");
