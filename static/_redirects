@@ -1,2 +1,4 @@
-# Aplikacja na Androida: stały adres we własnej domenie, plik w Supabase Storage (bucket „aplikacja”, migracja 39).
-/moveyou.apk https://ivxydmpklovbxsbnfqjc.supabase.co/storage/v1/object/public/aplikacja/moveyou.apk 302
+# Aplikacja na Androida: stały adres we własnej domenie.
+# Docelowo plik w Supabase Storage (bucket „aplikacja”, migracja 39) – po dodaniu sekretu SUPABASE_SERVICE_KEY w GitHubie
+# zamień cel na: https://ivxydmpklovbxsbnfqjc.supabase.co/storage/v1/object/public/aplikacja/moveyou.apk
+/moveyou.apk https://github.com/tomczeg12/moveyou-trening/releases/download/android/moveyou.apk 302
