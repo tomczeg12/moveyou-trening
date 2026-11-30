@@ -36,15 +36,34 @@ export function todayISO(now = Date.now()): string {
 }
 
 /** Bieżący tydzień planu (1..weeks) liczony od daty startu; 0 = plan jeszcze się nie zaczął. */
-export function currentWeek(program: Program, now = Date.now()): number {
+/** Poniedziałek (00:00, czas lokalny) tygodnia, w którym jest podana chwila. */
+export function mondayOf(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+/**
+ * Tydzień planu według tygodni kalendarzowych: tydzień 1 to tydzień (pon–niedz), w którym plan wystartował,
+ * a każdy kolejny poniedziałek zaczyna następny – także gdy start wypadł w środku tygodnia.
+ * 0 = plan jeszcze się nie zaczął; po ostatnim tygodniu zostaje ostatni.
+ */
+export function currentWeek(program: Pick<Program, "startDate" | "weeks">, now = Date.now()): number {
   if (!program.startDate) return 1;
-  const days = Math.floor((now - parseDate(program.startDate)) / DAY);
-  if (days < 0) return 0;
+  const start = parseDate(program.startDate);
+  if (now < start) return 0;
+  // różnica w dniach kalendarzowych (zaokrąglenie: zmiana czasu letniego/zimowego)
+  const days = Math.round((mondayOf(now) - mondayOf(start)) / DAY);
   return Math.min(program.weeks, Math.floor(days / 7) + 1);
 }
 
+/** Koniec planu: poniedziałek po ostatnim tygodniu kalendarzowym planu. */
 export function planEndsAt(program: Program): number | null {
-  return program.startDate ? parseDate(program.startDate) + program.weeks * 7 * DAY : null;
+  if (!program.startDate) return null;
+  const d = new Date(mondayOf(parseDate(program.startDate)));
+  d.setDate(d.getDate() + program.weeks * 7);
+  return d.getTime();
 }
 
 export function e1rm(kg: number, reps: number): number {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alerts, assignTemplate, compliance, currentWeek, DAY, e1rm, itemLabel, itemsForWeek, parseDate, personalRecords, prsInLog, readyToProgress, variantForWeek, withTargetKg, roundKg, defaultStep } from "./plan";
+import { alerts, assignTemplate, compliance, currentWeek, planEndsAt, DAY, e1rm, itemLabel, itemsForWeek, parseDate, personalRecords, prsInLog, readyToProgress, variantForWeek, withTargetKg, roundKg, defaultStep } from "./plan";
 import { demoData, seedExercises, seedTemplate } from "./seed";
 import type { Program, WorkoutLog } from "./types";
 
@@ -36,6 +36,19 @@ describe("tydzień planu klienta", () => {
     expect(currentWeek(plan, parseDate("2026-11-02"))).toBe(1);
     expect(currentWeek(plan, parseDate("2026-11-09"))).toBe(2);
     expect(currentWeek(plan, now)).toBe(4);
+  });
+  it("start w środku tygodnia: kolejny tydzień zaczyna się w poniedziałek", () => {
+    const wed: Program = { ...plan, startDate: "2026-11-25" }; // środa
+    expect(currentWeek(wed, parseDate("2026-11-25") + 8 * 3600e3)).toBe(1);
+    expect(currentWeek(wed, parseDate("2026-11-29") + 20 * 3600e3)).toBe(1); // niedziela
+    expect(currentWeek(wed, parseDate("2026-11-30") + 6 * 3600e3)).toBe(2); // poniedziałek
+    expect(currentWeek(wed, parseDate("2026-12-07"))).toBe(3);
+    expect(currentWeek(wed, parseDate("2026-11-24"))).toBe(0); // dzień przed startem
+    expect(new Date(planEndsAt(wed)!).toDateString()).toBe(new Date(2027, 1, 15).toDateString()); // pon. po 12 tyg. od 23.11
+  });
+  it("zmiana czasu (koniec marca) nie przesuwa tygodnia", () => {
+    const spring: Program = { ...plan, startDate: "2027-03-24" };
+    expect(currentWeek(spring, parseDate("2027-03-29") + 3600e3)).toBe(2);
   });
   it("0 przed startem i maksymalnie liczba tygodni", () => {
     expect(currentWeek(plan, parseDate("2026-11-01"))).toBe(0);

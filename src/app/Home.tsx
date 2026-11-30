@@ -16,6 +16,8 @@ export function Home() {
   const { data, logs, local } = app;
   const program = data.program;
   const [pick, setPick] = useState<string | null>(null);
+  // podgląd innego tygodnia planu (klik w pasek tygodni); null = bieżący tydzień
+  const [viewWeek, setViewWeek] = useState<number | null>(null);
   const [notif, setNotif] = useState(notifyState());
   useEffect(() => {
     void notifyStateAsync().then(setNotif);
@@ -34,18 +36,20 @@ export function Home() {
   const week = planWeek(data);
   const notStarted = week === 0;
   const wk = Math.max(1, week);
-  const variant = variantForWeek(wk);
+  const shown = viewWeek ?? wk;
+  const preview = shown !== wk;
+  const variant = variantForWeek(shown);
   const doneIn = (w: number) => new Set(logs.filter((l) => l.programId === program.id && l.week === w).map((l) => l.trainingId));
-  const done = doneIn(wk);
+  const done = doneIn(shown);
   const suggested = program.trainings.find((t) => !done.has(t.id))?.id ?? program.trainings[0]?.id;
   const tid = pick ?? suggested;
   const training = program.trainings.find((t) => t.id === tid);
-  const items = weekItems(training, wk);
+  const items = weekItems(training, shown);
   const act = local.active;
   const lastComment = logs.find((l) => l.trainerComment);
   const varLabels = program.trainings.flatMap((t) => t.items.filter((i) => i.variant === variant).map(itemLabel));
   const uniqueVar = [...new Set(varLabels)].sort().join(", ");
-  const finished = week === program.weeks && program.trainings.every((t) => done.has(t.id));
+  const finished = !preview && week === program.weeks && program.trainings.every((t) => done.has(t.id));
 
   const lastTop = (exId: string) => {
     const l = logs.find((x) => x.sets.some((s) => s.exerciseId === exId && s.kg > 0));
@@ -100,10 +104,18 @@ export function Home() {
             const full = program.trainings.length > 0 && program.trainings.every((t) => d.has(t.id));
             const half = !full && d.size > 0;
             return (
-              <span key={w} className={`wb ${full ? "full" : ""} ${w === week ? "cur" : ""}`} title={`Tydzień ${w}`}>
+              <button
+                key={w}
+                type="button"
+                id={`wk-${w}`}
+                className={`wb ${full ? "full" : ""} ${w === week ? "cur" : ""} ${w === shown && preview ? "sel" : ""}`}
+                title={w === wk ? `Tydzień ${w} (bieżący)` : `Pokaż ćwiczenia tygodnia ${w}`}
+                aria-pressed={w === shown}
+                onClick={() => setViewWeek(w === wk ? null : w)}
+              >
                 {half && <i className="h" />}
                 <span>{w}</span>
-              </span>
+              </button>
             );
           })}
         </div>
@@ -112,7 +124,7 @@ export function Home() {
           {uniqueVar && (
             <>
               <br />
-              Wariant <b>{variant}</b>: w tym tygodniu <b>{uniqueVar}</b>, reszta na każdym treningu.
+              Wariant <b>{variant}</b>: {preview ? `w tygodniu ${shown}` : "w tym tygodniu"} <b>{uniqueVar}</b>, reszta na każdym treningu.
             </>
           )}
         </p>
@@ -160,14 +172,14 @@ export function Home() {
               <button key={t.id} aria-pressed={t.id === tid} onClick={() => setPick(t.id)}>
                 <strong>{t.name.split("·")[0].trim()}</strong>
                 {t.name.includes("·") && <small>{t.name.split("·").slice(1).join("·").trim()}</small>}
-                {done.has(t.id) && <span className="ok">✓ zrobiony w tym tygodniu</span>}
+                {done.has(t.id) && <span className="ok">✓ zrobiony {preview ? `w tygodniu ${shown}` : "w tym tygodniu"}</span>}
               </button>
             ))}
           </div>
         )}
         <div className="card">
           <div className="eyebrow">
-            Dzisiaj · {items.length} ćwiczeń · {items.reduce((s, e) => s + e.sets, 0)} serii
+            {preview ? `Tydzień ${shown} – podgląd` : "Dzisiaj"} · {items.length} ćwiczeń · {items.reduce((s, e) => s + e.sets, 0)} serii
           </div>
           <ul className="exlist">
             {items.map((it) => {
@@ -197,10 +209,17 @@ export function Home() {
             })}
           </ul>
         </div>
-        {!act && training && (
-          <button className="btn primary big block" disabled={!items.length} onClick={() => app.startWorkout(training.id, wk)}>
-            Zaczynamy {training.name.split("·")[0].trim()}
+        {preview ? (
+          <button id="wk-back" className="btn ghost big block" onClick={() => setViewWeek(null)}>
+            Wróć do bieżącego tygodnia ({wk})
           </button>
+        ) : (
+          !act &&
+          training && (
+            <button className="btn primary big block" disabled={!items.length} onClick={() => app.startWorkout(training.id, wk)}>
+              Zaczynamy {training.name.split("·")[0].trim()}
+            </button>
+          )
         )}
         {isIOS() && !isNative() ? (
           // iPhone (Safari / ekran główny): iOS zatrzymuje stronę w tle, więc powiadomienie z telefonu nie przyjdzie.

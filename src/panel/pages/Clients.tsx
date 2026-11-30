@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../data/store";
-import { activeProgram, compliance, currentWeek, DAY, fmtDate, logsFor, parseDate, uid } from "../../shared/domain/plan";
+import { activeProgram, compliance, currentWeek, fmtDate, logsFor, uid } from "../../shared/domain/plan";
 import { useOrg } from "../org";
 import { loadStudioClients, loadStudioStats, type StudioClientRow, type StudioStats } from "../../shared/studio";
 import type { Client, ClientStatus } from "../../shared/domain/types";
@@ -115,7 +115,7 @@ export function Clients() {
   const otherRows: Row[] = studio
     .filter((c) => !own.has(c.id))
     .map((c) => {
-      const wk = c.plan?.startDate ? Math.floor((Date.now() - parseDate(c.plan.startDate)) / (7 * DAY)) + 1 : 0;
+      const wk = c.plan?.startDate ? currentWeek({ startDate: c.plan.startDate, weeks: c.plan.weeks }) : 0;
       return {
         id: c.id,
         name: c.name,

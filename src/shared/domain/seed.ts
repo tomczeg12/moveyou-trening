@@ -1,4 +1,4 @@
-import { DAY, itemsForWeek, todayISO, parseDate } from "./plan";
+import { DAY, itemsForWeek, todayISO, parseDate, mondayOf } from "./plan";
 import { addDays, toLocal } from "./calendar";
 import type { Client, Exercise, Package, PlanItem, Program, Session, Variant, WorkoutLog } from "./types";
 
@@ -119,7 +119,8 @@ export const seedTemplate: Program = {
 
 /** Dane przykładowe do trybu demo: jeden klient z planem w 3. tygodniu i 5 treningami. */
 export function demoData(now = Date.now()): { clients: Client[]; programs: Program[]; logs: WorkoutLog[] } {
-  const start = todayISO(now - 17 * DAY);
+  // start w poniedziałek dwa tygodnie temu: plan jest zawsze w 3. tygodniu (tygodnie kalendarzowe)
+  const start = todayISO(mondayOf(now) - 14 * DAY + 12 * 3600e3);
   const client: Client = {
     id: "demo-klient-tomek",
     name: "Tomek Sz.",
@@ -147,11 +148,12 @@ export function demoData(now = Date.now()): { clients: Client[]; programs: Progr
     rdl: 70, "wznosy-hantli-bokiem": 8, "wznosy-wyciag-dolny-bokiem": 5, "uginanie-hantli-skos": 10, "skull-crusher": 20,
   };
   // [dzień od startu, indeks treningu]
-  const schedule: [number, number][] = [[1, 0], [4, 1], [8, 0], [11, 1], [15, 0]];
+  const schedule: [number, number][] = [[1, 0], [4, 1], [7, 0], [10, 1], [14, 0]];
   const logs: WorkoutLog[] = schedule.map(([day, ti], k) => {
     const training = plan.trainings[ti];
     const week = Math.floor(day / 7) + 1;
-    const startedAt = parseDate(start) + day * DAY + 17 * 3600e3;
+    // ostatni trening najpóźniej 3 godziny przed „teraz” (gdy demo otwarto w poniedziałek rano)
+    const startedAt = Math.min(parseDate(start) + day * DAY + 17 * 3600e3, now - 3 * 3600e3 - (schedule.length - 1 - k) * 60e3);
     const sets = itemsForWeek(training, week).flatMap((it) => {
       const lo = parseInt(it.reps, 10);
       const kg = (base[it.exerciseId] ?? 20) + (week >= 3 ? 2.5 : 0);
