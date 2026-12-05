@@ -121,7 +121,7 @@ export function StudioClient({ id }: { id: string }) {
                               {it ? <b>{itemLabel(it)} </b> : null}
                               {exName(sets[0].exerciseId)}
                             </span>
-                            <span className="num">{sets.sort((a, b) => a.n - b.n).map((s) => `${fmtKg(s.kg)}×${s.reps}`).join("  ")}</span>
+                            <span className="num">{sets.sort((a, b) => a.n - b.n).map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(" · ")}</span>
                           </li>
                         );
                       })}

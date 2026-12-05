@@ -771,9 +771,15 @@ s.gone { text-decoration: line-through; text-decoration-thickness: 2px; opacity:
 /* klienci studia (administrator) */
 .studio-logs { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .studio-logs > li { padding-bottom: 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
-.studio-sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
-.studio-sets li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* ćwiczenie = stały blok: nazwa, pod nią serie (na szerokim ekranie serie po prawej); linia między ćwiczeniami */
+.studio-sets { list-style: none; margin: 0; padding: 0; display: grid; font-size: 13px; }
+.studio-sets li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 9px 0; border-top: 1px solid var(--line); }
+.studio-sets li:first-child { border-top: 0; padding-top: 2px; }
 .studio-sets .num { color: var(--accent); }
+@media (min-width: 901px) {
+  .studio-sets li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: baseline; }
+  .studio-sets .num { text-align: right; }
+}
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13.5px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; }
