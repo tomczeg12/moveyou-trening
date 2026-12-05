@@ -671,3 +671,8 @@ a.btn{text-decoration:none}
 .theme-seg{display:grid;grid-template-columns:repeat(3,auto);gap:4px}
 .theme-seg button{min-height:34px;padding:0 10px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mist);box-shadow:inset 0 0 0 1px var(--line)}
 .theme-seg button[aria-checked="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+
+/* karta z komunikatem do ukrycia (np. „Od trenera”): krzyżyk w prawym górnym rogu */
+.card.dismissable{position:relative;padding-right:52px}
+.card-x{position:absolute;top:8px;right:8px;width:40px;height:40px;display:grid;place-items:center;font-size:22px;line-height:1;color:var(--muted)}
+.card-x:hover,.card-x:focus-visible{color:var(--fg)}

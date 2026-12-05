@@ -68,6 +68,22 @@ await o.page.waitForTimeout(1200);
 await o.page.click("nav.tabs button:has-text('Historia')");
 await o.page.waitForTimeout(500);
 console.log("Ola historia:", (await o.page.locator("main").innerText()).slice(0, 300).replace(/\n/g, " / "));
+// karta „Od trenera” na ekranie Trening: krzyżyk ukrywa ją na stałe (komentarz zostaje w Historii)
+await o.page.click("nav.tabs button:has-text('Trening')");
+await o.page.waitForTimeout(400);
+const coachCard = o.page.locator(".card.coach:has-text('Super!')");
+const before = await coachCard.count();
+await coachCard.locator(".card-x").click().catch(() => {});
+await o.page.waitForTimeout(200);
+const afterClick = await coachCard.count();
+await o.page.reload();
+await o.page.waitForTimeout(1200);
+const afterReload = await coachCard.count();
+await o.page.click("nav.tabs button:has-text('Historia')");
+await o.page.waitForTimeout(400);
+const inHistory = (await o.page.locator("main").innerText()).includes("Super!");
+console.log("Ola: karta komentarza przed/po ukryciu/po odświeżeniu:", before, afterClick, afterReload, "| w Historii:", inHistory);
+if (before !== 1 || afterClick !== 0 || afterReload !== 0 || !inHistory) problem("Ola", "ukrywanie karty „Od trenera” nie działa albo komentarz zniknął z Historii");
 
 // 4. Bartek kopiuje szablon Anny z biblioteki
 const b = await person("Bartek");

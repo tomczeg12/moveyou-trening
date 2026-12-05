@@ -22,6 +22,23 @@ export function Home() {
   useEffect(() => {
     void notifyStateAsync().then(setNotif);
   }, []);
+  // ukryty komentarz trenera (krzyżyk na karcie): nowy albo zmieniony komentarz pokaże się znowu
+  const [hiddenComments, setHiddenComments] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(HIDDEN_COMMENTS_KEY) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const hideComment = (l: { id: string; trainerComment?: string }) => {
+    const next = [...hiddenComments, commentKey(l)].slice(-100);
+    setHiddenComments(next);
+    try {
+      localStorage.setItem(HIDDEN_COMMENTS_KEY, JSON.stringify(next));
+    } catch {
+      /* bez pamięci: karta wróci po odświeżeniu */
+    }
+  };
 
   if (!program)
     return (
@@ -156,9 +173,12 @@ export function Home() {
       <TermChanges />
       <NextSession />
 
-      {lastComment && (
+      {lastComment && !hiddenComments.includes(commentKey(lastComment)) && (
         <section className="h-side">
-          <div className="card coach">
+          <div className="card coach dismissable">
+            <button className="card-x" aria-label="Ukryj komentarz trenera (zostaje w Historii)" title="Ukryj (komentarz zostaje w Historii)" onClick={() => hideComment(lastComment)}>
+              ×
+            </button>
             <div className="eyebrow">Od trenera · {fmtDay(lastComment.startedAt)}</div>
             <p>{lastComment.trainerComment}</p>
           </div>
@@ -361,6 +381,15 @@ function TermChanges() {
       </div>
     </section>
   );
+}
+
+const HIDDEN_COMMENTS_KEY = "moveyou-hidden-comments";
+/** Klucz komentarza: trening + treść (zmiana treści = nowy komentarz). */
+function commentKey(l: { id: string; trainerComment?: string }): string {
+  const t = l.trainerComment ?? "";
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return `${l.id}:${h}`;
 }
 
 const WELCOME_KEY = "moveyou-welcome-seen";
