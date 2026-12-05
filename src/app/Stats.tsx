@@ -13,7 +13,7 @@ function isoWeekKey(ts: number) {
   return y * 100 + 1 + Math.round(((d.getTime() - w1.getTime()) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7);
 }
 
-const COLORS = ["var(--accent)", "var(--hot)", "var(--mist)"];
+const COLORS = ["var(--accent-fg)", "var(--hot)", "var(--mist)"];
 
 export function Stats() {
   const app = useApp();

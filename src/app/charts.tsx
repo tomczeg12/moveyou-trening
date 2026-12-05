@@ -97,8 +97,8 @@ export function ProgressLine({ pts }: { pts: { at: number; rm: number; kg: numbe
         })}
         {pts.length > 1 && (
           <>
-            <polygon points={`${X(0)},${pt + ih} ${line} ${X(li)},${pt + ih}`} fill="var(--accent)" fillOpacity=".12" />
-            <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round" />
+            <polygon points={`${X(0)},${pt + ih} ${line} ${X(li)},${pt + ih}`} fill="var(--accent-fg)" fillOpacity=".12" />
+            <polyline points={line} fill="none" stroke="var(--accent-fg)" strokeWidth="2.5" strokeLinejoin="round" />
           </>
         )}
         {pts.map((p, i) => (
@@ -106,8 +106,8 @@ export function ProgressLine({ pts }: { pts: { at: number; rm: number; kg: numbe
             <title>{`${dm(p.at)}: ${p.kg} kg`}</title>
           </circle>
         ))}
-        <circle cx={X(li)} cy={Y(pts[li].rm)} r="6" fill="var(--accent)" stroke="var(--bg)" strokeWidth="2" />
-        <text x={Math.min(X(li) + 8, W - 4)} y={Y(pts[li].rm) - 10} textAnchor="end" style={{ fill: "var(--accent)", fontWeight: 700, fontSize: 13 }}>
+        <circle cx={X(li)} cy={Y(pts[li].rm)} r="6" fill="var(--accent-fg)" stroke="var(--bg)" strokeWidth="2" />
+        <text x={Math.min(X(li) + 8, W - 4)} y={Y(pts[li].rm) - 10} textAnchor="end" style={{ fill: "var(--accent-fg)", fontWeight: 700, fontSize: 13 }}>
           {Math.round(pts[li].rm)} kg
         </text>
         <text x={X(0)} y={H - 8} textAnchor={pts.length === 1 ? "middle" : "start"}>

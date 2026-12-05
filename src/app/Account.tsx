@@ -1,3 +1,4 @@
+import { ThemeSwitch } from "../shared/ThemeSwitch";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FeedbackButton } from "./Feedback";
@@ -106,6 +107,7 @@ function AccountSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <div className="acc-menu">
+          <ThemeSwitch className="acc-row" />
           {app.switchDemoClient && (
             <label className="acc-row">
               <span>Konto demo</span>

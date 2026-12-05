@@ -10,6 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MOVEYOU">
+<script>
+/* motyw przed pierwszym malowaniem (bez mignięcia); wybór w ustawieniach: src/shared/theme.ts */
+(function(){try{var p=localStorage.getItem("moveyou-theme"),t=p==="light"||(p==="system"&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";var r=document.documentElement;r.setAttribute("data-theme",t);r.style.colorScheme=t;if(t==="light"){document.querySelector('meta[name="theme-color"]').setAttribute("content","#F4F3EF");document.querySelector('meta[name="color-scheme"]').setAttribute("content","light");var s=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(s)s.setAttribute("content","default");}}catch(e){}})();
+</script>
 <title>MOVEYOU</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="icon" href="./favicon.png" type="image/png">

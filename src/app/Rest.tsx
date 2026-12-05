@@ -130,7 +130,7 @@ export function RestOverlay() {
             cy="100"
             r="90"
             fill="none"
-            stroke="var(--accent)"
+            stroke="var(--accent-fg)"
             strokeWidth="12"
             strokeLinecap="round"
             strokeDasharray={C}

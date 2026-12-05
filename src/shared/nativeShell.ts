@@ -2,6 +2,7 @@
 // powrót z logowania (Google, link z maila) i systemowy przycisk Wstecz na Androidzie.
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "./supabase";
+import { activeTheme } from "./theme";
 
 /** Adres powrotu po logowaniu w przeglądarce systemowej (zarejestrowany w AndroidManifest i w Supabase). */
 export const NATIVE_REDIRECT = "pl.moveyou.trening://login";
@@ -20,7 +21,8 @@ export async function startNativeShell(opts: { afterLogin?: () => void } = {}): 
 
   try {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
-    await StatusBar.setStyle({ style: Style.Dark });
+    // ikony paska stanu: jasne na ciemnym motywie, ciemne na jasnym (zmiana motywu: theme.ts)
+    await StatusBar.setStyle({ style: activeTheme() === "light" ? Style.Light : Style.Dark });
   } catch {
     /* ignoruj */
   }

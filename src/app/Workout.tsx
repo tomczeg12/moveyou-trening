@@ -277,13 +277,13 @@ export function Workout() {
           {trainerKg !== null ? (
             <>
               <br />
-              <b style={{ color: "var(--accent)" }}>Trener podniósł ciężar do {fmtKg(trainerKg)} kg.</b> Zacznij od dołu zakresu powtórzeń.
+              <b style={{ color: "var(--accent-fg)" }}>Trener podniósł ciężar do {fmtKg(trainerKg)} kg.</b> Zacznij od dołu zakresu powtórzeń.
             </>
           ) : (
             lastAllTop && (
               <>
                 <br />
-                Ostatnio wszystkie serie na górze zakresu. <b style={{ color: "var(--accent)" }}>Czas dołożyć ciężaru.</b>
+                Ostatnio wszystkie serie na górze zakresu. <b style={{ color: "var(--accent-fg)" }}>Czas dołożyć ciężaru.</b>
               </>
             )
           )}

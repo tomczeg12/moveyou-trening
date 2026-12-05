@@ -52,7 +52,7 @@ export function DemoLogins({ show, onTrainer, onClient }: { show: "all" | "train
   return (
     <div className="demo-logins" style={{ display: "grid", gap: 8, marginTop: 18, paddingTop: 16, borderTop: "1px dashed rgba(255,181,71,.5)" }}>
       <p className="muted small" style={{ margin: 0 }}>
-        <b style={{ color: "#ffb547" }}>Środowisko testowe.</b> Zaloguj się jednym kliknięciem na konto przykładowe (dane fikcyjne, odświeżane co noc):
+        <b style={{ color: "var(--staging-ink, #ffb547)" }}>Środowisko testowe.</b> Zaloguj się jednym kliknięciem na konto przykładowe (dane fikcyjne, odświeżane co noc):
       </p>
       {list.map((a) => (
         <button

@@ -275,10 +275,10 @@ export function LineChart({ points, unit = "kg" }: { points: { at: number; value
             </text>
           </g>
         ))}
-        {points.length > 1 && <polygon points={`${X(0)},${pt + ih} ${line} ${X(points.length - 1)},${pt + ih}`} fill="var(--accent)" fillOpacity="0.1" />}
-        {points.length > 1 && <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round" />}
+        {points.length > 1 && <polygon points={`${X(0)},${pt + ih} ${line} ${X(points.length - 1)},${pt + ih}`} fill="var(--accent-fg)" fillOpacity="0.1" />}
+        {points.length > 1 && <polyline points={line} fill="none" stroke="var(--accent-fg)" strokeWidth="2.5" strokeLinejoin="round" />}
         {points.map((p, i) => (
-          <circle key={i} cx={X(i)} cy={Y(p.value)} r={i === points.length - 1 ? 5.5 : 3.5} fill={i === points.length - 1 ? "var(--accent)" : "var(--fg)"}>
+          <circle key={i} cx={X(i)} cy={Y(p.value)} r={i === points.length - 1 ? 5.5 : 3.5} fill={i === points.length - 1 ? "var(--accent-fg)" : "var(--fg)"}>
             <title>{`${d(p.at)}: ${Math.round(p.value)} ${unit}${p.label ? ` (${p.label})` : ""}`}</title>
           </circle>
         ))}

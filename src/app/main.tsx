@@ -13,6 +13,7 @@ import { detachPush, startNativePush, syncPush } from "../shared/push";
 import { startDeviceDetection } from "../shared/device";
 import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
+import { initTheme } from "../shared/theme";
 import "./app.css";
 
 function Root() {
@@ -218,6 +219,7 @@ if (isNativeApp()) {
   void startNativePush();
 } else registerServiceWorker();
 startErrorReporting("app");
+initTheme();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary source="app">

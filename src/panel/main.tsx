@@ -10,6 +10,7 @@ import { isAdmin, isTrainer } from "../shared/auth";
 import { startDeviceDetection } from "../shared/device";
 import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
+import { initTheme } from "../shared/theme";
 import { startNativeShell } from "../shared/nativeShell";
 import { savedRole } from "../shared/auth";
 import { detachPush, startNativePush, syncPush } from "../shared/push";
@@ -70,6 +71,7 @@ showStagingFlag();
 void startNativeShell({ afterLogin: () => savedRole() === "client" && location.assign("../index.html") });
 void startNativePush();
 startErrorReporting("panel");
+initTheme();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary source="panel">

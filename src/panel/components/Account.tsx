@@ -1,3 +1,4 @@
+import { ThemeSwitch } from "../../shared/ThemeSwitch";
 import { useEffect, useRef, useState } from "react";
 import { myTrainerName } from "../../shared/auth";
 import { openFeedback } from "./Feedback";
@@ -59,6 +60,7 @@ function PushItem() {
 function Items({ onSignOut, close }: { onSignOut?: () => void; close: () => void }) {
   return (
     <>
+      <ThemeSwitch className="menu-theme" />
       <PushItem />
       {onSignOut && (
         <button role="menuitem" onClick={() => (close(), openNotifPrefs())}>
