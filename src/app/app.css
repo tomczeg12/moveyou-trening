@@ -489,7 +489,7 @@ html:not(.touch) .btn.ghost:hover{background:var(--surface-2)}
 .card.welcome ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--mist);font-size:14px}
 .card.welcome b{color:var(--fg)}
 .card.welcome .btn{align-self:flex-start}
-.slot-grid button.taken{opacity:.6;color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--hatch) 6px 12px);display:flex;flex-direction:column;align-items:center;gap:0;padding:7px 0}
+.slot-grid button.taken{color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--hatch) 6px 12px);display:flex;flex-direction:column;align-items:center;gap:0;padding:7px 0}
 .slot-grid button.taken small{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .slot-grid button.waiting{opacity:.9;box-shadow:inset 0 0 0 1px var(--hot)}
 .slot-grid button.waiting small{color:var(--hot)}
