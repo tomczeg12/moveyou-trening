@@ -23,22 +23,8 @@ export function Home() {
     void notifyStateAsync().then(setNotif);
   }, []);
   // ukryty komentarz trenera (krzyżyk na karcie): nowy albo zmieniony komentarz pokaże się znowu
-  const [hiddenComments, setHiddenComments] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(HIDDEN_COMMENTS_KEY) ?? "[]") as string[];
-    } catch {
-      return [];
-    }
-  });
-  const hideComment = (l: { id: string; trainerComment?: string }) => {
-    const next = [...hiddenComments, commentKey(l)].slice(-100);
-    setHiddenComments(next);
-    try {
-      localStorage.setItem(HIDDEN_COMMENTS_KEY, JSON.stringify(next));
-    } catch {
-      /* bez pamięci: karta wróci po odświeżeniu */
-    }
-  };
+  const [hiddenComments, hideCommentKey] = useHidden(HIDDEN_COMMENTS_KEY);
+  const hideComment = (l: { id: string; trainerComment?: string }) => hideCommentKey(commentKey(l));
 
   if (!program)
     return (
@@ -298,17 +284,26 @@ function NextSession() {
   // sesja w parze, z której zrezygnowała ta osoba, nie jest już „jej najbliższą sesją”
   const me = app.data.client.id;
   const next = upcoming(app.data.sessions, Date.now()).filter((x) => !(x.absentIds ?? []).includes(me))[0];
+  // ukryta karta (krzyżyk): dotyczy tej sesji w tym stanie – następna sesja, nowy termin albo potwierdzenie pokażą ją znowu
+  const [hidden, hide] = useHidden(HIDDEN_SESSIONS_KEY);
   if (!next) return null;
+  const key = `${next.id}:${next.start}:${next.status}`;
+  if (hidden.includes(key)) return null;
   return (
     <section className="h-side">
-      <button className="card next-sess" onClick={() => app.go("sessions")}>
-        <span className="eyebrow">Najbliższa sesja z trenerem</span>
-        <b className="num">{fmtSessionDate(next.start)}</b>
-        <span className="muted small">
-          {next.status === "confirmed" ? kindLabel(next.kind) : statusLabel(next.status)}
-          {(next.absentIds ?? []).length > 0 && " · druga osoba z pary nie przyjdzie"}
-        </span>
-      </button>
+      <div className="card next-sess dismissable">
+        <button className="next-sess-open" onClick={() => app.go("sessions")}>
+          <span className="eyebrow">Najbliższa sesja</span>
+          <b className="num">{fmtSessionDate(next.start)}</b>
+          <span className="muted small">
+            {next.status === "confirmed" ? kindLabel(next.kind) : statusLabel(next.status)}
+            {(next.absentIds ?? []).length > 0 && " · druga osoba z pary nie przyjdzie"}
+          </span>
+        </button>
+        <button className="card-x" aria-label="Ukryj kartę najbliższej sesji (sesja zostaje w zakładce Sesje)" title="Ukryj (sesja zostaje w zakładce Sesje)" onClick={() => hide(key)}>
+          ×
+        </button>
+      </div>
     </section>
   );
 }
@@ -384,6 +379,28 @@ function TermChanges() {
 }
 
 const HIDDEN_COMMENTS_KEY = "moveyou-hidden-comments";
+const HIDDEN_SESSIONS_KEY = "moveyou-hidden-sessions";
+
+/** Karty ukryte krzyżykiem (zapamiętane w tym urządzeniu): lista kluczy i ukrycie kolejnej. */
+function useHidden(storageKey: string): [string[], (key: string) => void] {
+  const [list, setList] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const hide = (key: string) => {
+    const next = [...list.filter((k) => k !== key), key].slice(-100);
+    setList(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      /* bez pamięci: karta wróci po odświeżeniu */
+    }
+  };
+  return [list, hide];
+}
 /** Klucz komentarza: trening + treść (zmiana treści = nowy komentarz). */
 function commentKey(l: { id: string; trainerComment?: string }): string {
   const t = l.trainerComment ?? "";

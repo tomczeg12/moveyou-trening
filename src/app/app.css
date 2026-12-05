@@ -387,6 +387,10 @@ main > section:first-child { padding-top: 22px; }
 .tabs div { grid-template-columns: repeat(4, 1fr) !important; }
 .tabs button { letter-spacing: .14em !important; font-size: 10px !important; }
 .next-sess { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; border-left: 2px solid var(--accent-fg); }
+/* karta = przycisk na całą powierzchnię (przejście do Sesji) + krzyżyk obok (osobny przycisk) */
+.card.next-sess.dismissable { padding: 0; flex-direction: row; align-items: flex-start; gap: 0; }
+.next-sess-open { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 20px 4px 20px 20px; color: inherit; }
+.next-sess .card-x { position: static; flex: none; margin: 8px 8px 0 0; }
 .next-sess b { font-family: var(--display); font-size: 26px; font-style: italic; font-weight: 800; text-transform: uppercase; }
 .sess-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .sess-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
