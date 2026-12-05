@@ -31,7 +31,8 @@ export function Login() {
           Move<b>you</b>
           <small>Panel trenera</small>
         </div>
-        <div className="seg-switch" role="group" aria-label="Kim jesteś">
+        {/* ten sam wybór co na ekranie logowania aplikacji (wygląd 1:1) */}
+        <div className="role-pick" role="group" aria-label="Kim jesteś">
           <button
             aria-pressed={false}
             onClick={() => {
@@ -39,9 +40,13 @@ export function Login() {
               location.assign("../index.html");
             }}
           >
-            Podopieczny
+            <strong>Podopieczny</strong>
+            <small>mój plan i treningi</small>
           </button>
-          <button aria-pressed>Trener</button>
+          <button aria-pressed>
+            <strong>Trener</strong>
+            <small>panel trenera</small>
+          </button>
         </div>
         <p className="muted small">Panel jest tylko dla trenerów dodanych przez administratora studia.</p>
         <button className="btn block google" hidden={!googleAvailable()} disabled={busy} onClick={() => (saveRole("trainer"), run(() => signInWithGoogle()))}>

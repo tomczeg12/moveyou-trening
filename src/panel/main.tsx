@@ -12,7 +12,7 @@ import { startErrorReporting } from "../shared/feedback";
 import { ErrorBoundary } from "../shared/ErrorBoundary";
 import { startNativeShell } from "../shared/nativeShell";
 import { savedRole } from "../shared/auth";
-import { disablePush, startNativePush, syncPush } from "../shared/push";
+import { detachPush, startNativePush, syncPush } from "../shared/push";
 import { showStagingFlag } from "../shared/staging";
 import "./styles.css";
 
@@ -60,7 +60,7 @@ function Root() {
   if (!repo) return null;
   return (
     <StoreProvider repo={repo} key={session?.user.id ?? "demo"}>
-      <App userEmail={session?.user.email ?? null} admin={!!admin} trainer={trainer !== false} onSignOut={sb ? () => void disablePush().finally(() => sb.auth.signOut()) : undefined} />
+      <App userEmail={session?.user.email ?? null} admin={!!admin} trainer={trainer !== false} onSignOut={sb ? () => void detachPush().finally(() => sb.auth.signOut()) : undefined} />
     </StoreProvider>
   );
 }

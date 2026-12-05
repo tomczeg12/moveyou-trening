@@ -241,18 +241,31 @@ export function Home() {
       <section className="h-side">
         <details className="rules">
           <summary>Jak czytać plan</summary>
+          {/* treść punktu w jednym elemencie: wiersz jest flexem (gwiazdka + tekst), a pogrubienia nie mogą być osobnymi kolumnami */}
           <ul>
-            {program.description && <li>{program.description}</li>}
+            {program.description && (
+              <li>
+                <span>{program.description}</span>
+              </li>
+            )}
             <li>
-              Tygodnie nieparzyste to ćwiczenia z końcówką <b>1</b>, parzyste z końcówką <b>2</b>. Pozostałe robisz na każdym treningu.
+              <span>
+                Tygodnie nieparzyste to ćwiczenia z końcówką <b>1</b>, parzyste z końcówką <b>2</b>. Pozostałe robisz na każdym treningu.
+              </span>
             </li>
             <li>
-              Zawsze zapisuj <b>ciężar i liczbę powtórzeń</b>. Trener widzi każdy trening.
+              <span>
+                Zawsze zapisuj <b>ciężar i liczbę powtórzeń</b>. Trener widzi każdy trening.
+              </span>
             </li>
             <li>
-              <b>RIR</b> to liczba powtórzeń, które zostały do upadku. „1–2” oznacza, że kończysz serię, gdy dasz radę zrobić jeszcze 1–2.
+              <span>
+                <b>Zapas (RIR)</b> to liczba powtórzeń, które dałbyś radę jeszcze zrobić. „1–2” oznacza, że kończysz serię, gdy zostały Ci jeszcze 1–2 powtórzenia.
+              </span>
             </li>
-            <li>Gdy sprzęt jest zajęty, użyj przycisku „Zamień ćwiczenie”. Trener zobaczy, które ćwiczenie było zamiast.</li>
+            <li>
+              <span>Gdy sprzęt jest zajęty, użyj przycisku „Zamień ćwiczenie”. Trener zobaczy, które ćwiczenie było zamiast.</span>
+            </li>
           </ul>
         </details>
       </section>

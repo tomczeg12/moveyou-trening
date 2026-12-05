@@ -172,7 +172,7 @@ export async function enablePush(): Promise<PushState> {
   return "on";
 }
 
-/** Wyłączenie na tym urządzeniu (także przy wylogowaniu: kolejna osoba nie dostanie cudzych powiadomień). */
+/** Wyłączenie na tym urządzeniu (przełącznik w koncie): usuwa subskrypcję z serwera i z telefonu. */
 export async function disablePush(): Promise<void> {
   if (nativeApp()) return nativeDisable();
   if (!browserSupport()) return;
@@ -184,6 +184,27 @@ export async function disablePush(): Promise<void> {
     await sub.unsubscribe();
   } catch {
     /* bez sieci: subskrypcja wygaśnie po stronie serwera */
+  }
+}
+
+/**
+ * Wylogowanie: odłącza to urządzenie od konta na serwerze (wylogowana osoba nie dostaje tu powiadomień), ale zostawia
+ * zgodę i subskrypcję w telefonie – po ponownym zalogowaniu syncPush przypisze je do konta bez ponownego włączania.
+ * Wyłączenie na stałe: przełącznik „Powiadomienia na tym telefonie” (disablePush).
+ */
+export async function detachPush(): Promise<void> {
+  try {
+    if (nativeApp()) {
+      const t = storedToken();
+      if (t) await supabase()?.rpc("remove_push_subscription", { p_endpoint: `fcm:${t}` });
+      return;
+    }
+    if (!browserSupport()) return;
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) await supabase()?.rpc("remove_push_subscription", { p_endpoint: sub.endpoint });
+  } catch {
+    /* bez sieci: wpis zniknie przy następnym zalogowaniu na tym urządzeniu */
   }
 }
 
