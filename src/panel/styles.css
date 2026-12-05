@@ -934,4 +934,7 @@ html[data-layout="phone"] .settings-tabs a { white-space: nowrap; }
 .theme-seg { display: grid; grid-template-columns: repeat(3, auto); gap: 3px; }
 .acc-pop .theme-seg button, .acc-list .theme-seg button, .theme-seg button { width: auto; display: inline-flex; align-items: center; min-height: 26px; padding: 0 8px; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mist); box-shadow: inset 0 0 0 1px var(--line); }
 .acc-pop .theme-seg button[aria-checked="true"], .acc-list .theme-seg button[aria-checked="true"], .theme-seg button[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
-.menu-theme { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+/* w wąskim menu panelu: napis nad przyciskami, przyciski na całą szerokość */
+.menu-theme { flex-direction: column; align-items: stretch; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu-theme .theme-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.acc-pop .menu-theme .theme-seg button, .acc-list .menu-theme .theme-seg button { justify-content: center; padding: 0 4px; }

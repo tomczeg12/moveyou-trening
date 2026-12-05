@@ -157,6 +157,12 @@ const theme = (p) => p.page.evaluate(() => document.documentElement.dataset.them
   await t.page.waitForTimeout(200);
   if (!(await t.page.locator(".acc-pop #theme-dark").count())) problem(t.name, "brak wyboru motywu w menu konta panelu");
   else {
+    // przyciski motywu mieszczą się w wąskim menu paska bocznego
+    const out = await t.page.evaluate(() => {
+      const pop = document.querySelector(".acc-pop").getBoundingClientRect();
+      return [...document.querySelectorAll(".acc-pop .theme-seg button")].filter((b) => b.getBoundingClientRect().right > pop.right + 1).map((b) => b.textContent);
+    });
+    if (out.length) problem(t.name, `przyciski motywu wystają poza menu konta: ${out.join(", ")}`);
     await t.page.click(".acc-pop #theme-dark");
     await t.page.waitForTimeout(100);
     const d = await theme(t);
