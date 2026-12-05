@@ -15,7 +15,8 @@ const VIEWS = {
 
 async function person(name, opts) {
   const b = await launch();
-  const ctx = await b.newContext({ ...opts, locale: "pl-PL", timezoneId: "Europe/Warsaw" });
+  // bez animacji: pomiar kontrastu nie trafia w środek wjeżdżania okna
+  const ctx = await b.newContext({ ...opts, locale: "pl-PL", timezoneId: "Europe/Warsaw", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => {
     try {
       if (!localStorage.getItem("moveyou-theme")) localStorage.setItem("moveyou-theme", t);
